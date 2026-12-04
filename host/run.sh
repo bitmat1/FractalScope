@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-License-Identifier: MPL-2.0
+# Build the host harness and run every script in host/tests/: screenshots (PNG) and recordings (WAV) in build/host/.
+#   FM1_BASE=../fm1-base host/run.sh          (FM1_BASE: an fm1-base checkout, for the UI fonts)
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$HERE/.."
+OUT="$ROOT/build/host"
+FM1_BASE="${FM1_BASE:-$ROOT/../fm1-base}"
+CC="${CC:-cc}"
+mkdir -p "$OUT/gen"
+[ -f "$OUT/gen/host_font.h" ] || python3 "$HERE/gen_font.py" "$FM1_BASE/assets/fonts" "$OUT/gen/host_font.h"
+# the app as the device builds it: the unity part (app.c) and the DSP units, -ffp-contract=off like the device
+$CC -O2 -std=gnu99 -ffp-contract=off -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Werror \
+    -I"$HERE" -I"$OUT/gen" -I"$ROOT/app" -I"$ROOT/app/dsp" \
+    -o "$OUT/sim" "$HERE/sim.c" "$ROOT/app/dsp/fractal.c" "$ROOT/app/dsp/music.c" "$ROOT/app/dsp/synth.c" -lm
+status=0
+for t in "$HERE"/tests/*.txt; do
+    name="$(basename "$t" .txt)"
+    mkdir -p "$OUT/$name"
+    echo "== $name"
+    "$OUT/sim" "$t" "$OUT/$name" || status=1
+    for p in "$OUT/$name"/*.ppm; do
+        [ -f "$p" ] || continue
+        python3 -c "import sys; from PIL import Image; Image.open(sys.argv[1]).save(sys.argv[2])" "$p" "${p%.ppm}.png"
+        rm "$p"
+    done
+done
+# the pitch and aliasing checks on 4_audio's recordings (needs numpy)
+if python3 -c 'import numpy' 2>/dev/null; then
+    echo "== audio_check"
+    python3 "$HERE/audio_check.py" "$OUT/4_audio" || status=1
+fi
+exit $status

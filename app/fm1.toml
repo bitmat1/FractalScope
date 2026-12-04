@@ -1,0 +1,13 @@
+# FRACTAL's build settings (fm1-base tools/build.py)
+name = "FRACTAL"               # the build's files: fractal.fwsc, fractal-X.Y.fwsc
+id_prefix = "FM-1_83"          # package identity (each firmware its own): dev FM-1_8300, releases FM-1_83XXYYZZ
+usb_manufacturer = "fractal-fm1"
+usb_product = "FRACTAL FM-1"
+o2 = ["dsp/*.c"]               # the DSP (fractals, voices, scales) at -O2, apart from the unity build
+words = "words.tsv"
+# the site and firmware.json (fill in before a release build)
+tagline = "a synthesizer made of fractals"
+licence = "MPL-2.0"
+credits = "Built on fm1-base and felucca-bsp."
+description = "Fractal synthesis for the FM-1. A window onto a fractal function (Weierstrass, Takagi, Cantor, Riemann, fractal noise, Mandelbrot, Julia, Burning Ship) is the oscillator's waveform: zoom, pan and shift it with the four knobs. The LFO, arpeggiator and sequencer each have their own fractal window, and a scale keeps every generated note in key."
+tags = ["synth", "sequencer"]

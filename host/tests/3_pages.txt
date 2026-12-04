@@ -1,0 +1,44 @@
+# The other pages, the scale, saving and restoring.
+frames 10
+press ENV
+expect page 7
+enc K1 10
+enc K4 6
+frames 5
+shot env
+press FX
+expect page 8
+enc K1 -12
+enc K2 30
+frames 5
+shot fx
+press GLO
+expect page 9
+enc K1 4
+enc K2 2
+frames 5
+shot glo_lydian_d
+enc PRESET 1
+frames 5
+shot glo_theme_red
+# save, change, reboot: the saved settings come back
+expect dirty 1
+press SAVE
+expect dirty 0
+press HOME
+enc K4 3
+frames 12
+expect func 3
+reboot
+frames 12
+expect func 0
+expect page 0
+shot after_reboot
+# MIDI in plays (and the voices free up after)
+rec midi
+midi on 60 100
+frames 40
+midi off 60
+frames 200
+recstop 0.005
+expect voices 0

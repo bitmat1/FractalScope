@@ -1,0 +1,66 @@
+# The LFO, the arpeggiator and the sequencer, each with its own fractal window; the scale keeps them in key.
+frames 10
+# LFO: its window, then its settings
+press LFO
+expect page 1
+frames 10
+shot lfo_window
+press LFO
+expect page 4
+enc K2 20
+enc K3 -1
+frames 5
+shot lfo_settings
+rec lfo_filter
+key 7 down 100
+frames 120
+key 7 up
+frames 20
+recstop 0.01
+# ARP: on with REC, a chord held, its window steps through the pool of notes
+press ARP
+expect page 2
+press REC
+rec arp
+key 7 down 100
+key 11 down 100
+key 14 down 100
+frames 90
+shot arp_window
+enc K1 4
+enc K2 3
+frames 60
+shot arp_window_moved
+key 7 up
+key 11 up
+key 14 up
+frames 30
+recstop 0.01
+press ARP
+expect page 5
+shot arp_settings
+press REC
+# SEQ: a melody in key from its window; PLAY starts it
+press SEQ
+expect page 3
+frames 5
+press PLAY
+expect seq 1
+rec seq
+frames 150
+shot seq_window
+# a key transposes it by scale degrees
+key 9 down 100
+key 9 up
+frames 120
+recstop 0.01
+# the window moved: a new melody
+enc K2 8
+enc K4 2
+frames 60
+shot seq_window_new
+press SEQ
+expect page 6
+shot seq_settings
+press PLAY
+expect seq 0

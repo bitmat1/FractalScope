@@ -1,0 +1,63 @@
+# A clean oscillator (filter open, no envelope on it, no drive, LFO or delay) for the pitch and aliasing checks
+# (host/audio_check.py reads the recordings).
+frames 5
+press FX
+enc K1 60
+enc K2 -60
+enc K3 -60
+enc K4 -60
+enc PRESET -60
+press ENV
+enc K1 -60
+enc K3 60
+press LFO
+press LFO
+enc K2 -60
+press HOME
+frames 10
+# C4 and A4
+rec pitch_c4
+key 7 down 100
+frames 60
+key 7 up
+frames 30
+recstop 0.01
+rec pitch_a4
+key 16 down 100
+frames 60
+key 16 up
+frames 30
+recstop 0.01
+# G6, 1.6 kHz, then the top of the keyboard three octaves up: G8, 6.3 kHz - the mip-map must keep them clean
+press OCT+
+rec mid_g6
+key 26 down 100
+frames 60
+key 26 up
+frames 30
+recstop 0.005
+press OCT+
+press OCT+
+rec high_g8
+key 26 down 100
+frames 60
+key 26 up
+frames 30
+recstop 0.005
+# the same on the roughest window: Takagi at full detail, wrapped
+press OCT-
+press OCT-
+press OCT-
+enc K4 1
+enc ALGO 10
+enc PRESET 2
+frames 20
+press OCT+
+press OCT+
+press OCT+
+rec high_takagi_wrap
+key 26 down 100
+frames 60
+key 26 up
+frames 30
+recstop 0.005

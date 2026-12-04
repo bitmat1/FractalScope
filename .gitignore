@@ -1,0 +1,6 @@
+# host harness output and fm1-base build output
+/build/
+/app/build/
+# an fm1-base checkout (git clone --recursive https://github.com/charlesvestal/fm1-base base)
+/base/
+__pycache__/

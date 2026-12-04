@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MPL-2.0
+# FRACTAL's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
+# url: https://example.invalid/fractal-fm1/words/
+FRACTAL	fractal
+OSC	oscillator
+LFO	L F O
+ARP	arpeggiator
+SEQ	sequencer
+ENV	envelope
+GLO	global
+WEIER	Weierstrass
+TAKAGI	Takagi
+CANTOR	Cantor
+RIEMANN	Riemann
+FBM	fractal noise
+MANDEL	Mandelbrot
+JULIA	Julia
+SHIP	burning ship
+ZOOM	zoom
+MORPH	morph
+DETAIL	detail
+EDGE	edge
+FOLD	fold
+CLIP	clip
+WRAP	wrap
+TRANSPOSE	transpose
+LATCH	latch
+SAVED	saved

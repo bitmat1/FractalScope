@@ -1,0 +1,100 @@
+# The oscillator: a fractal window played at the pitch of the held notes; K1-K4 zoom, pan, shift, function.
+frames 20
+expect page 0
+expect func 0
+shot osc_weierstrass
+rec osc_chord
+# key 7 is C4 (key 0 = F3)
+key 7 down 100
+frames 20
+key 11 down 90
+key 14 down 90
+frames 60
+expect voices 3
+key 7 up
+key 11 up
+key 14 up
+frames 60
+recstop 0.02
+# K1 zoom in 4 octaves, K2 pan right, K3 move up: the folded waveform changes
+enc K1 8
+enc K1 8
+enc K2 6
+enc K3 6
+frames 12
+expect zoom 32
+shot osc_zoom_pan_up
+rec osc_zoomed
+key 7 down 100
+frames 50
+key 7 up
+frames 40
+recstop 0.02
+# fine steps with SEL held
+hold SEL
+enc K2 -20
+release SEL
+frames 12
+# every function in turn (K4), a note on each
+enc K4 1
+frames 12
+expect func 1
+shot osc_takagi
+enc K4 1
+frames 12
+shot osc_cantor
+enc K4 1
+frames 12
+shot osc_riemann
+enc K4 1
+frames 12
+shot osc_fbm
+enc K4 1
+frames 20
+expect func 5
+shot osc_mandelbrot
+rec osc_mandel
+key 7 down 100
+frames 40
+key 7 up
+frames 30
+recstop 0.01
+enc K1 12
+enc K3 -3
+frames 20
+shot osc_mandel_zoomed
+enc K4 1
+frames 20
+shot osc_julia
+enc K4 1
+frames 20
+expect func 7
+shot osc_ship
+enc K4 1
+frames 12
+expect func 0
+# MORPH, DETAIL, EDGE on the top encoders
+enc SELECT 10
+enc ALGO -3
+enc PRESET 1
+frames 12
+shot osc_morph_detail_clip
+# a high note and a low one: no aliasing blow-ups, no NaN
+rec osc_range
+press OCT+
+press OCT+
+press OCT+
+key 26 down 127
+frames 30
+key 26 up
+press OCT-
+press OCT-
+press OCT-
+press OCT-
+press OCT-
+press OCT-
+key 0 down 127
+frames 30
+key 0 up
+frames 30
+recstop 0.005
