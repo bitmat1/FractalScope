@@ -107,15 +107,27 @@ screenshots (PNG) and recordings (WAV) to `build/host/`, then checks pitch and a
 ### Firmware for the FM-1
 
 FRACTAL is an [fm1-base](https://github.com/charlesvestal/fm1-base) app (on
-[felucca-bsp](https://github.com/hugelton/felucca-bsp)). On Linux x86-64 (or macOS with Docker):
+[felucca-bsp](https://github.com/hugelton/felucca-bsp)). JieLi's toolchain is a Linux x86-64 program only. On Linux
+x86-64 it runs natively. On a Mac, fm1-base runs it for you inside a linux/amd64 container.
+
+**Linux x86-64 or an Apple-silicon Mac (M1 or later):**
 
     git clone --recursive https://github.com/charlesvestal/fm1-base base
+    base/tools/setup_toolchain.sh               # toolchain + the AC79 SDK's files, pinned and hash-checked, into base/.toolchain
+    ./build.sh                                  # -> app/build/fractal.fwsc
+
+On the Mac, first install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) or podman. The
+build finds it by itself. Docker Desktop's "Use Rosetta for x86_64/amd64 emulation" setting makes the build faster.
+The container has no network and no capabilities.
+
+**An Intel Mac, or by hand:** `setup_toolchain.sh` has no pins for Intel Macs, so fetch the two parts yourself (Docker
+or podman is still needed on a Mac):
+
     base/tools/get_toolchain.sh                 # JieLi's clang for pi32v2, into ~/.jieli
     git clone --depth 1 --branch AC79NN_SDK_V1.2.1_2023-12-13 \
         https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git ~/fw-AC79_AIoT_SDK   # 3 files go into the package
-    ./build.sh                                  # -> app/build/fractal.fwsc
+    ./build.sh
 
-Instead of the last two steps, `base/tools/setup_toolchain.sh` fetches everything, pinned and hash-checked.
 `./build.sh --host` and `./build.sh --web` build fm1-base's own simulator and browser emulator of the app.
 
 ### Install

@@ -5,13 +5,13 @@
 #   ./build.sh --host           fm1-base's own host simulator of the app
 #   ./build.sh --web            fm1-base's browser emulator of the app
 #   ./build.sh --release X.Y    a release package
-#   JIELI_TOOLCHAIN  JieLi Linux toolchain (default: ~/.jieli/toolchain; fm1-base tools/get_toolchain.sh)
-#   AC79_SDK         JieLi AC79 SDK checkout (default: ~/fw-AC79_AIoT_SDK)
+#   JIELI_TOOLCHAIN  JieLi Linux toolchain (default: fm1-base's .toolchain/ from its tools/setup_toolchain.sh, else
+#                    ~/.jieli/toolchain from its tools/get_toolchain.sh)
+#   AC79_SDK         JieLi AC79 SDK checkout (default: fm1-base's .toolchain/ac79-sdk, else ~/fw-AC79_AIoT_SDK)
+# On macOS (Apple silicon) fm1-base runs JieLi's Linux tools in a linux/amd64 container: Docker or podman must be running.
 #   FM1_BASE         an fm1-base checkout (default: base/ - git clone --recursive https://github.com/charlesvestal/fm1-base base)
 set -e
 cd "$(dirname "$0")"
-export JIELI_TOOLCHAIN="${JIELI_TOOLCHAIN:-$HOME/.jieli/toolchain}"
-export AC79_SDK="${AC79_SDK:-$HOME/fw-AC79_AIoT_SDK}"
 BASE="${FM1_BASE:-base}"
 [ -f "$BASE/tools/build.py" ] || {
     echo "build.sh: no fm1-base in $BASE/ (git clone --recursive https://github.com/charlesvestal/fm1-base $BASE)" >&2
