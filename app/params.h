@@ -20,16 +20,27 @@ enum {                                   /* the registry IDs: never renumber */
     /* v2 phase 1: the on/off states (a long press of their button) and LATCH */
     P_ARP_ON, P_SEQ_ON, P_FLT_ON, P_DLY_ON, P_CHO_ON, P_MTX_ON, P_ENV2_ON, P_LFO1_ON, P_LFO2_ON, P_SCALE_ON,
     P_LATCH,
+    /* v2 phase 2: values the factory presets and the matrix need named now (their effect comes in phases 3 and 4) */
+    P_LEVEL, P_PAN, P_GLIDE,             /* HOME (stored; no effect until phase 3) */
+    P_PITCH, P_AMP, P_WARP,              /* the matrix's virtual destinations (section 7.3): no knob, nothing stored */
+    P_W0,                                /* the windows' values (section 9.1): NWF per window, NPW windows */
+    P_WLAST = P_W0 + 5 * 8 - 1,
     NPARAM
 };
+
+/* the windows' values: entries for the matrix and the footer; the values themselves live in the windows (fr_view_t) */
+enum { PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ, NPW };
+enum { WF_ZOOM, WF_X, WF_Y, WF_DETAIL, WF_MORPH, WF_MORPH2, WF_EDGE, WF_FUNC, NWF };
+#define P_WIN(w, f) (P_W0 + (w) * NWF + (f))
 
 /* how a value is shown */
 enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT };
 /* whether and how often the matrix may modulate it (section 7.4): not at all, per voice each chunk, per slot each
  * chunk, or a fractal window's value rebuilt in the main loop */
 enum { MOD_NONE, MOD_V, MOD_S, MOD_T };
-/* where it lives: in each slot's preset, or once for the whole instrument (the clock, the screen) */
-enum { SC_PRESET, SC_GLOBAL };
+/* where it lives: in each slot's preset, once for the whole instrument (the clock, the screen), in a window (fr_view_t:
+ * the entry names it for the matrix), or nowhere (a virtual matrix destination) */
+enum { SC_PRESET, SC_GLOBAL, SC_VIEW, SC_VIRT };
 
 typedef struct {
     uint16_t id;                         /* stable: == the entry's index (host test 5_foundations checks) */
@@ -52,3 +63,6 @@ int par_clamp(int id, int v);            /* v inside the entry's range */
 int par_step(int id, int v, int d, int mult);   /* v turned by d detents at speed mult (1, 4, 16), clamped */
 void par_fmt(int id, int v, char *o);    /* the value as the screen shows it (o: 16 characters) */
 int par_registry_ok(void);               /* 1: IDs dense, defaults and random ranges inside the ranges */
+int par_random(int id, uint32_t *rng);   /* a value drawn from the entry's random range (rlo..rhi), or its default */
+uint32_t rng_next(uint32_t *rng);        /* xorshift32: 32-bit only, never 0 if the seed isn't */
+int rng_range(uint32_t *rng, int lo, int hi);   /* lo..hi inclusive */

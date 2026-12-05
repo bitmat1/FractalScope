@@ -1,0 +1,184 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Presets (presets.h): INIT, the factory set, the random draw. Included by app.c (the unity build). */
+#include "presets.h"
+#include "dsp/fmath.h"
+
+_Static_assert(sizeof(preset_t) == 740u, "the stored preset's layout");
+_Static_assert(sizeof(preset_t) <= 900u, "a preset fits its budget (section 5.1)");
+_Static_assert(sizeof(bank_t) <= 3840u, "a bank fits a store object (PLAT_STORE_MAX)");
+_Static_assert(NPARAM <= PRE_MAXVALS, "a preset has room for every registry value");
+_Static_assert(sizeof(fr_view_t) <= PRE_VIEW_B, "a window fits its place in the preset");
+
+/* the 32 factory names (section 5.3), in order */
+static const char *const PUN[PRE_FACTORY] = {
+    "MANDELBROT MADNESS", "FRACTAL FUN", "JULIA JAMS", "JULIA SET & MATCH", "BURNING SHIP AHOY",
+    "STAIRWAY TO CANTOR", "CANTOR SING", "TAKAGI ME HOME", "BLANCMANGE A TROIS", "RIEMANN IN BLACK",
+    "RIEMANN SUM-THING", "WEIERD SCIENCE", "STRASSE PARTY", "SELF SIMILARITEA", "ITERATE & GREAT",
+    "ESCAPE TIME TRAVEL", "INFINITE ZOOMBA", "ZOOM WITH A VIEW", "BROWNIAN DOWN", "FRACTALICIOUS",
+    "STRANGE ATTRACTIVE", "HAUSDORFF & AWAY", "SIERPINSKI SLOPES", "FRACTALLY SPEAKING", "MULTIBROT MOB",
+    "COASTLINE CRUISE", "FERN-TASTIC", "RECURSIVE RAVE", "1.26 DIMENSIONS", "PEANO BUTTER", "NOWHERE SMOOTH",
+    "KOCH ON THE ROCKS",
+};
+
+/* the curated matrix rows (section 5.3): a source, a destination, the depth's range in %, and whether its sign is
+ * drawn too (+-) or always positive */
+static const struct { uint8_t src; uint16_t dst; int8_t lo, hi; uint8_t either; } CURATED[] = {
+    {MS_LFO1, P_PITCH, 1, 4, 1},
+    {MS_ENV2, P_CUT, 20, 60, 0},
+    {MS_LFO2, P_WIN(PW_OSC, WF_X), 5, 30, 1},
+    {MS_LFO1, P_WIN(PW_OSC, WF_MORPH), 10, 40, 1},
+    {MS_ENV2, P_WIN(PW_OSC, WF_ZOOM), 5, 20, 1},
+    {MS_VEL, P_AMP, 20, 50, 0},
+    {MS_LFO2, P_PAN, 20, 60, 1},
+    {MS_SEQ1, P_CUT, 10, 30, 1},
+    {MS_ARP, P_WIN(PW_OSC, WF_Y), 10, 30, 1},
+    {MS_RAND, P_WIN(PW_OSC, WF_MORPH2), 10, 40, 1},
+    {MS_KEY, P_CUT, 30, 30, 0},
+    {MS_LFO1, P_DTIME, 2, 8, 1},
+};
+#define NCURATED ((int)(sizeof CURATED / sizeof CURATED[0]))
+
+/* the scales a factory preset may get: MAJOR, MINOR, DORIAN, MAJ PENTA, MIN PENTA, LYDIAN, HARM MINOR */
+static const uint8_t PRE_SCALES[] = {1, 2, 3, 10, 11, 5, 8};
+
+void pre_view_default(fr_view_t *w, int pw)
+{
+    static const uint8_t FUNC[NPW] = {FR_WEIER, FR_TAKAGI, FR_TAKAGI, FR_FBM, FR_WEIER};
+    w->edge = FR_FOLD;
+    w->detail = pw == PW_OSC ? FR_DETAIL_DEFAULT : 4;   /* smoother windows for the slow parts */
+    w->rsv[0] = w->rsv[1] = 0;
+    fr_defaults(w, FUNC[pw]);
+    if (pw == PW_SEQ)
+        w->morph = 70;                   /* a rougher curve: more varied melodies */
+}
+
+void pre_view_get(const preset_t *p, int pw, fr_view_t *w)
+{
+    __builtin_memcpy(w, p->view[pw], sizeof *w);
+}
+
+void pre_view_put(preset_t *p, int pw, const fr_view_t *w)
+{
+    __builtin_memset(p->view[pw], 0, PRE_VIEW_B);
+    __builtin_memcpy(p->view[pw], w, sizeof *w);
+}
+
+void pre_name(preset_t *p, const char *n)
+{
+    int i;
+    for (i = 0; i < PRE_NAME; i++)
+        p->name[i] = 0;
+    for (i = 0; i < PRE_NAME && n[i]; i++)
+        p->name[i] = n[i];
+}
+
+void pre_init(preset_t *p)
+{
+    int i;
+    fr_view_t w;
+    __builtin_memset(p, 0, sizeof *p);
+    for (i = 0; i < NPARAM; i++)
+        p->val[i] = REG[i].def;
+    for (i = 0; i < NPW; i++) {
+        pre_view_default(&w, i);
+        pre_view_put(p, i, &w);
+    }
+    pre_name(p, "INIT");
+    pre_seal(p);
+}
+
+static uint32_t pre_crc(const preset_t *p)
+{
+    const uint8_t *b = (const uint8_t *)p;
+    uint32_t h = 2166136261u, i, n = (uint32_t)__builtin_offsetof(preset_t, crc);
+    for (i = 0; i < n; i++)
+        h = (h ^ b[i]) * 16777619u;      /* (a 32-bit multiply) */
+    return h;
+}
+
+void pre_seal(preset_t *p)
+{
+    p->magic = PRE_MAGIC;
+    p->version = PRE_VERSION;
+    p->nvals = NPARAM;
+    p->crc = pre_crc(p);
+}
+
+int pre_ok(const preset_t *p)
+{
+    return p->magic == PRE_MAGIC && p->version >= 1u && p->version <= PRE_VERSION && p->nvals >= 1u &&
+           p->nvals <= PRE_MAXVALS && p->crc == pre_crc(p);
+}
+
+static void random_view(fr_view_t *w, int pw, uint32_t *rng)
+{
+    /* the oscillator: any function; the slow windows: the 1-D ones (smooth curves for the LFO, ARP and SEQ) */
+    int func = rng_range(rng, 0, pw == PW_OSC ? FR_NFUNC - 1 : FR_FBM), zm;
+    fr_defaults(w, func);
+    zm = fr_zoom_max(func);
+    if (fr_is2d(func)) {                 /* near the set's own window: up to an octave in, a 16th of it aside */
+        float width = f_exp2(-(float)(w->zoom = (int16_t)rng_range(rng, 0, zm < 4 ? zm : 4)) /
+                             (float)FR_ZOOM_PER_OCT);
+        w->x += (uint32_t)(int32_t)((float)rng_range(rng, -64, 64) * (1.0f / 1024.0f) * width * F_Q32);
+    } else {                             /* anywhere in the period, up to half the deepest zoom, Y +-0.5 */
+        w->zoom = (int16_t)rng_range(rng, 0, zm / 2);
+        w->x = rng_next(rng);
+        w->y = (float)rng_range(rng, -64, 64) * (1.0f / 128.0f);
+    }
+    w->detail = (uint8_t)(pw == PW_OSC ? rng_range(rng, 4, 8) : rng_range(rng, 2, 6));
+    w->morph = (uint8_t)rng_range(rng, 0, 100);
+    w->edge = (uint8_t)(rng_range(rng, 0, 99) < 60 ? FR_FOLD : rng_range(rng, FR_CLIP, FR_WRAP));
+}
+
+void pre_randomize(preset_t *p, uint32_t *rng)
+{
+    int i, n;
+    uint32_t used = 0;
+    fr_view_t w;
+    for (i = 0; i < NPARAM; i++)         /* registry order: each value with a random range */
+        if (REG[i].scope == SC_PRESET && REG[i].rlo <= REG[i].rhi)
+            p->val[i] = (int16_t)par_random(i, rng);
+    p->val[P_ARP_ON] = rng_range(rng, 0, 99) < 25;
+    p->val[P_SEQ_ON] = rng_range(rng, 0, 99) < 20;
+    p->val[P_DLY_ON] = rng_range(rng, 0, 99) < 50;
+    p->val[P_SCALE] = PRE_SCALES[rng_range(rng, 0, (int)sizeof PRE_SCALES - 1)];
+    p->val[P_SCALE_ON] = 1;
+    p->val[P_FLT_ON] = 1;
+    p->val[P_MTX_ON] = 1;
+    p->val[P_LATCH] = 0;
+    for (i = 0; i < NPW; i++) {          /* the windows */
+        pre_view_get(p, i, &w);
+        random_view(&w, i, rng);
+        pre_view_put(p, i, &w);
+    }
+    for (i = 0; i < PRE_ROWS; i++) {     /* 2-4 rows from the curated list, none twice */
+        p->mtx[i].src = MS_OFF;
+        p->mtx[i].dst_lo = p->mtx[i].dst_hi = 0;
+        p->mtx[i].depth = 0;
+    }
+    n = rng_range(rng, 2, 4);
+    for (i = 0; i < n; i++) {
+        int k = rng_range(rng, 0, NCURATED - 1), d;
+        while (used >> k & 1u)
+            k = (k + 1) % NCURATED;
+        used |= 1u << k;
+        d = rng_range(rng, CURATED[k].lo, CURATED[k].hi);
+        if (CURATED[k].either && (rng_next(rng) & 1u))
+            d = -d;
+        p->mtx[i].src = CURATED[k].src;
+        p->mtx[i].dst_lo = (uint8_t)(CURATED[k].dst & 0xFFu);
+        p->mtx[i].dst_hi = (uint8_t)(CURATED[k].dst >> 8);
+        p->mtx[i].depth = (int8_t)d;
+    }
+    pre_seal(p);
+}
+
+void pre_factory(preset_t *p, int n, uint32_t *rng)
+{
+    pre_init(p);
+    if (n < PRE_FACTORY) {
+        pre_name(p, PUN[n]);
+        pre_randomize(p, rng);
+    }
+    pre_seal(p);
+}

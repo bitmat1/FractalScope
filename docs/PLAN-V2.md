@@ -1,6 +1,6 @@
 # FRACTAL v2: plan and specification
 
-Status: **phase 2 in progress** (phases 0 and 1 done and tried on the owner's FM-1) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
+Status: **phase 2 built, waiting for the owner's FM-1 report** (phases 0 and 1 done and tried on the owner's FM-1) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
 smooth modulation of every waveform value, X and Y included; amended again with Appendix C: a randomize function on the
 EDIT pages, and a text colour of its own for each of the four slots). v1 (the code in `app/` today) builds, has been installed on an
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
@@ -195,7 +195,7 @@ the 4 slots share one clock and one screen). A preset is a working copy in RAM p
 
 ```c
 #define PRE_NAME 18                         /* characters, uppercase A-Z 0-9 space - ! ? . ' & + */
-#define PRE_MAGIC 0x50524631u               /* "FRP1" */
+#define PRE_MAGIC 0x31505246u               /* "FRP1" as stored (little-endian); built: app/presets.h */
 typedef struct {                            /* the stored form: little-endian, packed by hand, <= 900 bytes */
     uint32_t magic;
     uint16_t version, nvals;                /* nvals: registry entries stored (a newer firmware fills the rest
@@ -279,6 +279,10 @@ On boot, if `banks_made` is not set (or no bank object loads):
    - delay and chorus off
    - every matrix row OFF
    - ARP and SEQ off, MAJOR on C, LATCH off, LEVEL 80, PAN centre, OCTAVE 0, GLIDE 0
+   - **As built (phase 2):** INIT is exactly the registry's defaults and the default windows (`pre_init`), which is
+     v1's default sound, so every older host test and recording stays the same. Its ENV1 and filter values are the
+     registry's (A 24, D 85, S 60 %, R 82, cutoff 100, reso 20 %), not the list above. Change the defaults in
+     `app/params.c` if the owner wants the list above.
 4. Write the 16 banks, then set `banks_made`. Show "MAKING PRESETS" while it runs (16 erases, about 1 s with sliced
    erase).
 5. Slots 1–4 start on presets 1, 2, 3, 4. Afterwards the slots start on whatever settings remembers.
@@ -911,11 +915,37 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     ARP on + LATCH; SEQ and delay on, as v1 always had them; the header names it "V1 SOUND"). Until P2's presets the
     name is "INIT" (nothing stored) or "SAVED SOUND", and the preset number is 01. Record arm is a state and a red
     PLAY LED only; recording is P5.
-- [ ] **P2 Presets**
-  - [ ] `preset_t`, banks, the name table, PRESET with its 300 ms load, the unsaved warning
-  - [ ] first-run generation (32 names, random ranges, curated matrix rows, 32 INITs), the v1 migration
-  - [ ] **RANDOMIZE** (section 6.12): long EDIT on EDIT1/EDIT2, the same draw as the first run, one UNDO
-  - [ ] the SAVE page, `FM1B_ERASE_SLICED`, `backup = true`
+- [ ] **P2 Presets**: built 2026-12-05, host tests pass, device build ok. **Waiting for the owner's FM-1 report.**
+  - [x] `preset_t` (`app/presets.[ch]`, 740 bytes: magic "FRP1", version 1, nvals, name, 256 values by ID, 5 windows
+    of 20 bytes, 8 matrix rows, 32 recorded steps, FNV-1a CRC), 16 bank objects `OBJ_BANK0..+15` at
+    0xBC000..0xDBFFF (a bank: "FRB1", 2,968 bytes), the name table (`pre_names[64][18]`, read at boot), PRESET (the
+    header shows the target dim; it loads 300 ms after the last detent), the unsaved warning ("UNSAVED TURN AGAIN",
+    2 s)
+  - [x] first-run generation: when no bank loads, `app_init` draws presets 1–4 into the slots and `app_ui_init`
+    writes the 16 banks under "MAKING PRESETS" (sound and interrupts on, sliced erase). xorshift32 seeded from
+    `plat_ticks24()` at boot, the panel calibration object and `plat_chip_uid()` if there is one (the harness: a fixed
+    seed). 32 pun names, random ranges, 2–4 curated rows, `MTX_ON`, scale from the 7, ARP 25 %, SEQ 20 %, delay 50 %.
+    The first run never runs over banks that exist.
+  - [x] the v1 migration: an "FRC1" object (v1's, or phases 0–1's) loads into slot 1, dirty, on **preset 33** (an INIT,
+    so a quick save doesn't overwrite a factory preset), and the header says "V1 SOUND IN SLOT 1 / SAVE TO KEEP".
+    **FRC1 stays in the store until that sound is saved or another preset replaces it in slot 1**, then "FRC2" is
+    written (a safer order than the plan's "then write FRC2": a power cut before saving loses nothing).
+  - [x] "FRC2" settings: the globals by ID, the 4 slots' presets and colours, the edited slot, `banks_made`. Written
+    2 s after a global, PRESET or ALGO change (not at every detent), and at once after a SAVE.
+  - [x] **RANDOMIZE** (section 6.12): long EDIT on EDIT1/EDIT2 (elsewhere EDIT keeps no long press), `pre_randomize`
+    (the first run's draw), reseeded from `plat_ticks24()`; LEVEL, VOICES, the name, the recorded steps, values
+    without a random range and the globals kept. One UNDO: a long EDIT within 3 s ("RANDOMIZED / HOLD EDIT: UNDO").
+  - [x] the SAVE page (K1 SLOT, K2 CURSOR, K3 LETTER, K4 right a space in / left the letter out; the name as 18
+    cells; "NOW IN 07: ..." what will be overwritten; SAVE writes, any page button leaves), quick save (long SAVE,
+    over the slot's own preset), `FM1B_ERASE_SLICED 1`, `backup = true` (`APP_BACKUP_OBJS` = settings + 16 banks,
+    magic "FRCB", the bank buffer `fz_io` lent as `APP_BACKUP_BUF`; the `app_backup_*` hooks: a restore waits for the
+    transport to stop)
+  - New registry entries (IDs 46–91), so the factory matrix rows have destinations now: LEVEL, PAN, GLIDE (stored, no
+    effect until phase 3), the virtual PITCH, AMP, WARP (`SC_VIRT`), and 8 values for each of the 5 windows (`SC_VIEW`,
+    `P_WIN(w, f)`; their ranges are placeholders for phases 3–4). Values that phase 3 adds (chorus, ENV2, LFO2) take
+    their defaults in the factory presets already made.
+  - Host harness fix: `cv_line` in `host/sim.c` could miss a line's end and loop forever (the device's `gfx.c` was
+    right); a factory preset's envelope found it.
 - [ ] **P3 Sound pages**
   - [ ] FX1 filter types (+ bypass), FX2 delay int16 at 22 kHz + SYNC, FX3 chorus/flanger (stereo output)
   - [ ] ENV2, LFO2, LFO SET (RATE, SYNC, RETRIG, PHASE)
@@ -947,8 +977,9 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
 | --- | --- | --- | --- | --- | --- |
 | v1 | 128,112 | 43,576 | 164,952 | not measured | installed with M-Flasher, works |
-| P1 | 137,344 | 44,544 | 164,952 | not measured | 21-page ring, long presses, LEDs, acceleration, header. Owner: all working well. |
 | P0 | 131,392 | 44,284 | 164,952 | 30 (peak) | registry, slots (`NSLOTS 1`), voice pool, CPU meter on GLO. Owner's FM-1: peak 30 %, XRUNS 0, SHED 0. |
+| P1 | 137,344 | 44,544 | 164,952 | not measured | 21-page ring, long presses, LEDs, acceleration, header. Owner: all working well. |
+| P2 | 151,460 | 52,160 | 164,952 | not measured | presets, banks, first run, SAVE page, RANDOMIZE, backup built in. Waiting for the owner's report. |
 
 ---
 
@@ -958,7 +989,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | --- | --- |
 | `6_ring.txt` (done, P1) | SELECT through all 21 pages forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
 | `7_long.txt` (done, P1) | A long press of each button toggles its state (`expect`), the LEDs, and that a short press doesn't toggle |
-| `8_presets.txt` | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
+| `8_presets.txt` (done, P2) | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
 | `9_fx.txt` | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
 | `10_matrix.txt` | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
 | `11_arp_rec.txt` | Hold C, E, G: every ARP note is C, E or G (MIDI out log). CHANGE mode never repeats a note twice in a row. Real-time record overwrites steps. Step record. GEN restores a step. Clear all. |

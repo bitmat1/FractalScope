@@ -14,9 +14,26 @@
 #define APP_OVERLOAD                     /* the render ran past 90 %: shed a voice */
 void app_overload(void);
 
-/* the store: the settings, and the panel calibration (the platform's) */
-enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u}
+/* the store: the settings, the panel calibration (the platform's), and 16 preset banks of 4 presets each (an A/B
+ * sector pair apiece at 0xBC000..0xDBFFF, just below the panel's). Object numbers are stored: never renumber. */
+enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BANK0, OBJ_NOBJ = OBJ_BANK0 + 16 };
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, \
+                       0xBC000u, 0xBE000u, 0xC0000u, 0xC2000u, 0xC4000u, 0xC6000u, 0xC8000u, 0xCA000u, \
+                       0xCC000u, 0xCE000u, 0xD0000u, 0xD2000u, 0xD4000u, 0xD6000u, 0xD8000u, 0xDA000u}
+#define FM1B_ERASE_SLICED 1              /* a bank's erase in ~1 ms windows: the other slots keep sounding */
+
+/* backup and restore over USB (fm1.toml backup = true; fm1-base tools/fm1_backup.py): the settings and the banks */
+#define APP_BACKUP_OBJS {OBJ_SETTINGS, OBJ_BANK0, OBJ_BANK0 + 1, OBJ_BANK0 + 2, OBJ_BANK0 + 3, OBJ_BANK0 + 4, \
+                         OBJ_BANK0 + 5, OBJ_BANK0 + 6, OBJ_BANK0 + 7, OBJ_BANK0 + 8, OBJ_BANK0 + 9, OBJ_BANK0 + 10, \
+                         OBJ_BANK0 + 11, OBJ_BANK0 + 12, OBJ_BANK0 + 13, OBJ_BANK0 + 14, OBJ_BANK0 + 15}
+#define APP_BACKUP_MAGIC 0x42435246u     /* "FRCB" */
+#define APP_BACKUP_VERSION 1
+#define APP_BACKUP_WHAT "REPLACES ALL 64 PRESETS"
+#define APP_BACKUP_BUF fz_io             /* the bank buffer (app.c), lent to a restore */
+int app_backup_playing(void);
+void app_backup_flush(void);
+void app_backup_hold(int on);
+void app_backup_restored(void);
 
 /* the contract: the platform calls these */
 void app_init(void);

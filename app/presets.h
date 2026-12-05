@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* Presets (docs/PLAN-V2.md section 5): the stored form, the banks in the store, the factory set and the random draw
+ * that both the first run and RANDOMIZE use.
+ *
+ * 64 presets, 4 to a bank object (OBJ_BANK0..OBJ_BANK0 + 15, app.h). A preset keeps its values by registry ID (never by
+ * enum position), its windows, its matrix rows and its recorded steps. Part of the unity build: app.c includes
+ * presets.h and presets.c. */
+#pragma once
+#include <stdint.h>
+#include "dsp/fractal.h"
+#include "params.h"
+
+#define PRE_NAME 18                      /* a name's characters: uppercase A-Z 0-9 space - ! ? . ' & + */
+#define PRE_MAGIC 0x31505246u            /* "FRP1" (little-endian, as stored) */
+#define PRE_VERSION 1u                   /* 1: a window is v1's 16-byte fr_view_t in a 20-byte place */
+#define PRE_MAXVALS 256                  /* registry values a preset has room for (NPARAM <= this) */
+#define PRE_VIEW_B 20                    /* bytes kept for each window (phase 3's fr_view_t is 20 bytes) */
+#define PRE_ROWS 8                       /* matrix rows */
+#define PRE_STEPS 32                     /* recorded steps */
+#define PRE_PER_BANK 4
+#define NBANKS 16
+#define NPRESETS (NBANKS * PRE_PER_BANK)
+#define PRE_FACTORY 32                   /* presets 1..32: the pun names, random values; 33..64: INIT */
+#define BANK_MAGIC 0x31425246u           /* "FRB1" */
+
+/* the matrix's sources (section 7.2): stored, never renumber */
+enum { MS_OFF, MS_ENV1, MS_ENV2, MS_LFO1, MS_LFO2, MS_ARP, MS_SEQ1, MS_SEQ2, MS_VEL, MS_KEY, MS_PRESS, MS_RAND, NMS };
+typedef struct { uint8_t src, dst_lo, dst_hi; int8_t depth; } pre_row_t;   /* dst: a registry ID; depth -100..100 % */
+enum { REC_GEN, REC_REST };              /* a recorded step's note: 0 the fractal's, 1 a rest, else a MIDI note */
+typedef struct { uint8_t note, vel; } pre_step_t;
+
+typedef struct {                         /* the stored form: 740 bytes, little-endian */
+    uint32_t magic;
+    uint16_t version, nvals;             /* nvals: registry values stored (a newer firmware's others: defaults) */
+    char name[PRE_NAME];                 /* padded with 0 */
+    int16_t val[PRE_MAXVALS];            /* by registry ID; SC_GLOBAL, SC_VIEW and SC_VIRT entries hold defaults */
+    uint8_t view[NPW][PRE_VIEW_B];       /* OSC, LFO1, LFO2, ARP, SEQ */
+    pre_row_t mtx[PRE_ROWS];
+    pre_step_t rec[PRE_STEPS];
+    uint32_t crc;                        /* FNV-1a of everything before it */
+} preset_t;
+
+typedef struct {                         /* a bank object: 2,968 bytes of PLAT_STORE_MAX's 3,840 */
+    uint32_t magic;
+    uint16_t size, count;                /* bytes stored; presets (PRE_PER_BANK) */
+    preset_t p[PRE_PER_BANK];
+} bank_t;
+
+void pre_view_default(fr_view_t *w, int pw);     /* a window's INIT view (pw: PW_*) */
+void pre_view_get(const preset_t *p, int pw, fr_view_t *w);
+void pre_view_put(preset_t *p, int pw, const fr_view_t *w);
+void pre_init(preset_t *p);              /* INIT: the registry's defaults, the default windows, no rows */
+void pre_name(preset_t *p, const char *n);
+void pre_seal(preset_t *p);              /* magic, version, count and CRC, before it is stored */
+int pre_ok(const preset_t *p);           /* 1: a preset this firmware can read */
+/* the factory draw (section 5.3), in one fixed order: the registry values with a random range, the on/off states,
+ * the windows, then 2-4 matrix rows. Name, LEVEL, VOICES, the recorded steps and values without a range are kept */
+void pre_randomize(preset_t *p, uint32_t *rng);
+void pre_factory(preset_t *p, int n, uint32_t *rng);   /* preset n (0..63) as the first run makes it */

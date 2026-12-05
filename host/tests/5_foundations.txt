@@ -1,5 +1,8 @@
 # v2 phase 0 (docs/PLAN-V2.md section 13): the parameter registry, the slots, the CPU meter, and the harness's new
 # commands and checks (long press, fast and slow encoder turns, lights, the store's objects).
+# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -32
+frames 25
 frames 10
 expect registry 1
 expect nslots 1
@@ -34,9 +37,12 @@ expect zoom 13
 frames 10
 enc K1 -2 slow
 expect zoom 11
-# a global and a preset value go into v1's settings object and come back after a reboot
-expect saves_0 0
-expect store_0 -1
+# a global goes into the settings, a preset value into the slot's preset (33: bank 8, store object 10), and both
+# come back after a reboot
+expect banks_made 1
+expect preset 33
+expect store_10 2968
+expect saves_10 1
 press GLO
 enc K3 5
 expect p29 200
@@ -45,7 +51,7 @@ enc K1 -6
 expect p0 0
 press SAVE
 press SAVE
-expect saves_0 1
+expect saves_10 2
 expect dirty 0
 reboot
 frames 5

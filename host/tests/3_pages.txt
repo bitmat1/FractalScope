@@ -1,4 +1,7 @@
 # The other pages, the scale, the slot's colour, saving and restoring.
+# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -32
+frames 25
 frames 10
 press ENV
 expect page 11

@@ -1,4 +1,7 @@
 # The LFO, the arpeggiator and the sequencer, each with its own fractal window; the scale keeps them in key.
+# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -32
+frames 25
 frames 10
 # LFO1: its window, then its settings (K3 DEPTH and K4 DEST until the matrix)
 press LFO

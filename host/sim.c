@@ -196,14 +196,15 @@ static void cv_line(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
 {
     int32_t dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1, e = dx + dy;
     for (;;) {
+        int32_t e2 = 2 * e;              /* (both tests on the error before either step: else it can miss the end) */
         cv_pset(x0, y0, c);
         if (x0 == x1 && y0 == y1)
             break;
-        if (2 * e >= dy) {
+        if (e2 >= dy) {
             e += dy;
             x0 += sx;
         }
-        if (2 * e <= dx) {
+        if (e2 <= dx) {
             e += dx;
             y0 += sy;
         }

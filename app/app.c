@@ -14,16 +14,21 @@
 #include "dsp/synth.h"
 #include "params.h"
 #include "params.c"                      /* (the unity build: fm1-base compiles app.c alone) */
+#include "presets.h"
+#include "presets.c"
 
 /* =================================================================== slots */
 enum { V_OSC, V_LFO, V_ARP, V_SEQ, NVIEW };
-#define PRE_NAME 18                      /* a preset name's characters */
+static const uint8_t V_PW[NVIEW] = {PW_OSC, PW_LFO1, PW_ARP, PW_SEQ};   /* each window's place in a preset */
 
 typedef struct {
     int16_t val[NPARAM];                 /* the preset's values by registry ID (SC_GLOBAL ones: glob[] instead) */
     fr_view_t view[NVIEW];               /* its fractal windows */
+    fr_view_t lfo2;                      /* LFO2's window (kept for the preset until phase 3 builds LFO2) */
+    pre_row_t mtx[PRE_ROWS];             /* the matrix rows (kept for the preset until phase 4 builds the matrix) */
+    pre_step_t rec[PRE_STEPS];           /* the recorded steps (phase 5) */
     uint8_t dirty;                       /* changed since the last save: SAVE is lit, the header shows "*" */
-    uint8_t preset;                      /* 1..64: the preset it holds (one until phase 2's presets) */
+    uint8_t preset;                      /* 1..64: the preset it holds */
     char name[PRE_NAME + 1];
     /* the windows as evaluated */
     fr_ctx_t ctx[NVIEW];                 /* each window as last prepared */
@@ -71,37 +76,57 @@ static float cpu_win;                    /* (the render's: the most so far this 
 static uint32_t cpu_win_n;
 
 /* ================================================================ settings */
-/* v1's stored form, grown: the edited slot's values and windows, and the globals, in one object. nparam says how many
- * values follow (v1: 35), so v1's object still loads, and values a firmware doesn't store take their defaults. Phase 2
- * replaces it with the preset banks and a "FRC2" settings object. */
-#define SET_MAGIC 0x31435246u            /* "FRC1" */
+/* "FRC2" (object 0, v1's number): what the instrument keeps apart from its presets: the global values, each slot's
+ * preset and colour, the edited slot, and whether the factory banks were made. v1 (and v2's phases 0-1) stored the
+ * sound itself here as "FRC1": that object loads into slot 1 (settings_load) and stays until that sound is saved or
+ * another preset replaces it in slot 1, so a power cut before then loses nothing. */
+#define SET_MAGIC 0x32435246u            /* "FRC2" */
 typedef struct {
     uint32_t magic;
-    uint16_t size, nparam;               /* bytes stored; values stored */
-    fr_view_t view[NVIEW];
-    int16_t p[NPARAM];                   /* by registry ID: the first nparam */
+    uint16_t size, nparam;               /* bytes stored; values in g[] */
+    uint8_t preset[4];                   /* each slot's preset, 1..64 */
+    uint8_t theme[4];                    /* slots 2..4's colours (slot 1's is THEME, a global value) */
+    uint8_t ed_slot, banks_made, rsv[2];
+    int16_t g[NPARAM];                   /* the global values by registry ID (the others 0) */
 } fz_settings_t;
-#define SET_HEAD ((uint32_t)__builtin_offsetof(fz_settings_t, p))
+#define SET_HEAD ((uint32_t)__builtin_offsetof(fz_settings_t, g))
+#define SET_WAIT_MS 2000u                /* a global or a slot's preset changed: written this long after */
 
-static void view_default(slot_t *s, int v)
+#define V1_MAGIC 0x31435246u             /* "FRC1": v1's and phases 0-1's: the sound and the globals */
+typedef struct {
+    uint32_t magic;
+    uint16_t size, nparam;               /* bytes stored; values stored (v1: 35; phase 1: 46) */
+    fr_view_t view[4];                   /* OSC, LFO1, ARP, SEQ */
+    int16_t p[NPARAM];                   /* by registry ID: the first nparam */
+} fz_v1set_t;
+#define V1_HEAD ((uint32_t)__builtin_offsetof(fz_v1set_t, p))
+
+static uint8_t theme_x[NSLOTS];          /* slots 2..'s colours (section 8.1) */
+static uint8_t banks_made;               /* the first run wrote the 16 banks */
+static uint8_t migrated;                 /* slot 1 holds the FRC1 sound, not saved as a preset yet */
+static uint8_t first_run;                /* no banks: app_ui_init makes them */
+static uint8_t bu_held;                  /* a backup streams: no saving (app_backup_hold) */
+static uint32_t set_due;                 /* plat_ms() when the settings are to be written; 0: nothing to write */
+
+static int view_bad(const fr_view_t *w)
 {
-    static const uint8_t FUNC[NVIEW] = {FR_WEIER, FR_TAKAGI, FR_FBM, FR_WEIER};
-    fr_view_t *w = &s->view[v];
-    w->edge = FR_FOLD;
-    w->detail = v == V_OSC ? FR_DETAIL_DEFAULT : 4;   /* smoother windows for the slow parts */
-    fr_defaults(w, FUNC[v]);
-    if (v == V_SEQ)
-        w->morph = 70;                   /* a rougher curve: more varied melodies */
+    return w->func >= FR_NFUNC || w->edge >= FR_NEDGE || w->detail > FR_DETAIL_MAX || w->morph > 100 || w->zoom < 0 ||
+           w->zoom > fr_zoom_max(w->func) || !(w->y == w->y) || w->y > 8.0f || w->y < -8.0f;
 }
+
+static void view_default(slot_t *s, int v) { pre_view_default(&s->view[v], V_PW[v]); }
 
 static void slot_defaults(slot_t *s)
 {
     int i;
     for (i = 0; i < NVIEW; i++)
         view_default(s, i);
+    pre_view_default(&s->lfo2, PW_LFO2);
     for (i = 0; i < NPARAM; i++)
-        if (REG[i].scope == SC_PRESET)
+        if (REG[i].scope != SC_GLOBAL)
             s->val[i] = REG[i].def;
+    __builtin_memset(s->mtx, 0, sizeof s->mtx);
+    __builtin_memset(s->rec, 0, sizeof s->rec);
 }
 
 static void glob_defaults(void)
@@ -115,61 +140,220 @@ static void glob_defaults(void)
 static void slot_sanitise(slot_t *s)
 {
     int i;
-    for (i = 0; i < NVIEW; i++) {
-        fr_view_t *w = &s->view[i];
-        if (w->func >= FR_NFUNC || w->edge >= FR_NEDGE || w->detail > FR_DETAIL_MAX || w->morph > 100 ||
-            w->zoom < 0 || w->zoom > fr_zoom_max(w->func) || !(w->y == w->y) || w->y > 8.0f || w->y < -8.0f)
+    for (i = 0; i < NVIEW; i++)
+        if (view_bad(&s->view[i]))
             view_default(s, i);
-    }
+    if (view_bad(&s->lfo2))
+        pre_view_default(&s->lfo2, PW_LFO2);
     for (i = 0; i < NPARAM; i++)
         if (pv(s, i) < REG[i].lo || pv(s, i) > REG[i].hi)
             pset(s, i, REG[i].def);
+    for (i = 0; i < PRE_ROWS; i++)
+        if (s->mtx[i].src >= NMS || s->mtx[i].depth < -100 || s->mtx[i].depth > 100 ||
+            (s->mtx[i].dst_lo | s->mtx[i].dst_hi << 8) >= NPARAM)
+            s->mtx[i].src = MS_OFF;
 }
 
 static void settings_load(void)
 {
-    static fz_settings_t st;
+    static union { fz_settings_t s; fz_v1set_t v; } u;
     int i, s, n;
     glob_defaults();
-    for (s = 0; s < NSLOTS; s++)
-        slot_defaults(&slot[s]);
     for (s = 0; s < NSLOTS; s++) {
+        slot_defaults(&slot[s]);
         slot[s].preset = (uint8_t)(s + 1);
+        slot[s].dirty = 0;
         name_set(&slot[s], "INIT");
+        theme_x[s] = 0xFF;               /* (themes_init gives them colours) */
     }
-    n = plat_store_load(OBJ_SETTINGS, &st, sizeof st);
-    if (n > (int)SET_HEAD && st.magic == SET_MAGIC && n == (int)st.size && st.nparam >= 1 && st.nparam <= NPARAM &&
-        st.size >= SET_HEAD + 2u * st.nparam) {
-        slot_t *sl = &slot[0];
-        for (i = 0; i < NVIEW; i++)
-            sl->view[i] = st.view[i];
-        for (i = 0; i < st.nparam; i++)
-            pset(sl, i, st.p[i]);
+    ed_slot = 0;
+    banks_made = migrated = 0;
+    n = plat_store_load(OBJ_SETTINGS, &u, sizeof u);
+    if (n > (int)SET_HEAD && u.s.magic == SET_MAGIC && n == (int)u.s.size && u.s.nparam >= 1 &&
+        u.s.nparam <= NPARAM && u.s.size >= SET_HEAD + 2u * u.s.nparam) {
+        for (i = 0; i < u.s.nparam; i++)
+            if (REG[i].scope == SC_GLOBAL)
+                glob[i] = u.s.g[i];
+        for (s = 0; s < NSLOTS; s++) {
+            if (u.s.preset[s] >= 1 && u.s.preset[s] <= NPRESETS)
+                slot[s].preset = u.s.preset[s];
+            if (s)
+                theme_x[s] = u.s.theme[s];
+        }
+        ed_slot = (uint8_t)(u.s.ed_slot < NSLOTS ? u.s.ed_slot : 0);
+        banks_made = u.s.banks_made;
+    } else if (n > (int)V1_HEAD && u.v.magic == V1_MAGIC && n == (int)u.v.size && u.v.nparam >= 1 &&
+               u.v.nparam <= NPARAM && u.v.size >= V1_HEAD + 2u * u.v.nparam) {
+        slot_t *sl = &slot[0];           /* v1's sound (or phase 1's) into slot 1, to be saved as a preset */
+        for (i = 0; i < 4; i++)
+            sl->view[i] = u.v.view[i];
+        for (i = 0; i < u.v.nparam; i++)
+            pset(sl, i, u.v.p[i]);
         name_set(sl, "SAVED SOUND");
-        if (st.nparam <= V1_NPARAM) {    /* v1's sound: its ARP mode, and the sequencer and delay it always had */
-            pset(sl, P_ARP_ON, st.p[P_AMODE] != ARP_OFF);
-            pset(sl, P_LATCH, st.p[P_AMODE] == ARP_LATCH);
+        if (u.v.nparam <= V1_NPARAM) {   /* v1's sound: its ARP mode, and the sequencer and delay it always had */
+            pset(sl, P_ARP_ON, u.v.p[P_AMODE] != ARP_OFF);
+            pset(sl, P_LATCH, u.v.p[P_AMODE] == ARP_LATCH);
             pset(sl, P_SEQ_ON, 1);
             pset(sl, P_DLY_ON, 1);
             name_set(sl, "V1 SOUND");
         }
+        sl->preset = PRE_FACTORY + 1;    /* 33, the first INIT: a quick save keeps the factory presets */
+        sl->dirty = 1;
+        migrated = 1;
     }
     for (s = 0; s < NSLOTS; s++)
         slot_sanitise(&slot[s]);
 }
 
-static int settings_save(const slot_t *s)
+static int settings_save(void)
 {
     static fz_settings_t st;
-    int i;
+    int i, s;
+    set_due = 0;
+    if (migrated)                        /* (FRC1 stays until slot 1's old sound is saved or replaced) */
+        return 0;
     st.magic = SET_MAGIC;
     st.size = (uint16_t)(SET_HEAD + 2u * NPARAM);
     st.nparam = NPARAM;
-    for (i = 0; i < NVIEW; i++)
-        st.view[i] = s->view[i];
+    for (s = 0; s < 4; s++) {
+        st.preset[s] = (uint8_t)(s < NSLOTS ? slot[s].preset : s + 1);
+        st.theme[s] = (uint8_t)(s < NSLOTS && s ? theme_x[s] : 0);
+    }
+    st.ed_slot = ed_slot;
+    st.banks_made = banks_made;
+    st.rsv[0] = st.rsv[1] = 0;
     for (i = 0; i < NPARAM; i++)
-        st.p[i] = (int16_t)pv(s, i);
+        st.g[i] = (int16_t)(REG[i].scope == SC_GLOBAL ? glob[i] : 0);
     return plat_store_save(OBJ_SETTINGS, &st, st.size);
+}
+
+static void settings_touch(void)         /* write the settings soon (not at every detent: the flash wears) */
+{
+    set_due = plat_ms() + SET_WAIT_MS;
+    if (!set_due)
+        set_due = 1;
+}
+
+/* ================================================================= presets */
+/* A bank as it is read or written: 4 presets. Lent to a restore (APP_BACKUP_BUF), so never kept across frames. */
+uint8_t fz_io[PLAT_STORE_MAX] __attribute__((aligned(4)));
+#define BK ((bank_t *)(void *)fz_io)
+static char pre_names[NPRESETS][PRE_NAME];   /* every preset's name: PRESET and SAVE read no flash */
+static preset_t pre_tmp;                 /* a slot's working copy on its way to a bank */
+static preset_t pre_undo;                /* the edited slot before RANDOMIZE (section 6.12) */
+static uint8_t undo_dirty, undo_slot;
+static uint32_t rng_state;               /* xorshift32: the first run's draw, then RANDOMIZE's */
+static uint32_t rng_seed;                /* the first run's seed */
+
+static int bank_read(int b)              /* bank b into fz_io (a preset that won't read: INIT); 1: it was there */
+{
+    int n = plat_store_load((uint32_t)(OBJ_BANK0 + b), fz_io, sizeof fz_io), i;
+    int ok = n == (int)sizeof(bank_t) && BK->magic == BANK_MAGIC && BK->size == sizeof(bank_t) &&
+             BK->count == PRE_PER_BANK;
+    for (i = 0; i < PRE_PER_BANK; i++)
+        if (!ok || !pre_ok(&BK->p[i]))
+            pre_init(&BK->p[i]);
+    return ok;
+}
+
+static int bank_write(int b)
+{
+    BK->magic = BANK_MAGIC;
+    BK->size = (uint16_t)sizeof(bank_t);
+    BK->count = PRE_PER_BANK;
+    return plat_store_save((uint32_t)(OBJ_BANK0 + b), fz_io, sizeof(bank_t));
+}
+
+static void names_from_bank(int b)
+{
+    int i;
+    for (i = 0; i < PRE_PER_BANK; i++)
+        __builtin_memcpy(pre_names[b * PRE_PER_BANK + i], BK->p[i].name, PRE_NAME);
+}
+
+static int names_load(void)              /* the name table from the banks; the banks found */
+{
+    int b, found = 0;
+    for (b = 0; b < NBANKS; b++) {
+        found += bank_read(b);
+        names_from_bank(b);
+    }
+    return found;
+}
+
+static void name_of(int n, char *o)      /* preset n's (1..64) name, terminated */
+{
+    int i;
+    for (i = 0; i < PRE_NAME && pre_names[n - 1][i]; i++)
+        o[i] = pre_names[n - 1][i];
+    o[i] = 0;
+}
+
+static void slot_to_pre(const slot_t *s, preset_t *p)
+{
+    int i;
+    pre_init(p);
+    for (i = 0; i < NPARAM; i++)
+        if (REG[i].scope == SC_PRESET)
+            p->val[i] = s->val[i];
+    for (i = 0; i < NVIEW; i++)
+        pre_view_put(p, V_PW[i], &s->view[i]);
+    pre_view_put(p, PW_LFO2, &s->lfo2);
+    __builtin_memcpy(p->mtx, s->mtx, sizeof p->mtx);
+    __builtin_memcpy(p->rec, s->rec, sizeof p->rec);
+    pre_name(p, s->name);
+    pre_seal(p);
+}
+
+static void pre_to_slot(const preset_t *p, slot_t *s)   /* (values a preset doesn't have: their defaults) */
+{
+    int i;
+    for (i = 0; i < NPARAM; i++)
+        if (REG[i].scope == SC_PRESET)
+            s->val[i] = i < p->nvals ? p->val[i] : REG[i].def;
+    for (i = 0; i < NVIEW; i++)
+        pre_view_get(p, V_PW[i], &s->view[i]);
+    pre_view_get(p, PW_LFO2, &s->lfo2);
+    __builtin_memcpy(s->mtx, p->mtx, sizeof s->mtx);
+    __builtin_memcpy(s->rec, p->rec, sizeof s->rec);
+    for (i = 0; i < PRE_NAME && p->name[i]; i++)
+        s->name[i] = p->name[i];
+    s->name[i] = 0;
+    slot_sanitise(s);
+    for (i = 0; i < NVIEW; i++)
+        s->vdirty[i] = 1;
+}
+
+static void slot_from_preset(int si, int n)   /* preset n (1..64) into slot si's working copy, clean */
+{
+    bank_read((n - 1) / PRE_PER_BANK);
+    pre_to_slot(&BK->p[(n - 1) % PRE_PER_BANK], &slot[si]);
+    slot[si].preset = (uint8_t)n;
+    slot[si].dirty = 0;
+}
+
+static uint32_t seed_make(void)          /* the first run's seed: every FM-1 its own factory set (section 5.3) */
+{
+#ifdef PLAT_HOST
+    return 0x2545F491u;                  /* the harness: the same set every run */
+#else
+    uint32_t h = 2166136261u ^ plat_ticks24();
+    const uint8_t *uid = plat_chip_uid();
+    int i, n = plat_store_load(OBJ_PANEL, fz_io, sizeof fz_io);   /* the unit's own key calibration */
+    for (i = 0; i < n; i++)
+        h = (h ^ fz_io[i]) * 16777619u;
+    for (i = 0; uid && i < 16; i++)
+        h = (h ^ uid[i]) * 16777619u;
+    h ^= plat_ticks24();
+    return h ? h : 0x2545F491u;
+#endif
+}
+
+static void factory_bank(int b, uint32_t *rng)   /* bank b as the first run makes it, into fz_io */
+{
+    int i;
+    for (i = 0; i < PRE_PER_BANK; i++)
+        pre_factory(&BK->p[i], b * PRE_PER_BANK + i, rng);
 }
 
 static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
@@ -337,7 +521,8 @@ enum { PG_HOME, PG_SAVE, PG_ARP, PG_ARP_SET, PG_SEQ, PG_SEQ_SET, PG_REC, PG_FX1,
 /* a control: >= 0 a registry value; < 0 one of these */
 enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its name is the page's soon[] */
        C_ZOOM = -3, C_X = -4, C_Y = -5, C_FUNC = -6, C_MORPH = -7, C_DETAIL = -8, C_EDGE = -9,
-       C_THEME = -10 };                  /* the edited slot's colour (section 8.1) */
+       C_THEME = -10,                    /* the edited slot's colour (section 8.1) */
+       C_SV_SLOT = -11, C_SV_CUR = -12, C_SV_LET = -13, C_SV_SPC = -14 };   /* the SAVE page (section 5.4) */
 #define V_CTX (-2)                       /* a page's window: the one the EDIT pages were opened for */
 #define WAVE4 {C_ZOOM, C_X, C_Y, C_FUNC}
 #define SOON4 {C_SOON, C_SOON, C_SOON, C_SOON}
@@ -354,7 +539,7 @@ typedef struct {
  * destination move to the matrix in phase 4) */
 static const page_t PG[NPAGE] = {
     [PG_HOME] = {"HOME", 0, B_HOME, -1, 0, {C_SOON, C_SOON, P_OCT, C_SOON}, {"LEVEL", "PAN", 0, "GLIDE"}},
-    [PG_SAVE] = {"SAVE", "PRESET", B_SAVE, -1, 0, SOON4, {"SLOT", "CURSOR", "LETTER", "SPC/DEL"}},
+    [PG_SAVE] = {"SAVE", "PRESET", B_SAVE, -1, 0, {C_SV_SLOT, C_SV_CUR, C_SV_LET, C_SV_SPC}, {0}},
     [PG_ARP] = {"ARP", 0, B_ARP, V_ARP, 0, WAVE4, {0}},
     [PG_ARP_SET] = {"ARP", "SETTINGS", B_ARP, V_ARP, 0, {P_ADIV, P_AGATE, P_ASTEPS, P_AOCT}, {0}},
     [PG_SEQ] = {"SEQ", 0, B_SEQ, V_SEQ, 0, WAVE4, {0}},
@@ -389,6 +574,9 @@ static const char *const VIEW_NAME[NVIEW] = {"OSC", "LFO1", "ARP", "SEQ"};
 #define LONG_MS 500u                     /* a button held this long: its long press (fires once, while held) */
 #define SHOW_MS 1500u                    /* a turned value, large in the header */
 #define LIT_MS 400u                      /* a turned value's footer cell, bright */
+#define PRE_LOAD_MS 300u                 /* PRESET: the preset loads this long after the last detent */
+#define WARN_MS 2000u                    /* PRESET on an edited slot: a turn within this of the warning goes ahead */
+#define UNDO_MS 3000u                    /* RANDOMIZE: a long EDIT within this undoes it */
 
 static struct {
     uint8_t page;
@@ -410,6 +598,12 @@ static struct {
     uint8_t sounding;                    /* bit s: slot s has a note on (the header's dots) */
     uint32_t last_anim;
     int32_t last_arp, last_seq, last_play;
+    uint8_t pre_pending;                 /* PRESET turned: pre_target loads PRE_LOAD_MS after pre_at */
+    uint8_t pre_target;
+    uint32_t pre_at, warn_until;
+    uint8_t sv_slot, sv_cur;             /* the SAVE page: the preset written to (1..64), the cursor (0..17) */
+    char sv_name[PRE_NAME + 1];          /* ... and the name, padded with spaces */
+    uint32_t rnd_at;                     /* RANDOMIZE's time (0: no undo) */
     uint8_t mini[64 * 40];               /* a 2-D function's overview, for the minimap */
     int16_t mini_func, mini_morph;
 } fu;
@@ -418,10 +612,8 @@ static struct {
 #define RD_FOOT 4u
 #define RD_ALL 7u
 
-/* the slots' colours (section 8.1): slot 1's is THEME (a global value, stored); the others' are kept here until
- * phase 2's settings object stores them. No two slots share one. */
-static uint8_t theme_x[NSLOTS];
-
+/* the slots' colours (section 8.1): slot 1's is THEME (a global value); the others' theme_x[] (the settings store
+ * both). No two slots share one. */
 static int slot_theme(int s) { return s == 0 ? glob[P_THEME] : theme_x[s]; }
 
 static int theme_used(int t, int but)    /* another slot than but has colour t */
@@ -448,15 +640,19 @@ static void theme_step(int s, int d)     /* the next colour no other slot has */
         theme_x[s] = (uint8_t)t;
 }
 
-static void themes_init(void)            /* slots 2..: the first colours not taken */
+static void themes_init(void)            /* slots 2.. without a colour of their own: the first not taken */
 {
     int s, t;
-    for (s = 1; s < NSLOTS; s++)
+    for (s = 1; s < NSLOTS; s++) {
+        if (theme_x[s] < NTHEME && !theme_used(theme_x[s], s))
+            continue;
+        theme_x[s] = 0xFF;
         for (t = 0; t < NTHEME; t++)
             if (!theme_used(t, s)) {
                 theme_x[s] = (uint8_t)t;
                 break;
             }
+    }
 }
 
 /* ------------------------------------------------------------- controls */
@@ -490,6 +686,10 @@ static const char *ctl_name(int i)
     case C_DETAIL: return "DETAIL";
     case C_EDGE: return "EDGE";
     case C_THEME: return "THEME";
+    case C_SV_SLOT: return "SLOT";
+    case C_SV_CUR: return "CURSOR";
+    case C_SV_LET: return "LETTER";
+    case C_SV_SPC: return "SPC/DEL";
     case C_SOON: return PG[fu.page].soon[i] ? PG[fu.page].soon[i] : "";
     case C_NONE: return "";
     }
@@ -502,7 +702,7 @@ static void ctl_value(int i, char *o)
     const fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
     int is2d = w ? fr_is2d(w->func) : 0;
     o[0] = 0;
-    if (c < C_SOON && c != C_THEME && !w)
+    if (c <= C_ZOOM && c >= C_EDGE && !w)   /* a window's control, and no window */
         return;
     switch (c) {
     case C_ZOOM: {
@@ -550,6 +750,21 @@ static void ctl_value(int i, char *o)
     case C_THEME:
         t_cat(o, THEME_NAME[slot_theme(ed_slot) % NTHEME]);
         break;
+    case C_SV_SLOT:
+        o[0] = (char)('0' + fu.sv_slot / 10);
+        o[1] = (char)('0' + fu.sv_slot % 10);
+        o[2] = 0;
+        break;
+    case C_SV_CUR:
+        t_int(o, fu.sv_cur + 1);
+        break;
+    case C_SV_LET:
+        o[0] = fu.sv_name[fu.sv_cur] == ' ' ? '_' : fu.sv_name[fu.sv_cur];
+        o[1] = 0;
+        break;
+    case C_SV_SPC:
+        t_cat(o, "+SPC -DEL");
+        break;
     case C_SOON:
         t_cat(o, "--");
         break;
@@ -596,7 +811,10 @@ static void view_changed(int v)
 static void param_changed(int id)
 {
     slot_apply(ES);
-    ES->dirty = 1;
+    if (REG[id].scope == SC_GLOBAL)      /* the clock, the screen: the settings, not the preset */
+        settings_touch();
+    else
+        ES->dirty = 1;
     fu.redraw |= RD_ALL;
     if (id == P_ASTEPS)
         ES->vdirty[V_ARP] = 1;
@@ -604,6 +822,71 @@ static void param_changed(int id)
         ES->vdirty[V_SEQ] = 1;
     if ((id == P_ARP_ON || id == P_LATCH) && !pv(ES, id))   /* the arpeggiator's held (or latched) notes go */
         synth_event(ed_slot, EV_ARP_CLEAR, 0, 0);
+}
+
+/* the SAVE page's name editor (section 5.4) */
+static const char SV_CHARS[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!?.'&+";
+#define NSV_CHARS ((int)sizeof SV_CHARS - 1)
+
+static void sv_init(void)                /* the page opened: the edited slot's preset number and name */
+{
+    int i, end = 0;
+    fu.sv_slot = ES->preset;
+    for (i = 0; i < PRE_NAME; i++) {
+        char c = ES->name[i];
+        int k, ok = 0;
+        if (!c) {
+            for (; i < PRE_NAME; i++)
+                fu.sv_name[i] = ' ';
+            break;
+        }
+        for (k = 0; k < NSV_CHARS; k++)
+            ok |= SV_CHARS[k] == c;
+        fu.sv_name[i] = ok ? c : ' ';
+    }
+    fu.sv_name[PRE_NAME] = 0;
+    for (i = 0; i < PRE_NAME; i++)
+        if (fu.sv_name[i] != ' ')
+            end = i + 1;
+    fu.sv_cur = (uint8_t)(end < PRE_NAME ? end : PRE_NAME - 1);   /* after the name: ready to add to it */
+}
+
+static void save_turn(int c, int32_t d)
+{
+    int i, n = d < 0 ? -d : d;
+    char *nm = fu.sv_name;
+    switch (c) {
+    case C_SV_SLOT:
+        fu.sv_slot = (uint8_t)((fu.sv_slot - 1 + d % NPRESETS + NPRESETS) % NPRESETS + 1);
+        break;
+    case C_SV_CUR: {
+        int k = fu.sv_cur + d;
+        fu.sv_cur = (uint8_t)(k < 0 ? 0 : k > PRE_NAME - 1 ? PRE_NAME - 1 : k);
+        break;
+    }
+    case C_SV_LET: {                     /* through " ", A-Z, 0-9, - ! ? . ' & + */
+        int k = 0;
+        for (i = 0; i < NSV_CHARS; i++)
+            if (SV_CHARS[i] == nm[fu.sv_cur])
+                k = i;
+        nm[fu.sv_cur] = SV_CHARS[(k + d % NSV_CHARS + NSV_CHARS) % NSV_CHARS];
+        break;
+    }
+    case C_SV_SPC:                       /* right: a space in at the cursor; left: the cursor's letter out */
+        while (n--) {
+            if (d > 0) {
+                for (i = PRE_NAME - 1; i > fu.sv_cur; i--)
+                    nm[i] = nm[i - 1];
+                nm[fu.sv_cur] = ' ';
+            } else {
+                for (i = fu.sv_cur; i < PRE_NAME - 1; i++)
+                    nm[i] = nm[i + 1];
+                nm[PRE_NAME - 1] = ' ';
+            }
+        }
+        break;
+    }
+    fu.redraw |= RD_MAIN;
 }
 
 static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mult (1, 4 or 16) */
@@ -620,8 +903,12 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
     if (c == C_THEME) {
         theme_step(ed_slot, d);
         palette_set((uint32_t)slot_theme(ed_slot));
-        ES->dirty = 1;
+        settings_touch();
         fu.redraw |= RD_ALL;
+        return;
+    }
+    if (c <= C_SV_SLOT && c >= C_SV_SPC) {   /* the SAVE page */
+        save_turn(c, d);
         return;
     }
     if (c >= 0) {                        /* a parameter */
@@ -679,6 +966,8 @@ static void go_page(int p)
 {
     if (is_edit(p) && !is_edit(fu.page))   /* the EDIT pages reached any way but EDIT on a window: the oscillator */
         fu.edit_view = V_OSC;
+    if (p == PG_SAVE && fu.page != PG_SAVE)
+        sv_init();
     fu.page = (uint8_t)p;
     fu.shown = -1;
     fu.redraw |= RD_ALL;
@@ -730,20 +1019,107 @@ static void octave_step(int d)
     }
 }
 
-static void save(void)
+static void slot_loaded(int si)          /* a slot's working copy replaced: into the engine, the windows again */
 {
-    int s;
-    for (s = 0; s < NSLOTS; s++)
-        synth_event(s, EV_ALL_OFF, 0, 0);
-    if (settings_save(ES) == 0) {
-        ES->dirty = 0;
-        if (t_eq(ES->name, "INIT"))
-            name_set(ES, "SAVED SOUND");
-        fu.redraw |= RD_ALL;
-        app_say("SAVED", "");
-    } else {
-        app_say("SAVE", "FAILED");
+    if (si == 0 && migrated) {           /* slot 1's old sound is gone: the settings may replace FRC1 now */
+        migrated = 0;
+        settings_touch();
     }
+    slot_apply(&slot[si]);
+    synth_event(si, EV_ARP_CLEAR, 0, 0);
+    fu.rnd_at = 0;
+    fu.redraw |= RD_ALL;
+}
+
+static int preset_write(int si, int n)   /* slot si's working copy into preset n (1..64): one bank rewritten */
+{
+    int b = (n - 1) / PRE_PER_BANK;
+    if (bu_held)
+        return -1;
+    slot_to_pre(&slot[si], &pre_tmp);
+    bank_read(b);
+    BK->p[(n - 1) % PRE_PER_BANK] = pre_tmp;
+    if (bank_write(b) != 0)
+        return -1;
+    names_from_bank(b);
+    slot[si].preset = (uint8_t)n;
+    slot[si].dirty = 0;
+    if (si == 0 && migrated)
+        migrated = 0;
+    settings_save();                     /* (now: a power cut after SAVE keeps the slot on its preset) */
+    return 0;
+}
+
+static void save_to(int n, const char *name)   /* the edited slot, named name (0: as it is), into preset n */
+{
+    char t[24] = "SAVED TO ", u[4] = {(char)('0' + n / 10), (char)('0' + n % 10), 0, 0};
+    if (name) {                          /* the SAVE page's name, its trailing spaces cut */
+        int i, end = 0;
+        for (i = 0; i < PRE_NAME && name[i]; i++)
+            if (name[i] != ' ')
+                end = i + 1;
+        for (i = 0; i < end; i++)
+            ES->name[i] = name[i];
+        ES->name[end] = 0;
+        if (!end)
+            name_set(ES, "INIT");
+    }
+    if (preset_write(ed_slot, n) == 0) {
+        t_cat(t, u);
+        app_say(t, ES->name);
+    } else {
+        app_say("SAVE", bu_held ? "BUSY: BACKUP" : "FAILED");
+    }
+    fu.redraw |= RD_ALL;
+}
+
+static void save(void) { save_to(ES->preset, 0); }   /* quick save (long SAVE): over the slot's own preset */
+
+static void randomize(void)              /* long EDIT on EDIT1/EDIT2 (section 6.12); again within 3 s: undo */
+{
+    uint32_t now = plat_ms();
+    if (fu.rnd_at && now - fu.rnd_at < UNDO_MS && undo_slot == ed_slot) {
+        pre_to_slot(&pre_undo, ES);
+        ES->dirty = undo_dirty;
+        slot_loaded(ed_slot);
+        app_say("RANDOMIZE", "UNDONE");
+        return;
+    }
+    slot_to_pre(ES, &pre_undo);
+    undo_dirty = ES->dirty;
+    undo_slot = ed_slot;
+    pre_tmp = pre_undo;
+#ifndef PLAT_HOST
+    rng_state ^= plat_ticks24();         /* every press a new sound (the harness: the same draws every run) */
+#endif
+    if (!rng_state)
+        rng_state = 0x2545F491u;
+    pre_randomize(&pre_tmp, &rng_state);
+    pre_to_slot(&pre_tmp, ES);
+    ES->dirty = 1;
+    slot_loaded(ed_slot);
+    fu.rnd_at = now ? now : 1;
+    app_say("RANDOMIZED", "HOLD EDIT: UNDO");
+    fu.msg_until = now + UNDO_MS;
+}
+
+static void preset_turn(int32_t d, uint32_t now)   /* PRESET: the edited slot's next preset, loaded on a pause */
+{
+    int t;
+    if (ES->dirty && !fu.pre_pending && (!fu.warn_until || now >= fu.warn_until)) {
+        fu.warn_until = now + WARN_MS;   /* edits would go: say so first, and a turn within WARN_MS goes ahead */
+        app_say("UNSAVED", "TURN AGAIN");
+        fu.msg_until = fu.warn_until;
+        return;
+    }
+    t = fu.pre_pending ? fu.pre_target : ES->preset;
+    fu.pre_target = (uint8_t)((t - 1 + d % NPRESETS + NPRESETS) % NPRESETS + 1);
+    fu.pre_pending = 1;
+    fu.pre_at = now;
+    fu.warn_until = 0;
+    fu.msg_until = 0;
+    fu.shown = -1;
+    fu.redraw |= RD_TOP;
 }
 
 static void transport(void)              /* PLAY: the one transport, every slot */
@@ -808,15 +1184,16 @@ static void long_press(int b)
     case B_ENV: toggle(P_ENV2_ON); break;
     case B_LFO: toggle(p == PG_LFO2 || p == PG_LFO2_SET ? P_LFO2_ON : P_LFO1_ON); break;
     case B_GLO: toggle(P_SCALE_ON); break;
+    case B_EDIT: randomize(); break;     /* (only on EDIT1/EDIT2: has_long) */
     }
 }
 
 static void short_press(int b)           /* at the release (PLAY and OCT: at the press, below) */
 {
     switch (b) {
-    case B_SAVE:                         /* on the SAVE page: write */
+    case B_SAVE:                         /* on the SAVE page: write, to its SLOT with its name */
         if (fu.page == PG_SAVE)
-            save();
+            save_to(fu.sv_slot, fu.sv_name);
         else
             go_page(PG_SAVE);
         break;
@@ -832,7 +1209,7 @@ static void short_press(int b)           /* at the release (PLAY and OCT: at the
 }
 
 static int acts_on_press(int b) { return b == B_PLAY || b == B_OCTDN || b == B_OCTUP; }
-static int has_long(int b) { return !acts_on_press(b) && b != B_EDIT; }
+static int has_long(int b) { return !acts_on_press(b) && (b != B_EDIT || is_edit(fu.page)); }
 
 static void press_now(int b)
 {
@@ -901,9 +1278,11 @@ static void input(void)
             t_int(u, ed_slot + 1);
             t_cat(t, u);
             app_say(t, NSLOTS > 1 ? "" : "4 SLOTS COME IN V2");
+            fu.pre_pending = 0;
+            settings_touch();
             fu.redraw |= RD_ALL;
         } else if (k == EN_PRESET) {
-            app_say("PRESETS", "COMING IN V2");
+            preset_turn(d, now);
         } else {
             int i = (int)(k - EN_K1);
             turn(i, d, mult);
@@ -1230,25 +1609,50 @@ static void draw_home(void)              /* the preset, large; the oscillator's 
     t[1] = (char)('0' + ES->preset % 10);
     t[2] = 0;
     x = cv_text(10, 4, &FONT_L, t, C_AMB);
-    x = cv_text(x + 10, 10, &FONT_M, ES->name, C_HI);
-    if (ES->dirty)
-        cv_text(x + 2, 10, &FONT_M, "*", C_WHITE);
+    {                                    /* the name: large if it fits, else the smaller bold */
+        const felucca_font_t *f = x + 10 + text_w(&FONT_M, ES->name) + 12 <= 236 ? &FONT_M : &FONT_B;
+        int32_t y = f == &FONT_M ? 10 : 14;
+        x = cv_text(x + 10, y, f, ES->name, C_HI);
+        if (ES->dirty)
+            cv_text(x + 2, y, f, "*", C_WHITE);
+    }
     cv_text(10, 44, &FONT_XS, FR_NAME[ES->view[V_OSC].func], C_GRAY);
     hline_dotted(118, 3, C_DIM);
     draw_cols(&ES->cols[V_OSC], 0, C_HI, 118, 40);
 }
 
-static void draw_save(void)              /* phase 2 adds the slot, the name editor and 64 presets */
+static void draw_save(void)              /* the name, a letter to a cell, the cursor's lit; where it goes */
 {
+    char t[48], u[PRE_NAME + 1];
+    int i;
     int32_t x;
-    cv_rect(8, 14, 224, 44, C_LINE);
-    cv_rect(9, 15, 222, 42, C_BLACK);
-    x = cv_text(18, 24, &FONT_M, ES->name, C_HI);
-    if (ES->dirty)
-        cv_text(x + 2, 24, &FONT_M, "*", C_WHITE);
-    text_centre(76, &FONT_S, "PRESS SAVE TO STORE THIS SOUND", C_WHITE);
-    text_centre(98, &FONT_XS, "HOLD SAVE ON ANY PAGE: QUICK SAVE", C_GRAY);
-    text_centre(130, &FONT_XS, "NAMES AND 64 PRESETS COME IN V2", C_DIM);
+    x = cv_text(10, 6, &FONT_S, "TO", C_GRAY);
+    u[0] = (char)('0' + fu.sv_slot / 10);
+    u[1] = (char)('0' + fu.sv_slot % 10);
+    u[2] = 0;
+    cv_text(x + 6, 0, &FONT_M, u, C_AMB);
+    cv_rect(4, 28, 232, 36, C_LINE);
+    cv_rect(5, 29, 230, 34, C_BLACK);
+    for (i = 0; i < PRE_NAME; i++) {
+        char c[2] = {fu.sv_name[i], 0};
+        int on = i == fu.sv_cur;
+        x = 12 + i * 12;
+        if (on)
+            cv_rect(x - 1, 32, 12, 28, C_HI);
+        if (c[0] == ' ')                 /* a space: a dot, so the cells can be counted */
+            cv_rect(x + 4, 52, 2, 2, on ? C_BLACK : C_DIM);
+        else
+            cv_text(x + (11 - text_w(&FONT_B, c)) / 2, 38, &FONT_B, c, on ? C_BLACK : C_WHITE);
+    }
+    t[0] = 0;
+    t_cat(t, "NOW IN ");
+    t_cat(t, u);
+    t_cat(t, ": ");
+    name_of(fu.sv_slot, u);
+    t_cat(t, u);
+    cv_text(10, 74, &FONT_XS, t, fu.sv_slot == ES->preset ? C_GRAY : C_AMB);
+    text_centre(104, &FONT_S, "PRESS SAVE TO WRITE", C_WHITE);
+    text_centre(126, &FONT_XS, "ANY PAGE BUTTON LEAVES WITHOUT SAVING", C_DIM);
 }
 
 static void draw_filter(void)            /* FX1: the low-pass response, 20 Hz .. 20 kHz, +12 .. -36 dB */
@@ -1400,24 +1804,31 @@ static void draw_top(void)
     w = text_w(&FONT_XS, t);
     cv_text(xr - w, 6, &FONT_XS, t, pv(ES, P_SCALE_ON) ? C_GRAY : C_DIM);
     xr -= w + 8;
-    /* the left: slot, preset number and name, "*" if edited */
-    t_int(u, ed_slot + 1);
-    x = cv_text(6, 3, &FONT_B, u, C_AMB);
-    cv_rect(x + 2, 10, 2, 2, C_AMB);
-    u[0] = (char)('0' + ES->preset / 10 % 10);
-    u[1] = (char)('0' + ES->preset % 10);
-    u[2] = 0;
-    x = cv_text(x + 6, 3, &FONT_B, u, C_AMB) + 6;
-    t[0] = 0;
-    t_cat(t, ES->name);
-    w = xr - x - (ES->dirty ? text_w(&FONT_B, "*") : 0);
-    for (i = 0; t[i]; i++)
-        ;
-    while (--i >= 0 && text_w(&FONT_B, t) > w)   /* too long: shortened */
-        t[i] = 0;
-    x = cv_text(x, 3, &FONT_B, t, C_HI);
-    if (ES->dirty)
-        cv_text(x, 3, &FONT_B, "*", C_WHITE);
+    /* the left: slot, preset number and name, "*" if edited (PRESET turning: the preset it will load, dim) */
+    {
+        int n = fu.pre_pending ? fu.pre_target : ES->preset, dirty = ES->dirty && !fu.pre_pending;
+        t_int(u, ed_slot + 1);
+        x = cv_text(6, 3, &FONT_B, u, C_AMB);
+        cv_rect(x + 2, 10, 2, 2, C_AMB);
+        u[0] = (char)('0' + n / 10 % 10);
+        u[1] = (char)('0' + n % 10);
+        u[2] = 0;
+        x = cv_text(x + 6, 3, &FONT_B, u, fu.pre_pending ? C_GRAY : C_AMB) + 6;
+        if (fu.pre_pending)
+            name_of(n, t);
+        else {
+            t[0] = 0;
+            t_cat(t, ES->name);
+        }
+        w = xr - x - (dirty ? text_w(&FONT_B, "*") : 0);
+        for (i = 0; t[i]; i++)
+            ;
+        while (--i >= 0 && text_w(&FONT_B, t) > w)   /* too long: shortened */
+            t[i] = 0;
+        x = cv_text(x, 3, &FONT_B, t, fu.pre_pending ? C_GRAY : C_HI);
+        if (dirty)
+            cv_text(x, 3, &FONT_B, "*", C_WHITE);
+    }
     /* the second row: a message, the value just turned, or the page */
     if (now < fu.msg_until) {
         x = cv_text(6, 21, &FONT_XS, fu.msg[0], C_WHITE);
@@ -1557,10 +1968,42 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 void app_panic(void) { synth_panic(); }
 void app_overload(void) { synth_shed(); }
 
+static void load_all(void)               /* the settings, the names and the slots' presets, as at power-on */
+{
+    int s, found;
+    settings_load();
+    found = names_load();
+    first_run = !found;                  /* no bank at all: make them (app_ui_init). Never over banks that exist */
+    if (first_run) {                     /* the slots start on presets 1..4, drawn now as app_ui_init will draw them */
+        rng_seed = rng_state = seed_make();
+        factory_bank(0, &rng_state);
+        for (s = 0; s < NSLOTS; s++)
+            if (!(s == 0 && migrated)) {
+                pre_to_slot(&BK->p[s % PRE_PER_BANK], &slot[s]);
+                slot[s].preset = (uint8_t)(s + 1);
+                slot[s].dirty = 0;
+            }
+        for (s = 0; s < PRE_FACTORY; s++) {   /* (the rest read as INIT already: no bank) */
+            int i;
+            for (i = 0; i < PRE_NAME; i++)
+                pre_names[s][i] = 0;
+            for (i = 0; i < PRE_NAME && PUN[s][i]; i++)
+                pre_names[s][i] = PUN[s][i];
+        }
+    } else {
+        for (s = 0; s < NSLOTS; s++)
+            if (!(s == 0 && migrated))
+                slot_from_preset(s, slot[s].preset);
+    }
+    themes_init();
+    fu.pre_pending = 0;
+    fu.rnd_at = 0;
+}
+
 void app_init(void)
 {
     int v, s;
-    settings_load();
+    load_all();
     synth_init(fz_delay, DELAY_N);
     for (s = 0; s < NSLOTS; s++) {
         synth_defaults(&syn_par[s]);
@@ -1576,11 +2019,35 @@ void app_init(void)
     fu.mini_func = -1;
 }
 
+static void first_run_make(void)         /* the 16 banks (section 5.3): about a second, with the sound running */
+{
+    int b;
+    cv_begin(240, MAIN_H, C_BLACK);
+    text_centre(50, &FONT_M, "MAKING PRESETS", C_HI);
+    text_centre(84, &FONT_XS, "32 FACTORY SOUNDS AND 32 INITS", C_GRAY);
+    cv_blit(0, MAIN_Y);
+    rng_state = rng_seed;
+    for (b = 0; b < NBANKS; b++) {
+        factory_bank(b, &rng_state);
+        bank_write(b);
+        names_from_bank(b);
+    }
+    banks_made = 1;
+    first_run = 0;
+    settings_save();
+}
+
 void app_ui_init(void)
 {
     touch_on(1);
     palette_set((uint32_t)slot_theme(ed_slot));
     lcd_fill(0, 0, 240, 240, C_BLACK);
+    if (first_run)
+        first_run_make();
+    if (migrated) {
+        app_say("V1 SOUND IN SLOT 1", "SAVE TO KEEP");
+        fu.msg_until = plat_ms() + 4000u;
+    }
     fu.page = PG_HOME;
     fu.edit_view = V_OSC;
     fu.shown = -1;
@@ -1623,6 +2090,19 @@ void app_frame(void)
         fu.last_anim = now;
         fu.redraw |= RD_TOP | RD_MAIN;
     }
+    if (fu.pre_pending && now - fu.pre_at >= PRE_LOAD_MS) {   /* PRESET paused: load it */
+        fu.pre_pending = 0;
+        if (fu.pre_target != ES->preset || ES->dirty) {
+            slot_from_preset(ed_slot, fu.pre_target);
+            slot_loaded(ed_slot);
+            settings_touch();
+        }
+        fu.redraw |= RD_ALL;
+    }
+    if (fu.rnd_at && now - fu.rnd_at >= UNDO_MS)
+        fu.rnd_at = 0;
+    if (set_due && (int32_t)(now - set_due) >= 0 && !bu_held)
+        settings_save();
     if (fu.msg_until && now >= fu.msg_until) {
         fu.msg_until = 0;
         fu.redraw |= RD_TOP;
@@ -1648,7 +2128,37 @@ void app_frame(void)
     fu.redraw = 0;
 }
 
+/* backup and restore over USB (fm1-base device/backup.c) */
+int app_backup_playing(void)             /* a restore waits for the transport to stop */
+{
+    int s;
+    for (s = 0; s < NSLOTS; s++)
+        if (syn_st[s].seq_playing)
+            return 1;
+    return 0;
+}
+
+void app_backup_flush(void)              /* a backup starts: the settings due are written first */
+{
+    if (set_due)
+        settings_save();
+}
+
+void app_backup_hold(int on) { bu_held = (uint8_t)(on != 0); }
+
+void app_backup_restored(void)           /* everything from the flash again, as at power-on (then app_ui_init) */
+{
+    int s;
+    load_all();
+    for (s = 0; s < NSLOTS; s++) {
+        synth_event(s, EV_ALL_OFF, 0, 0);
+        slot_apply(&slot[s]);
+    }
+}
+
 #ifdef PLAT_HOST
+static int name_is(const char *a, const char *b) { return t_eq(a, b); }
+
 int app_expect(const char *what, int *got)
 {
     if (!strcmp(what, "page"))
@@ -1677,6 +2187,45 @@ int app_expect(const char *what, int *got)
         *got = slot_theme(ed_slot);
     else if (!strcmp(what, "name_v1"))
         *got = t_eq(ES->name, "V1 SOUND");
+    else if (!strcmp(what, "preset"))    /* the edited slot's preset number */
+        *got = ES->preset;
+    else if (!strcmp(what, "pending"))   /* PRESET turned, not loaded yet: the target (0: none) */
+        *got = fu.pre_pending ? fu.pre_target : 0;
+    else if (!strcmp(what, "migrated"))
+        *got = migrated;
+    else if (!strcmp(what, "banks_made"))
+        *got = banks_made;
+    else if (!strcmp(what, "name_init"))
+        *got = name_is(ES->name, "INIT");
+    else if (!strcmp(what, "name_mandel"))   /* the first factory preset's name */
+        *got = name_is(ES->name, PUN[0]);
+    else if (!strcmp(what, "name_len"))
+        for (*got = 0; ES->name[*got]; ++*got)
+            ;
+    else if (!strncmp(what, "name_", 5) && what[5] >= '0' && what[5] <= '9')   /* name_I: the name's letter I */
+        *got = atoi(what + 5) < PRE_NAME ? (int)(unsigned char)ES->name[atoi(what + 5)] : -1;
+    else if (!strncmp(what, "pname_", 6))    /* pname_N: preset N's name table entry, its first letter */
+        *got = (int)(unsigned char)pre_names[(atoi(what + 6) - 1) & (NPRESETS - 1)][0];
+    else if (!strcmp(what, "sv_slot"))
+        *got = fu.sv_slot;
+    else if (!strcmp(what, "sv_cur"))
+        *got = fu.sv_cur;
+    else if (!strcmp(what, "undo"))      /* RANDOMIZE can be undone */
+        *got = fu.rnd_at != 0;
+    else if (!strcmp(what, "random_ok")) {   /* every value with a random range inside it */
+        int i;
+        *got = 1;
+        for (i = 0; i < NPARAM; i++)
+            if (REG[i].scope == SC_PRESET && REG[i].rlo <= REG[i].rhi &&
+                (ES->val[i] < REG[i].rlo || ES->val[i] > REG[i].rhi))
+                *got = 0;
+    } else if (!strcmp(what, "rows"))      /* matrix rows in use */
+    {
+        int i;
+        *got = 0;
+        for (i = 0; i < PRE_ROWS; i++)
+            *got += ES->mtx[i].src != MS_OFF;
+    }
     else if (!strcmp(what, "cpu_meter"))  /* the meter has run: a peak was published */
         *got = cpu_peak > 0.0f;
     else if (what[0] == 'p' && what[1] >= '0' && what[1] <= '9' && atoi(what + 1) < NPARAM)
@@ -1689,13 +2238,13 @@ int app_expect(const char *what, int *got)
 /* the host's "v1store": the store holds a sound as v1 saved it (35 values; ARP in LATCH, the theme RED) */
 void app_host_v1store(void)
 {
-    static fz_settings_t st;
+    static fz_v1set_t st;
     slot_t tmp;
     int i;
     slot_defaults(&tmp);
-    st.magic = SET_MAGIC;
+    st.magic = V1_MAGIC;
     st.nparam = V1_NPARAM;
-    st.size = (uint16_t)((SET_HEAD + 2u * V1_NPARAM + 3u) & ~3u);   /* (v1's struct, padded to 4 bytes) */
+    st.size = (uint16_t)((V1_HEAD + 2u * V1_NPARAM + 3u) & ~3u);   /* (v1's struct, padded to 4 bytes) */
     for (i = 0; i < NVIEW; i++)
         st.view[i] = tmp.view[i];
     for (i = 0; i < V1_NPARAM; i++)

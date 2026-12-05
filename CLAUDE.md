@@ -10,7 +10,8 @@ onto a fractal function is the oscillator's waveform. It is an app for
 - **v1 is done**. It builds and **runs on the owner's FM-1**, installed with M-Flasher. `README.md` is v1's manual; from v2 phase 1 the controls differ (see the note at its top and `docs/PLAN-V2.md` sections 3–4).
 - **v2 is under way.** Phase 0 is done and was tried on the owner's FM-1: CPU peak 30 %, no xruns. Phase 1 (the
   21-page ring, long presses, LEDs, acceleration, the new header) is done and tried: "all working well". Phase 2
-  (presets) is next. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  (presets: 64 in 16 bank objects, the SAVE page, RANDOMIZE, backup) is built and waits for the owner's report; then
+  phase 3 (the sound pages). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions
@@ -25,6 +26,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
 | Path | What |
 | --- | --- |
 | `app/params.[ch]` | The parameter registry: every control value by stable ID (never renumber), its range, format, random range, modulation class and scope. Included by `app.c`. |
+| `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the factory names and the random draw (first run and RANDOMIZE). Included by `app.c`. |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
 | `app/dsp/fractal.[ch]` | The 8 fractal functions and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
 | `app/dsp/synth.[ch]` | Voices, mip-mapped tables, ADSR, SVF filter, LFO, clock, ARP/SEQ playback, delay. Runs in the audio interrupt. |
@@ -84,7 +86,7 @@ base/tools/setup_toolchain.sh        # once: JieLi toolchain + AC79 SDK files in
    - at most 3,840 bytes per object (`PLAT_STORE_MAX`)
    - each object has an A/B sector pair at its `APP_STORE_MAP` offset, in the data area 0x97000..0xDFFFF
    - **object numbers are stored in flash, so never renumber them**: `OBJ_SETTINGS = 0`, `OBJ_PANEL` is the
-     platform's
+     platform's, `OBJ_BANK0..OBJ_BANK0 + 15` (2..17) the preset banks at 0xBC000..0xDBFFF
    - an erase silences the sound for 8–17 ms unless `FM1B_ERASE_SLICED` is set
    - stored layouts carry a magic and a size, and must load older versions or ignore them safely
 7. **Screen:** 240×240 RGB565. The canvas API is `cv_*` from fm1-base. Fonts: `FONT_T/XS/S/B/M/L`. The layout is a top

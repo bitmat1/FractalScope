@@ -3,6 +3,7 @@
  * Included by app.c (the unity build). */
 #include "params.h"
 #include "dsp/fmath.h"
+#include "dsp/fractal.h"
 #include "dsp/music.h"
 #include "dsp/synth.h"
 
@@ -64,6 +65,26 @@ const param_t REG[NPARAM] = {
     R(P_LFO2_ON, "LFO2", "LFO2", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_SCALE_ON, "SCALE", "GLO1", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_LATCH, "LATCH", "GLO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    /* phase 2: HOME's values (effect in phase 3; LEVEL stays 80 in factory presets and RANDOMIZE) and the matrix's
+     * virtual destinations (phase 4: PITCH in semitones, AMP a gain, WARP v1's phase distortion) */
+    R(P_LEVEL, "LEVEL", "HOME", 0, 100, 80, NR, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_PAN, "PAN", "HOME", -50, 50, 0, NR, 8, F_NUM, MOD_V, SC_PRESET, 0),
+    R(P_GLIDE, "GLIDE", "HOME", 0, 127, 0, NR, 8, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_PITCH, "PITCH", "VOICE", -24, 24, 0, NR, 1, F_NUM, MOD_V, SC_VIRT, 0),
+    R(P_AMP, "AMP", "VOICE", 0, 100, 100, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
+    R(P_WARP, "WARP", "VOICE", 0, 100, 0, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
+    /* the windows' values, for the matrix (phase 4) and the footer: the ranges are the editing steps phase 3 sets */
+#define WIN(w, pg) \
+    R(P_WIN(w, WF_ZOOM), "ZOOM", pg, 0, 127, 0, NR, 4, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_X), "X", pg, -512, 511, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_Y), "Y", pg, -256, 256, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_DETAIL), "DETAIL", pg, 0, FR_DETAIL_MAX, FR_DETAIL_DEFAULT, NR, 1, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_MORPH), "MORPH", pg, 0, 100, 0, NR, 4, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_MORPH2), "MORPH2", pg, 0, 100, 0, NR, 4, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_EDGE), "EDGE", pg, 0, FR_NEDGE - 1, FR_FOLD, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_EDGE_NAME), \
+    R(P_WIN(w, WF_FUNC), "FUNCTION", pg, 0, FR_NFUNC - 1, FR_WEIER, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_SHORT)
+    WIN(PW_OSC, "OSC"), WIN(PW_LFO1, "LFO1"), WIN(PW_LFO2, "LFO2"), WIN(PW_ARP, "ARP"), WIN(PW_SEQ, "SEQ"),
+#undef WIN
 };
 #undef R
 #undef NR
@@ -200,6 +221,26 @@ void par_fmt(int id, int v, char *o)
         t_int(o, v);
         break;
     }
+}
+
+uint32_t rng_next(uint32_t *rng)
+{
+    uint32_t x = *rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return *rng = x;
+}
+
+int rng_range(uint32_t *rng, int lo, int hi)
+{
+    return hi <= lo ? lo : lo + (int)(rng_next(rng) % (uint32_t)(hi - lo + 1));
+}
+
+int par_random(int id, uint32_t *rng)
+{
+    const param_t *d = &REG[id];
+    return d->rlo > d->rhi ? d->def : rng_range(rng, d->rlo, d->rhi);
 }
 
 int par_registry_ok(void)

@@ -5,6 +5,7 @@ usb_manufacturer = "fractal-fm1"
 usb_product = "FRACTAL FM-1"
 o2 = ["dsp/*.c"]               # the DSP (fractals, voices, scales) at -O2, apart from the unity build
 words = "words.tsv"
+backup = true                  # the presets and settings to a file and back over USB (tools/fm1_backup.py)
 # the site and firmware.json (fill in before a release build)
 tagline = "a synthesizer made of fractals"
 licence = "MPL-2.0"

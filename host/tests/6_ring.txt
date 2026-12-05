@@ -1,5 +1,8 @@
 # v2 phase 1: the page ring (docs/PLAN-V2.md section 3). SELECT steps through the 21 pages and wraps; each page button
 # jumps into its group and steps through it; K1-K4 edit the four footer values; turns accelerate.
+# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -32
+frames 25
 frames 10
 expect page 0
 shot ring_01

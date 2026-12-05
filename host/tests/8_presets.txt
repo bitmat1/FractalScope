@@ -1,0 +1,141 @@
+# Presets (docs/PLAN-V2.md section 5): the first run makes 32 factory presets and 32 INITs; PRESET browses and loads
+# after 300 ms; the unsaved warning; the SAVE page names and writes a preset; RANDOMIZE (long EDIT) and its UNDO.
+frames 10
+expect banks_made 1
+expect preset 1
+expect name_mandel 1
+expect dirty 0
+expect pname_2 70
+expect pname_32 75
+expect pname_33 73
+expect pname_64 73
+shot factory_home
+# PRESET: the header shows the target, dim; it loads 300 ms after the last detent
+enc PRESET 1
+expect pending 2
+expect preset 1
+frames 6
+shot preset_browse
+expect preset 1
+frames 20
+expect pending 0
+expect preset 2
+expect dirty 0
+# an edited slot: the first turn only warns, a second within 2 s goes ahead
+press ENV
+enc K1 3
+expect dirty 1
+enc PRESET 1
+expect pending 0
+expect preset 2
+shot unsaved_warning
+frames 30
+enc PRESET 1
+expect pending 3
+frames 25
+expect preset 3
+expect dirty 0
+# after 2 s the warning comes again
+enc K1 3
+expect dirty 1
+enc PRESET 1
+expect pending 0
+frames 150
+enc PRESET 1
+expect pending 0
+expect preset 3
+# SAVE: the slot's preset and name; K1 SLOT, K2 CURSOR, K3 LETTER, K4 SPACE/DEL; SAVE writes
+press SAVE
+expect page 1
+expect sv_slot 3
+enc K1 37
+expect sv_slot 40
+enc K2 -20
+expect sv_cur 0
+enc K4 -18
+enc K3 8
+enc K2 1
+enc K3 9
+expect sv_cur 1
+shot save_page
+press SAVE
+expect preset 40
+expect dirty 0
+expect name_0 72
+expect name_1 73
+expect name_len 2
+expect pname_40 72
+expect saves_11 2
+# it comes back after a reboot
+reboot
+frames 5
+expect preset 40
+expect name_len 2
+expect dirty 0
+# RANDOMIZE: long EDIT on EDIT1/EDIT2. Values inside their random ranges; LEVEL, the name and the globals kept
+press ENV
+enc K2 60
+expect p1 127
+press GLO
+enc K3 2 slow
+expect p29 122
+press EDIT
+expect page 17
+long EDIT
+expect dirty 1
+expect undo 1
+expect random_ok 1
+expect p46 80
+expect p29 122
+expect name_0 72
+expect name_len 2
+shot randomized
+# long EDIT again within 3 s: undone
+long EDIT
+expect undo 0
+expect p1 127
+# after 3 s a long EDIT randomizes again
+long EDIT
+expect undo 1
+frames 200
+expect undo 0
+long EDIT
+expect undo 1
+expect random_ok 1
+# away from the EDIT pages, EDIT has no long press: held, it is a short press at the release
+press HOME
+long EDIT
+expect page 17
+# quick save (long SAVE) over the slot's own preset
+long SAVE
+expect dirty 0
+expect saves_11 3
+# a factory preset has 2-4 matrix rows; INIT none
+enc PRESET -39
+frames 25
+expect preset 1
+expect rows 4
+enc PRESET 32
+frames 25
+expect preset 33
+expect rows 0
+expect name_init 1
+# v1's sound: into slot 1, dirty, on preset 33; the banks stay; saving it ends the migration
+v1store
+reboot
+frames 5
+expect migrated 1
+expect name_v1 1
+expect preset 33
+expect dirty 1
+expect pname_40 72
+press SAVE
+press SAVE
+expect migrated 0
+expect dirty 0
+reboot
+frames 5
+expect migrated 0
+expect name_v1 1
+expect preset 33
+expect dirty 0
