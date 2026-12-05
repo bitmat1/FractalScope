@@ -1,5 +1,8 @@
 # FRACTAL for the M-VAVE FM-1: research and plan
 
+> This is v1's research and design (built, and running on an FM-1). The next version is planned in
+> [docs/PLAN-V2.md](docs/PLAN-V2.md); `CLAUDE.md` is the guide for working on the code.
+
 A replacement firmware for the M-VAVE FM-1 that makes sound from fractal mathematics. The screen shows a window onto a
 fractal function. You zoom, pan and shift the window with the four knobs, and the window's contents *are* the
 oscillator's single-cycle waveform, played at the pitch of each held note. The LFO, the arpeggiator and the step

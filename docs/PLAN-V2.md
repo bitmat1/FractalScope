@@ -1,0 +1,823 @@
+# FRACTAL v2: plan and specification
+
+Status: **planned, not started** (written 2026-12-05). v1 (the code in `app/` today) builds, has been installed on an
+FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
+contains:
+
+- what the owner asked for (Appendix A has the request word for word)
+- the decisions made where the request left room
+- the architecture changes
+- memory and CPU budgets
+- the work in phases, with a checklist
+- how each phase is tested
+
+**Read `CLAUDE.md` first** for the project's constraints (no 64-bit multiplies, no libm, what may run in the audio
+interrupt, and so on). Where this plan says "proposed", it is a default chosen for the owner. Open questions (section
+12) list them. If the owner is reachable, ask. Otherwise build the default and say so.
+
+---
+
+## 1. Summary of the changes
+
+| # | Change | Section |
+| --- | --- | --- |
+| 1 | The SELECT encoder only moves through the control pages, forward or back, in a fixed ring. The page buttons jump into the ring. | 3 |
+| 2 | K1–K4 always edit the four values in the current page's footer | 3 |
+| 3 | 64 presets that hold every control value. PRESET loads one. 1–32 have pun names and are randomised on first run. 33–64 are all "INIT". | 5 |
+| 4 | A long press turns a button's function on or off (ARP, FX, LFO, GLO scale, ...) | 4 |
+| 5 | FX1 = filter (cutoff, resonance, drive, type). FX2 = delay (time, repeat, mix, sync). FX3 = chorus/flanger. | 6.1–6.3 |
+| 6 | SEL = a modulation matrix (8 rows: source → destination × depth). Every control value is a destination. | 7 |
+| 7 | ENV1 (amp) plus a new ENV2 for the matrix | 6.4 |
+| 8 | Two LFOs, each with a wave page and a settings page (rate, sync, retrigger, phase). Depth and destination move to the matrix. | 6.5 |
+| 9 | EDIT1 = zoom, X, Y, detail. EDIT2 = morph, MORPH2 (new), edge, function. | 6.6 |
+| 10 | GLO1 = scale (40 scales), root, tempo, latch. GLO2 = swing, voices, key lock, theme. | 6.7 |
+| 11 | HOME shows the preset number and name and an oscilloscope of the audio output | 6.8 |
+| 12 | ALGO chooses which of **4 running slots** is being edited. Each slot runs its own preset at the same time. | 8 |
+| 13 | SAVE opens a page to choose the slot number, edit the name, then write | 5.4 |
+| 14 | ARP plays only the pressed notes. They are spread across the window's height, and the curve picks the nearest. | 6.9 |
+| 15 | REC records notes over the sequence | 6.10 |
+| 16 | Every page's header shows the preset name, with `*` when it has been edited | 3.3 |
+
+---
+
+## 2. Where v1 stands (what changes)
+
+| v1 (today) | File | v2 |
+| --- | --- | --- |
+| Pages `PG_OSC, LFO, ARP, SEQ, *_SET, ENV, FX, GLO`. The `PG[]` table gives each page 7 controls (K1–K4 + SELECT/ALGO/PRESET). | `app/app.c` ~line 255 | 21 pages in a ring, 4 controls each. SELECT, ALGO and PRESET become global. |
+| Parameters: `enum P_*`, with `PD[]` descriptors (`pdesc_t`) | `app/app.c` ~line 15–70 | A parameter **registry** with stable IDs, modulation class, random range and page (section 9.1) |
+| One settings object `fz_settings_t` ("FRC1") with params + 4 views | `app/app.c` ~line 75 | 64 presets in 16 bank objects, plus a global settings object "FRC2" (section 5) |
+| SEL held = fine steps (`input()`, `fine`) | `app/app.c` ~line 676 | Encoder acceleration (section 4.3). SEL = matrix page. |
+| One LFO, `P_LDEPTH`/`P_LDEST` (PITCH/FILTER/AMP/WARP) | `synth.c`, `app.c` | 2 LFOs per slot. Routing only through the matrix. |
+| ARP pool = held notes × OCTAVES, banded by value (`mus_arp_index`) | `music.c:88`, `synth.c:~180` | Pressed notes only, drawn as lines, nearest note (section 6.9) |
+| SEQ is generated only | `mus_seq_build` | Generated, with an overlay of recorded steps (section 6.10) |
+| One synth: `syn_par`, `syn_pat`, `syn_st` globals, 8 voices, one delay `fz_delay[16384]` (float, pool) | `synth.[ch]`, `app.c:1073` | 4 slots (`syn_slot_t[4]`), a shared voice pool, a delay per slot as int16 at 22.05 kHz (section 10) |
+| REC toggles the ARP | `button()` | REC = record page. A long press arms recording. ARP's on/off moves to a long press of ARP. |
+| HOME = the oscillator's fractal page | | HOME = preset and oscilloscope. The oscillator window is on the EDIT pages. |
+
+---
+
+## 3. Navigation
+
+### 3.1 The page ring (SELECT encoder)
+
+The SELECT encoder moves one page per detent and wraps at both ends. It does nothing else. The order follows the
+owner's list, plus ARP SET and SEQ SET (see question Q1):
+
+| # | Page | Button (short press) | K1 | K2 | K3 | K4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | HOME | HOME | LEVEL | PAN | OCTAVE | GLIDE (*proposed*, Q2) |
+| 2 | SAVE | SAVE | SLOT | CURSOR | LETTER | SPACE/DEL |
+| 3 | ARP (window) | ARP | ZOOM | X | Y | FUNCTION |
+| 4 | ARP SET | ARP again | RATE | GATE | STEPS | TRIGGER (STEP/CHANGE) |
+| 5 | SEQ (window) | SEQ | ZOOM | X | Y | FUNCTION |
+| 6 | SEQ SET | SEQ again | STEPS | RATE | RANGE | DENSITY |
+| 7 | REC | REC | STEP | NOTE | GATE | KEYS (TRANSPOSE/PLAY) |
+| 8 | FX1 FILTER | FX | CUTOFF | RESO | DRIVE | TYPE |
+| 9 | FX2 DELAY | FX again | TIME | REPEAT | MIX | SYNC |
+| 10 | FX3 CHORUS | FX again | TYPE (CHORUS/FLANGER) | RATE | DEPTH | MIX |
+| 11 | MATRIX | SEL | ROW | SOURCE | DEST | DEPTH |
+| 12 | ENV1 AMP | ENV | ATTACK | DECAY | SUSTAIN | RELEASE |
+| 13 | ENV2 MOD | ENV again | ATTACK | DECAY | SUSTAIN | RELEASE |
+| 14 | LFO1 (window) | LFO | ZOOM | X | Y | FUNCTION |
+| 15 | LFO1 SET | LFO again | RATE | SYNC | RETRIG | PHASE |
+| 16 | LFO2 (window) | LFO again | ZOOM | X | Y | FUNCTION |
+| 17 | LFO2 SET | LFO again | RATE | SYNC | RETRIG | PHASE |
+| 18 | EDIT1 | EDIT | ZOOM | X | Y | DETAIL |
+| 19 | EDIT2 | EDIT again | MORPH | MORPH2 | EDGE | FUNCTION |
+| 20 | GLO1 | GLO | SCALE | ROOT | TEMPO | LATCH |
+| 21 | GLO2 | GLO again | SWING | VOICES | KEY LOCK | THEME |
+
+- A button press goes to its group's first page. Pressing it again while in the group moves to the group's next page
+  and wraps (FX: 8→9→10→8; LFO: 14→15→16→17→14).
+- PLAY, OCT- and OCT+ are not pages. PLAY starts and stops the transport. OCT± changes the edited slot's OCTAVE (the
+  HOME K3 value).
+- **EDIT follows context** (*proposed*, Q8). Pressing EDIT while on a window page (ARP, SEQ, LFO1, LFO2) opens
+  EDIT1/EDIT2 for *that* window. The header says which, for example "EDIT · LFO1". Reached any other way (the ring,
+  or EDIT from a non-window page), EDIT edits the oscillator. This is how the LFO, ARP and SEQ windows get MORPH,
+  MORPH2, DETAIL and EDGE without more pages.
+- Implementation: replace `PG[]` with a `page_t` table `{title, sub, group, view, ctl[4]}`, where `ctl` is a
+  registry ID or a special control (window field, matrix cell, save-page control). `fu.page` becomes an index into the
+  ring. The `ENC_SLOT` map in `input()` goes away: K1–K4 → `ctl[0..3]`, SELECT → ring, ALGO → edited slot, PRESET →
+  preset in the edited slot.
+
+### 3.2 The four knobs
+
+K1–K4 always edit the four footer cells, left to right. A cell whose value is modulated (section 7) draws a small
+bar for the modulation's current offset. Turning a knob shows the value large in the header's second row for 1.5 s,
+as v1 does.
+
+### 3.3 The header (every page)
+
+```
+ 2·07 JULIA JAMS*                 C MAJ 120 ▶
+ EDIT · LFO1          (or the last value turned, or a message)
+```
+
+- `2` = the edited slot (ALGO), `07` = its preset number, then the name, then `*` when the slot's working copy differs
+  from the stored preset.
+- On the right: the root and scale (dimmed when the scale is off), the tempo, ▶ while the transport runs, and the four
+  slots' activity as 4 small dots (lit while a slot sounds).
+- `*` comes from a `dirty` flag per slot, set by every edit and cleared by loading or saving. Don't compare bytes.
+
+---
+
+## 4. Buttons and encoders
+
+### 4.1 Short press and long press
+
+A **long press** is a button held for ≥ 500 ms (`LONG_MS`). It fires **once, when the threshold is reached**, so the
+LED changes while the finger is still down. A press released earlier is a **short press**, acted on at **release**.
+PLAY, OCT- and OCT+ have no long press and act on press, as now. Track `down_at[b]` and `long_done[b]` per button in
+`input()`, using `plat_buttons()` and `plat_ms()`.
+
+| Button | Short | Long (on/off) |
+| --- | --- | --- |
+| HOME | HOME page | all notes off in every slot, and stop the transport (*proposed*) |
+| SAVE | SAVE page. On the SAVE page: write. | quick save over the slot's own preset number (*proposed*) |
+| ARP | ARP / ARP SET | **ARP on/off** for the edited slot |
+| SEQ | SEQ / SEQ SET | **SEQ on/off** for the edited slot (it plays while the transport runs) |
+| REC | REC page. On the REC page: clear all recorded steps (press twice: "PRESS AGAIN TO CLEAR"). | **Record arm** on/off |
+| FX | FX1 → FX2 → FX3 | **the effect on the current FX page** on/off (filter bypass, delay, chorus). Away from the FX pages: all three. |
+| SEL | MATRIX | **matrix on/off** (every row bypassed) |
+| ENV | ENV1 / ENV2 | **ENV2 on/off** (off: it outputs 0) |
+| LFO | LFO1 / SET / LFO2 / SET | **the LFO of the current page** on/off. Away from the LFO pages: LFO1. |
+| EDIT | EDIT1 / EDIT2 | none |
+| GLO | GLO1 / GLO2 | **scale on/off**. Off: the scale acts as CHROMATIC for the SEQ, KEY LOCK and the scale display. |
+| PLAY | transport start/stop | none |
+| OCT-/+ | octave | none |
+
+Every on/off state is a preset value (stored in the registry like any other: `P_ARP_ON`, `P_SEQ_ON`, `P_FLT_ON`,
+`P_DLY_ON`, `P_CHO_ON`, `P_MTX_ON`, `P_ENV2_ON`, `P_LFO1_ON`, `P_LFO2_ON`, `P_SCALE_ON`), except record arm, which
+is not stored.
+
+### 4.2 LEDs (`plat_lights`)
+
+- **Lit:** the current page's button, PLAY while the transport runs (red while record is armed), and SAVE while the
+  edited slot is dirty.
+- **Dim:** buttons whose function is on in the edited slot (ARP, SEQ, FX if any effect is on, SEL, LFO if either is
+  on, GLO if the scale is on, ENV if ENV2 is on).
+- **Keys:** lit for notes sounding in the edited slot. Use `plat_lights_mid` for notes of the other slots
+  (*proposed*).
+
+### 4.3 Fine control without SEL
+
+SEL is now the matrix page, so "hold SEL for fine steps" goes. Instead, **encoder acceleration**: detents under 40 ms
+apart count ×4, under 80 ms ×2, otherwise ×1. X on a window page moves 1/256 of the window per slow detent and up to
+1/32 when fast, which matches v1's fine and coarse. Each registry entry keeps a `coarse` field for the fast multiplier.
+
+### 4.4 ALGO and PRESET
+
+- **ALGO** selects the edited slot, 1–4, and wraps. The header and every page follow at once. Keys play the edited
+  slot from the next press. A held key releases on the slot that started it (store the slot with `key_note[k]`).
+- **PRESET** steps the edited slot's preset number 1–64 and wraps. It loads after **300 ms without a turn**, so
+  spinning past presets doesn't load each one. Meanwhile the header shows the target number and name, dimmed. If the
+  slot is dirty, the first turn only shows "UNSAVED: TURN AGAIN" for 2 s, and a turn within that time goes ahead
+  (*proposed*, Q12).
+
+---
+
+## 5. Presets and storage
+
+### 5.1 What a preset holds
+
+Everything on pages 1 and 3–21 except the global values (*proposed*, Q3: TEMPO, SWING and THEME are global, because
+the 4 slots share one clock and one screen). A preset is a working copy in RAM per slot. Saving copies it to flash.
+
+```c
+#define PRE_NAME 18                         /* characters, uppercase A-Z 0-9 space - ! ? . ' & + */
+#define PRE_MAGIC 0x50524631u               /* "FRP1" */
+typedef struct {                            /* the stored form: little-endian, packed by hand, <= 900 bytes */
+    uint32_t magic;
+    uint16_t version, nvals;                /* nvals: registry entries stored (a newer firmware fills the rest
+                                               with defaults) */
+    char name[PRE_NAME];
+    int16_t val[PRE_MAXVALS];               /* by stable registry ID (section 9.1), never by enum position */
+    fr_view_t view[5];                      /* OSC, LFO1, LFO2, ARP, SEQ: 16 bytes each; rsv[0] holds MORPH2 */
+    struct { uint8_t src, dst_lo, dst_hi; int8_t depth; } mtx[8];   /* dst: registry ID */
+    struct { uint8_t note, vel; } rec[32];  /* note 0 = GEN (use the fractal), 1 = REST, else MIDI note */
+    uint32_t crc;
+} preset_t;
+```
+
+Budget: ~200 registry values × 2 bytes + 80 (views) + 32 (matrix) + 64 (record) + name/header ≈ 600–700 bytes. **The
+limit is 900 bytes**, so 4 presets fit in one store object (`PLAT_STORE_MAX` = 3840 bytes).
+
+### 5.2 Where presets live (fm1-base store)
+
+- **16 bank objects** `OBJ_BANK0..OBJ_BANK15`, each holding 4 presets (preset *n* is bank *n*/4, place *n*%4). Each
+  object has its A/B sector pair: 16 × 8 KiB = 128 KiB at **0xBC000..0xDBFFF**. This is inside the data area
+  0x97000..0xDFFFF and ends just below `OBJ_PANEL` at 0xDC000. Check that nothing else uses that range.
+- **`OBJ_SETTINGS` (object 0, same number as v1)**, new layout "FRC2": tempo, swing, theme, the 4 slots' preset
+  numbers, the edited slot, and a `banks_made` flag. Object numbers are stored in their records, so keep `OBJ_SETTINGS
+  = 0`, `OBJ_PANEL` and add the banks after them. Never renumber.
+- **Migration:** if `OBJ_SETTINGS` holds v1's "FRC1" layout, convert its params and views into the slot 1 working
+  copy, marked dirty, and show "V1 SOUND IN SLOT 1: SAVE TO KEEP". Then write FRC2.
+- **The name table:** keep `char names[64][PRE_NAME]` (1,152 bytes) in RAM, filled at boot by loading each bank once
+  (`plat_store_load` into a 3,840-byte scratch buffer, which can be the backup buffer). PRESET browsing then needs no
+  flash reads.
+- **Saving rewrites one bank**: load the bank, replace one preset, save. That is one sector erase. A plain erase
+  silences the sound for 8–17 ms, which would cut the other 3 slots. **Set `FM1B_ERASE_SLICED 1` in `app.h`**: about
+  1 ms windows with the sound running (fm1-base `include/plat.h`, near `plat_data_erase`).
+- **Backup:** set `backup = true` in `fm1.toml`, with `APP_BACKUP_OBJS` = the banks + settings, and
+  `APP_BACKUP_MAGIC "FRCB"`. Users can then save all 64 presets to a file with `base/tools/fm1_backup.py`. Read
+  fm1-base `device/backup.c` for the hooks (`app_backup_playing`, `_flush`, `_hold`, `_restored`).
+
+### 5.3 First run: 32 pun presets with random values, 32 INITs
+
+On boot, if `banks_made` is not set (or no bank object loads):
+
+1. Seed a small PRNG (xorshift32: 32-bit only, **no 64-bit**) from `plat_uid()` XOR `plat_ticks24()`. Every FM-1 gets
+   its own set. The host harness uses a fixed seed, so tests are repeatable.
+2. **Presets 1–32**: the names below, in order. Each value is drawn uniformly from its registry entry's **random
+   range** (`rlo..rhi`, section 9.1), which is chosen so that a random patch is playable. For example:
+   - attack 0–60
+   - sustain 30–100
+   - cutoff 55–127
+   - resonance 0–70
+   - drive 0–40
+   - delay mix 0–35, chorus mix 0–40
+   - LEVEL fixed at 80
+   - the oscillator FUNCTION 0–7, zoom 0 to half its maximum, X any, Y ±0.5 window, DETAIL 4–8, MORPH and MORPH2 any,
+     EDGE 60 % FOLD
+   - ARP on in 25 %, SEQ on in 20 %, scale from {MAJOR, MINOR, DORIAN, MAJ PENT, MIN PENT, LYDIAN, HARM MINOR}, root
+     any, LATCH off
+
+   The matrix gets 2–4 rows drawn from a **curated list** of useful routings with random depth inside each one's range:
+   - LFO1 → PITCH ±1–4 %
+   - ENV2 → CUTOFF +20–60 %
+   - LFO2 → X ±5–30 %
+   - LFO1 → MORPH ±10–40 %
+   - ENV2 → ZOOM ±5–20 %
+   - VEL → AMP +20–50 %
+   - LFO2 → PAN ±20–60 %
+   - SEQ1 → CUTOFF ±10–30 %
+   - ARP → Y ±10–30 %
+   - RAND → MORPH2 ±10–40 %
+   - KEY → CUTOFF +30 %
+   - LFO1 → DLY TIME ±2–8 %
+
+   The values come from the PRNG in one fixed order (registry order, then the matrix), so a seed always gives the same
+   bank.
+3. **Presets 33–64**: all named `INIT`, all identical:
+   - Weierstrass with default view and detail
+   - ENV1 A 0, D 64, S 100 %, R 40
+   - filter LP, cutoff fully open, reso 0, drive 0
+   - delay and chorus off
+   - every matrix row OFF
+   - ARP and SEQ off, MAJOR on C, LATCH off, LEVEL 80, PAN centre, OCTAVE 0, GLIDE 0
+4. Write the 16 banks, then set `banks_made`. Show "MAKING PRESETS" while it runs (16 erases, about 1 s with sliced
+   erase).
+5. Slots 1–4 start on presets 1, 2, 3, 4. Afterwards the slots start on whatever settings remembers.
+6. *Optional* (Q6): re-roll presets 1–32 by holding SAVE while powering on, with a confirm on screen. It never touches
+   33–64.
+
+**The 32 names** (≤ 18 characters, uppercase so the name editor's character set covers them):
+
+```
+ 1 MANDELBROT MADNESS   2 FRACTAL FUN          3 JULIA JAMS           4 JULIA SET & MATCH
+ 5 BURNING SHIP AHOY    6 STAIRWAY TO CANTOR   7 CANTOR SING          8 TAKAGI ME HOME
+ 9 BLANCMANGE A TROIS  10 RIEMANN IN BLACK    11 RIEMANN SUM-THING   12 WEIERD SCIENCE
+13 STRASSE PARTY       14 SELF SIMILARITEA    15 ITERATE & GREAT     16 ESCAPE TIME TRAVEL
+17 INFINITE ZOOMBA     18 ZOOM WITH A VIEW    19 BROWNIAN DOWN       20 FRACTALICIOUS
+21 STRANGE ATTRACTIVE  22 HAUSDORFF & AWAY    23 SIERPINSKI SLOPES   24 FRACTALLY SPEAKING
+25 MULTIBROT MOB       26 COASTLINE CRUISE    27 FERN-TASTIC         28 RECURSIVE RAVE
+29 1.26 DIMENSIONS     30 PEANO BUTTER        31 NOWHERE SMOOTH      32 KOCH ON THE ROCKS
+```
+
+### 5.4 The SAVE page
+
+```
+ SAVE                                 TO 07
+ ┌──────────────────────────────────┐
+ │  J U L I A   J A M S _           │   big letters, the cursor's letter highlighted
+ └──────────────────────────────────┘
+ NOW IN 07: JULIA JAMS                    (dim: what the slot holds, which will be overwritten)
+ SLOT 07 | CURSOR 11 | LETTER _ | SPACE/DEL
+```
+
+- On entering, SLOT = the edited slot's preset number, and the name = its working copy's name.
+- **K1 SLOT** 1–64 shows that slot's current name below. **K2 CURSOR** 0–17. **K3 LETTER** cycles through `" "`,
+  A–Z, 0–9, `- ! ? . ' & +` at the cursor. **K4 SPACE/DEL**: right inserts a space at the cursor, left deletes the
+  letter at the cursor.
+- **SAVE (short) writes**: the working copy with the new name goes into SLOT. The edited slot now runs preset SLOT,
+  the dirty flag clears, and "SAVED TO 07" shows. HOME (or any page button) leaves without saving.
+- Factory slots 1–32 can be overwritten. Nothing is write-protected.
+
+---
+
+## 6. The pages in detail
+
+### 6.1 FX1 FILTER
+
+- **CUTOFF** 20 Hz–20 kHz, as v1's `cut_of`. **RESO** 0–100 %. **DRIVE** 0–100 % (tanh-style `f_soft`, before the
+  filter, as now).
+- **TYPE**: LOW, HIGH, BAND, NOTCH, PEAK, LOW24.
+  - All but LOW24 are outputs of the existing TPT SVF, per voice. For example, notch = low + high, and peak = low −
+    high.
+  - LOW24 runs two SVFs in series, so it costs twice as much per voice. Drop it if the CPU measurement says so.
+- v1's FLT ENV and keytrack: keytrack stays as a fixed 0.5. FLT ENV becomes a default matrix row, ENV2 → CUTOFF
+  (section 7.5).
+- Long press FX on this page bypasses the filter (`P_FLT_ON`).
+
+### 6.2 FX2 DELAY
+
+- **TIME** 10–740 ms. **REPEAT** 0–95 %. **MIX** 0–100 %.
+- **SYNC** OFF/ON. When on, the TIME knob shows divisions instead (1/32 … 1/2, dotted and triplet). These are stored
+  as a separate value `P_DLY_DIV`, as v1 did with `P_LRATE`/`P_LDIV`. A division longer than 740 ms at the current
+  tempo is halved until it fits, and the footer shows it with a `½` mark.
+- **Memory:** per slot, an int16 line at 22.05 kHz (write every other sample after a 2-tap average, read with linear
+  interpolation and a 1-pole low-pass at ~9 kHz). 16,384 samples = 743 ms = 32 KiB per slot. See section 10.
+
+### 6.3 FX3 CHORUS / FLANGER (my choice for the third effect)
+
+- **TYPE**: CHORUS (3 taps, 7–20 ms, no feedback, the taps spread across L/R, so it adds **stereo width**) or FLANGER
+  (1 tap, 0.3–6 ms, feedback ±70 %).
+- **RATE** 0.05–8 Hz. **DEPTH** 0–100 %. **MIX** 0–100 %.
+- Its own sine LFO, from `f_sin_turn`.
+- Memory: a float line of 1,024 samples per slot (23 ms; 4 KiB).
+- Order in a slot: voices (osc → drive → filter → amp) → slot sum → chorus → delay → LEVEL/PAN → mix of the 4 slots →
+  master. Today the output is mono into L=R. Chorus and PAN make it stereo.
+
+### 6.4 ENV1 (amp) and ENV2 (modulation)
+
+- ENV1 = v1's amp ADSR, per voice.
+- ENV2 = a second ADSR per voice, the same code, used only as a matrix source (unipolar 0–1).
+- An ADSR stage's time is read when the stage starts, so modulated times act per note. Sustain is read continuously.
+
+### 6.5 LFO1, LFO2
+
+- Each LFO is one per slot (not per voice), read from its own fractal window: a 256-point table, as v1's
+  `fz_lfo`/`syn_set_lfo`, now 2 per slot.
+- **RATE** 0.05–30 Hz (v1's `lfohz_of`), or divisions when SYNC is on. **SYNC** OFF/ON.
+- **RETRIG**:
+  - FREE: never restarts.
+  - NOTE: restarts on every note-on in its slot.
+  - FIRST: restarts on a note-on when no other key is held in the slot.
+- **PHASE** 0–355° in 5° steps: the start point on retrigger, and in FREE an offset from the transport, so LFOs locked
+  to the clock line up after PLAY.
+- Depth and destination are gone from these pages. Every routing is a matrix row.
+- Long press LFO toggles the LFO whose page is shown.
+
+### 6.6 EDIT1 / EDIT2 and MORPH2
+
+- EDIT1: **ZOOM, X, Y, DETAIL**. EDIT2: **MORPH, MORPH2, EDGE, FUNCTION**. These act on the window chosen by context
+  (section 3.1).
+- The main area shows the window being edited, as v1's oscillator page did (ghost trace, minimap for 2-D).
+- **MORPH2** is new. It is stored in `fr_view_t.rsv[0]` (0–100, like `morph`), so the view struct keeps its 16 bytes. Its meaning per
+  function:
+
+| Function | MORPH (v1) | MORPH2 (new) | Note |
+| --- | --- | --- | --- |
+| WEIER | roughness *a* | integer base *b* ∈ {2,3,4,5,6,7} | integer bases keep the Q32 phase exact (`bⁿ·x` is a 32-bit multiply) |
+| TAKAGI | weight *w* | skew of the tent (asymmetric triangle) | |
+| CANTOR | middle gap | left/right asymmetry of the kept parts | |
+| RIEMANN | exponent *p* | power of *n* ∈ {2,3,4} (`sin(2π nᵏ x)`) | `nᵏ·x` stays an exact 32-bit integer multiply |
+| FBM | persistence *g* | seed (a new noise) | |
+| MANDEL | power *d* | tilt of the scanline about the window centre (±45°) | |
+| JULIA | angle θ | radius \|c\| 0.60–0.85 (v1 fixed 0.7885) | |
+| SHIP | contrast | tilt of the scanline (±45°) | |
+
+`fr_prep` gets the new parameter. The RMS height (`fr_measure`) keeps every setting at the same loudness.
+
+### 6.7 GLO1 / GLO2
+
+- GLO1: **SCALE** (40, below), **ROOT**, **TEMPO** (global), **LATCH** OFF/ON (per preset).
+- GLO2: **SWING** (global), **VOICES** (per preset: the slot's polyphony limit, 1–8), **KEY LOCK** (per preset),
+  **THEME** (global).
+- **LATCH** (per slot): keys stay held after release. A new press after every key is up replaces the held chord. With
+  ARP on, the latched notes are the ARP's pool. This is how a slot keeps playing while another slot is edited (section
+  8). ARP's v1 mode OFF/ON/LATCH becomes ARP on/off (long press) plus LATCH here.
+- **The scale view** (main area): the keyboard picture from v1's GLO page.
+- **More scales.** `music.c` has 16 now (`NSCALES`, `LEN[]`, `IV[][]`, `SCALE_NAME[]`). Add these 24 for 40 in all
+  (names ≤ 10 characters for the footer):
+
+```
+HARM MAJOR  0 2 4 5 7 8 11      DBL HARM   0 1 4 5 7 8 11      HUNG MINOR 0 2 3 6 7 8 11
+HUNG MAJOR  0 3 4 6 7 9 10      PHRYG DOM  0 1 4 5 7 8 10      NEAP MINOR 0 1 3 5 7 8 11
+NEAP MAJOR  0 1 3 5 7 9 11      LYD DOM    0 2 4 6 7 9 10      LYD AUG    0 2 4 6 8 9 11
+ALTERED     0 1 3 4 6 8 10      DIM HW     0 1 3 4 6 7 9 10    DIM WH     0 2 3 5 6 8 9 11
+AUGMENTED   0 3 4 7 8 11        BEBOP DOM  0 2 4 5 7 9 10 11   BEBOP MAJ  0 2 4 5 7 8 9 11
+PROMETHEUS  0 2 4 6 9 10        ENIGMATIC  0 1 4 6 8 10 11     PERSIAN    0 1 4 5 6 8 11
+KUMOI       0 2 3 7 9           IWATO      0 1 5 6 10          PELOG      0 1 3 7 8
+EGYPTIAN    0 2 5 7 10          YO         0 2 5 7 9           RYUKYU     0 4 5 7 11
+```
+
+`IV` rows stay 12 wide; `LEN` reaches 8 (the diminished and bebop scales). Check `scale_quantize`/`scale_degree` with 8-note
+scales in `host/tests`.
+
+### 6.8 HOME: preset and oscilloscope
+
+```
+ 2·07 JULIA JAMS*                 C MAJ 120 ▶ ••••
+ ┌──────────────────────────────────────────────┐
+ │  07                                          │  big number (FONT_L) and name (FONT_M)
+ │  JULIA JAMS*                                 │
+ │  ~~~~~~~~ oscilloscope (240 × 110) ~~~~~~~~  │
+ └──────────────────────────────────────────────┘
+ LEVEL 80 | PAN C | OCTAVE 0 | GLIDE 0
+```
+
+- **The tap:** at the end of `app_render`, the master mix (L+R)/2 goes into a 1,024-sample int16 ring, with a
+  `volatile uint32_t` write index (written by the render, read by the main loop: no locks needed for a display).
+- **The trigger**, in the main loop each frame:
+  - If the edited slot has a sounding note, take its period *T* (from its frequency) and draw **2 periods** across 240
+    px, starting at the latest rising zero crossing that leaves 2*T* of history. The trace then stands still on a held
+    note.
+  - Otherwise, free-run at about 10 ms across the screen.
+- Draw a peak-hold min/max line for each pixel column (like `draw_cols`), in C_HI, with a dim centre line.
+- HOME K1–K4 (*proposed*, Q2):
+  - **LEVEL** 0–100: the slot's volume, also a matrix destination.
+  - **PAN** L50–R50.
+  - **OCTAVE** −3..+3: v1's `P_OCT`, now per slot.
+  - **GLIDE** 0–1 s: portamento. New, but cheap: a 1-pole slide of the voice's pitch in octaves.
+
+### 6.9 ARP: only the pressed notes, the nearest one plays
+
+- **The pool** = the keys held (or latched) in the slot, **sorted by pitch**. There is no octave expansion (v1's
+  OCTAVES goes).
+- **On screen**, each pool note is a horizontal line across the ARP window, labelled with its name at the left edge.
+  The lines are evenly spaced: note *i* of *n* (0 = lowest, at the bottom) sits at window height `y_i = −1 + (2i + 1)/n`.
+  The playhead is a vertical line at the current step's x. The note being played is highlighted.
+- **The note at a step** is the pool note whose line is nearest the curve's value at the step's x:
+  `i = clamp(floor((v + 1)/2 · n), 0, n−1)`. That is the same banding as v1's `mus_arp_index` with the octave factor
+  removed, so the change in `synth.c` is small: `pool = n_held`, and no `oct`.
+- **TRIGGER** (ARP SET K4):
+  - STEP: every step plays its nearest note (v1's behaviour; *proposed default*).
+  - CHANGE: a note plays only when the nearest note differs from the last one played. This is "played when the graph
+    is nearest that note" taken literally. Q5 asks which default the owner wants.
+- ARP SET: **RATE**, **GATE**, **STEPS** as v1 (`P_ADIV`, `P_AGATE`, `P_ASTEPS`), and **TRIGGER**.
+
+### 6.10 REC: recording over the sequence
+
+- **The data:** `rec[32]` in the preset. Each step is GEN (play the fractal's note, as now), REST, or a recorded MIDI
+  note with its velocity. At step *i* of the sequencer, `rec[i]` overrides the generated degree, gate and velocity.
+- **Arm** with a long press of REC. PLAY's LED goes red, and the REC page shows ● REC.
+- **Real time** (armed + transport running): a key pressed during the first 60 % of a step writes that step,
+  otherwise the next step. The note sounds as it is played. A step written in this pass is overwritten by a later
+  press in the same pass. Steps not played keep what they had (overdub).
+- **Step** (armed + transport stopped): each key press writes the step at the cursor and moves the cursor on, wrapping
+  at STEPS. REST is entered with K2 on the REC page.
+- **The REC page:**
+  - The sequence as v1's SEQ bars: generated steps dim, recorded ones bright, rests as gaps, a box around the cursor.
+  - **K1 STEP**: the cursor.
+  - **K2 NOTE**: edits the cursor's step: GEN ← REST ← C-1 … G9. Turning to GEN gives the step back to the fractal.
+  - **K3 GATE**: the SEQ gate, v1's `P_SGATE`, moved here because SEQ SET is full.
+  - **K4 KEYS**: TRANSPOSE/PLAY, v1's `P_SKEYS`.
+  - REC pressed on the REC page clears every step back to GEN, after a confirm.
+- **Transposing recorded notes**: with KEYS = TRANSPOSE and a shift of *t* scale degrees, a recorded note in the
+  scale moves to `scale_note(scale, root, scale_degree(note) + t)`. A note outside the scale moves by the semitones
+  that the shift moves the root degree. This stays in key where the note was in key.
+
+---
+
+## 7. The modulation matrix (SEL)
+
+### 7.1 The page
+
+```
+ MATRIX                                    2·07 JULIA JAMS*
+  1 LFO1  → PITCH        +3%   ▮
+ ▶2 ENV2  → CUTOFF      +45%   ▮▮▮▮▮      the edited row highlighted, a bar of the live amount
+  3 LFO2  → X           -20%   ▮▮
+  4 VEL   → AMP         +30%   ▮▮▮
+  5 OFF                                   8 rows; scroll if the font needs it
+ ROW 2 | SOURCE ENV2 | DEST CUTOFF | DEPTH +45%
+```
+
+- **K1 ROW** 1–8. **K2 SOURCE**. **K3 DEST**: every destination, grouped in page order and labelled `PAGE:NAME` in
+  the footer cell (for example "FX1:CUTOFF", "M3:DEPTH"). **K4 DEPTH** −100..+100 %.
+- Long press SEL bypasses the whole matrix.
+
+### 7.2 Sources
+
+| Source | Range | Rate | Notes |
+| --- | --- | --- | --- |
+| OFF | 0 | | |
+| ENV1, ENV2 | 0..1 | per voice | |
+| LFO1, LFO2 | −1..1 | per slot | the window's value at the LFO's phase |
+| ARP | −1..1 | per slot, held for each step | the ARP window's value at the current step (whether or not the ARP is on) |
+| SEQ1 | −1..1 | per slot, held for each step | the SEQ window's value at the current step |
+| SEQ2 | 0..1 | per slot, held for each step | the step's accent (velocity rank, v1's `seq_vel`/127). *Proposed*, Q4. |
+| VEL | 0..1 | per voice | the note's velocity |
+| KEY | −1..1 | per voice | (note − 60)/48 |
+| PRESS | 0..1 | per voice | the key's pressure (FM-1 `touch_*`; the build has "pressure"). MIDI channel pressure for MIDI notes. |
+| RAND | −1..1 | per voice | a new value at each note-on |
+
+### 7.3 Destinations
+
+**Every registry value with `mod` set** (section 9.1):
+
+- the 4 matrix depths (so rows can modulate rows, including on this page)
+- three virtual destinations that aren't knobs: **PITCH** (±24 semitones at 100 %), **AMP** (a gain on the voice), and
+  **WARP** (v1's phase-distortion of the oscillator)
+
+Not destinations: THEME, TEMPO, SWING (global), VOICES, the on/off switches, the matrix SOURCE/DEST cells, the SAVE
+and REC page controls.
+
+### 7.4 How a value is computed
+
+For each destination *d*:
+
+```
+eff = clamp(base_d + range_d · Σ_rows (depth_r / 100) · src_r)
+```
+
+Here `range_d = hi − lo` of the registry entry. A list value (TYPE, FUNCTION, SCALE, ...) rounds to the nearest item.
+Matrix depths that are themselves destinations are worked out first, from their base values (one level: a row can't
+change itself in the same pass).
+
+Each destination has a **class**, and the class sets how often it is evaluated:
+
+| Class | Evaluated | Destinations | Sources |
+| --- | --- | --- | --- |
+| **V** (voice) | each voice, every 32-sample chunk (`SYN_CHUNK`) | PITCH, AMP, PAN, WARP, LEVEL, CUTOFF, RESO, DRIVE, ENV1/ENV2 A/D/S/R, GLIDE | all |
+| **S** (slot) | each slot, every chunk | delay and chorus values, LFO rate/phase, ARP/SEQ rate/gate/steps/density/range, filter TYPE, SCALE, ROOT, matrix depths | per-slot sources directly. A per-voice source (ENV, VEL, KEY, PRESS, RAND) uses the slot's **newest voice**. |
+| **T** (table) | main loop, when it changes | the window values: ZOOM X Y DETAIL MORPH MORPH2 EDGE FUNCTION of OSC, LFO1, LFO2, ARP, SEQ | as S |
+
+For class T, a window is rebuilt from its modulated view. The view is worked out in the main loop each frame. If the
+quantised view (zoom quarter-octaves, X in 1/256 windows, Y in 1/64, MORPH/MORPH2 in 1/64) differs from what was last
+built, the window is marked dirty:
+
+- **LFO/ARP/SEQ windows** are 256 points and cheap: one per frame, as v1's `jobs_run`.
+- **OSC tables** (1024 points + mip) go through a round-robin over the slots with at most one in flight, in the time
+  slice `jobs_run` already has.
+
+So a table follows a modulation at roughly 10–30 updates a second, depending on the function and DETAIL. This is a
+"stepped" modulation by design, and fast routings to table values sound grainy. To avoid clicks when a table is
+replaced, each voice **crossfades** from the old table to the new one over one chunk. Both tables are read during the
+fade. The old table is kept until every voice has finished its fade (a generation counter per slot).
+
+### 7.5 Default rows when converting v1 sounds and in INIT
+
+v1's sound converts to:
+
+- row 1: LFO1 → (v1's LFO DEST) × v1's DEPTH
+- row 2: ENV2 → CUTOFF × v1's FLT ENV, with ENV2 = ENV1's times
+
+INIT has every row OFF.
+
+---
+
+## 8. Four running slots (ALGO)
+
+- **What a slot is**: a complete instrument (a preset's working copy plus its engine state):
+  - its oscillator table and 5 windows
+  - 2 LFOs and the ARP and SEQ state
+  - a filter per voice
+  - a chorus and a delay
+  - LEVEL/PAN
+  - the matrix
+- All 4 slots always run. A slot is silent when nothing plays in it.
+- **Keys play the edited slot only.** Another slot keeps sounding through LATCH (held chord, latched ARP), its SEQ
+  (while the transport runs), or MIDI.
+- **MIDI in:** channel 1–4 → slot 1–4. Any other channel → the edited slot (*proposed*, Q11). **MIDI out**: each
+  slot's notes on its channel.
+- **One clock** (TEMPO, SWING global). PLAY starts and stops the transport for every slot whose SEQ is on. ARPs run
+  from the same clock when they have notes.
+- **Voices: a shared pool** of `SYN_VOICES` (to be set by measurement: 12 or 16, section 11). Each voice has a slot
+  number. A slot uses at most its VOICES value. Stealing takes the oldest voice in the **same** slot first, then the
+  oldest released voice anywhere.
+- **Loading a preset into a slot**: that slot's voices release with a 5 ms fade. Its windows are rebuilt (the old
+  table plays until the new one is ready). Its LFO/ARP/SEQ phases reset to the transport.
+- **In the code**: v1's globals `syn_par`, `syn_pat`, `syn_st`, `fz`, `fz_ctx[]`, `fz_cols[]`, `fz_vdirty[]`,
+  `fz_lfo`, ... become fields of `slot_t` (app side) and `syn_slot_t` (synth side), indexed `[NSLOTS]`. The event
+  ring's events carry a slot number. `synth_render` loops over the slots for the per-slot parts (LFOs, clock
+  consumers, chorus, delay) and over the voice pool for the voices.
+
+---
+
+## 9. Code structure
+
+### 9.1 The parameter registry (`app/params.[ch]`, new)
+
+This replaces `enum P_*` + `PD[]`. One table, in **ID order**. IDs are stable forever: new values are appended, and
+removed values leave a `RESERVED` entry.
+
+```c
+typedef struct {
+    uint16_t id;                 /* stable: the preset stores values by this */
+    const char *name;            /* footer label, <= 9 chars */
+    const char *page;            /* "FX1", "LFO2", ... for the matrix's DEST label */
+    int16_t lo, hi, def;         /* integer range and the INIT default */
+    int16_t rlo, rhi;            /* the random range for factory presets (rlo > rhi: keep def) */
+    uint8_t coarse;              /* the fast-turn step */
+    uint8_t fmt;                 /* F_NUM, F_PCT, F_TIME, F_CUT, F_HZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_DEG, ... */
+    uint8_t cls;                 /* MOD_NONE, MOD_V, MOD_S, MOD_T: whether and how it can be modulated */
+    uint8_t scope;               /* SC_PRESET or SC_GLOBAL */
+    const char *const *list;     /* F_LIST names */
+} param_t;
+```
+
+The window fields (zoom, X, Y, detail, morph, morph2, edge, function) are not stored as registry values, because they
+live in `fr_view_t`. They do have **registry entries for the matrix and the footer** (cls `MOD_T`, with a getter and
+setter into the view), one set per window, so "LFO2:X" is a destination like any other.
+
+### 9.2 Files
+
+| File | Change |
+| --- | --- |
+| `app/params.[ch]` | new: the registry, value formatting (move `t_fix`/`fmt` out of `app.c`), the random draw |
+| `app/presets.[ch]` | new: `preset_t`, the bank I/O, the name table, first-run generation, the names, v1 migration |
+| `app/pages.c` | new: the page table, drawing of each page's main area (moved out of `app.c`, which is 1,200 lines now) |
+| `app/app.c` | the contract, input (long press, acceleration, ring), slots, jobs, header/footer |
+| `app/dsp/synth.[ch]` | slots, voice pool, ENV2, 2 LFOs with retrig/phase, filter types, delay int16/22 kHz + sync, chorus, the matrix evaluation (V and S classes), the scope tap, glide, per-voice table crossfade |
+| `app/dsp/modmat.[ch]` | new (optional split): sources, rows, the evaluation |
+| `app/dsp/fractal.[ch]` | MORPH2 per function (`fr_prep`, the evaluators) |
+| `app/dsp/music.[ch]` | 40 scales, the nearest-note ARP without octaves, the record overlay in the SEQ build |
+| `app/app.h` | `OBJ_BANK0..15`, `APP_STORE_MAP` entries, `FM1B_ERASE_SLICED 1`, backup macros |
+| `app/fm1.toml` | `backup = true` (and `cpu2 = true` if section 11 needs it) |
+| `app/words.tsv` | the new words (MATRIX, CHORUS, FLANGER, RETRIG, MORPH2, LATCH, the scale names, ...) |
+| `host/sim.c` | stubs: `plat_lights`, `plat_lights_mid`, `plat_ticks24`, `plat_uid` (fixed), multi-object store, backup hooks; script commands `long BUTTON`, `turn ENC N FAST` |
+
+---
+
+## 10. Memory budget
+
+The v1 device build reports image 128,112 B; RAM `.data+.bss` 43,576 of 98,304 B; pool 164,952 of 344,064 B. The
+pool today = canvas 78,720 (240×164×2) + delay 65,536 + `fz_raw` 4,096 + `fz_mip` 2×8,168 = ~164.7 KB.
+
+| Pool item (v2) | Bytes |
+| --- | --- |
+| canvas (unchanged) | 78,720 |
+| OSC tables: one live per slot + **one shared spare** (build into the spare, swap it with the slot's live table; the old live table becomes the spare once its crossfade is done) = 5 × 8,168 | 40,840 |
+| a second spare, so a crossfade's old table is never overwritten mid-fade | 8,168 |
+| `fz_raw` (shared: one table built at a time) | 4,096 |
+| LFO tables: 4 slots × 2 LFOs × 2 (double buffered) × 256 floats | 16,384 |
+| delays: 4 × 16,384 int16 at 22.05 kHz | 131,072 |
+| chorus: 4 × 1,024 floats | 16,384 |
+| scope ring 1,024 int16 | 2,048 |
+| **total** | **297,712 of 344,064** (~46 KB spare) |
+
+RAM (`.data+.bss`) grows by about:
+
+- the slots' working presets: 4 × ~0.9 KB
+- the name table: 1.2 KB
+- voices: up to 16 × ~200 B
+- the window contexts: 4 × 5 × `fr_ctx_t`
+
+`fr_ctx_t` is ~0.9 KB (`amp[33]`, `mul[33]`, `ramp[160]`), so 20 contexts ≈ 18 KB (v1 has 4). Move the contexts to the pool, or share one
+`ramp` table per function, if RAM gets tight. The bank scratch buffer (3,840 B) can be the backup buffer
+(`APP_BACKUP_BUF`, read `device/backup.c`).
+
+After every phase, record the build's reported numbers in section 13's log. If the pool is short:
+
+1. shorten the delay (12,288 samples = 557 ms)
+2. use int16 for the chorus
+3. share one delay among the slots as a send (this changes what a preset holds, so ask the owner first)
+
+---
+
+## 11. CPU budget: measure first
+
+There is **no device measurement yet**. The host's "0.005 ms a block" means nothing for the FM-1. The budget is one
+256-frame block in 5.8 ms (44.1 kHz).
+
+1. **Phase 0 adds a load meter**: `plat_ticks24()` at the start and end of `app_render`, smoothed peak and average as a
+   percentage of 5.8 ms. GLO2 shows it in the header's second row as `CPU 23% (31)` while GLO2 is open.
+2. Ask the owner to install that build, play 8 notes on the busiest preset (Riemann, DETAIL 10, delay on) and report
+   the number. Then do the same with 4 slots after phase 7.
+3. **Rough expectations** (to be replaced by the measurement):
+   - A voice (table read with a 2-level blend + SVF + 2 ADSR + matrix at control rate) is ~60–90 cycles a sample.
+   - 16 voices ≈ 42–64 M cycles/s of 360 M (12–18 %).
+   - 4 × (delay + chorus) ≈ 8 M (2 %).
+   - The crossfades double table reads for one chunk now and then.
+   - The fractal table builds run in the main loop, not the render, but they compete for the same core. The worst
+     functions (Riemann with many terms, 2-D at high DETAIL) at 4 slots under T-class modulation are the real risk.
+4. **If the render goes over ~70 %**: lower `SYN_VOICES`, drop LOW24, or turn on fm1-base's **second core** (`cpu2 =
+   true`, `docs/SECOND-CORE.md` in fm1-base: each block hands one job to core 2, as LOOM-8 renders half its voices
+   there). The natural split is slots 1–2 on core 1 and slots 3–4 on core 2. `app_overload` (v1: `synth_shed`) stays
+   as the last resort.
+5. **If the screen gets slow** (table builds starve the UI): cap the job slice at 4 ms a frame and prioritise the
+   edited slot's tables.
+
+---
+
+## 12. Open questions (defaults are used until the owner answers)
+
+| # | Question | Default in this plan |
+| --- | --- | --- |
+| Q1 | The owner's page list has one ARP and one SEQ page. Their settings need pages too. | ARP SET and SEQ SET added after each window page |
+| Q2 | What should HOME's four knobs do? | LEVEL, PAN, OCTAVE, GLIDE |
+| Q3 | Are TEMPO, SWING and THEME per preset or global? | Global (one clock for 4 slots) |
+| Q4 | "seq1, seq2" as modulators: two sources from one sequencer, or two sequencers? | SEQ1 = the step's curve value, SEQ2 = the step's accent |
+| Q5 | ARP: does a note play at every step, or only when the nearest note changes? | Both, set by TRIGGER. STEP by default. |
+| Q6 | Re-roll factory presets 1–32 later? | Hold SAVE at power-on, with a confirm (optional) |
+| Q7 | Fine adjustment now that SEL is the matrix | Encoder acceleration |
+| Q8 | MORPH/DETAIL/EDGE for the LFO/ARP/SEQ windows | EDIT pages follow context |
+| Q9 | Long press for HOME, SAVE and EDIT | HOME: all notes off + stop. SAVE: quick save. EDIT: none. |
+| Q10 | Effects per slot or shared? | Per slot (memory in section 10) |
+| Q11 | MIDI channels | Channels 1–4 → slots 1–4, other channels → the edited slot |
+| Q12 | Changing preset with unsaved edits | A warning on the first turn, then discard |
+
+---
+
+## 13. Phases and checklist
+
+Each phase ends with:
+
+- `host/run.sh` passing, with new tests for the phase
+- the screenshots in `docs/img/` updated
+- a device build with its memory numbers written in the log below
+- a short "what to try" list for the owner, who installs it with M-Flasher and reports back
+
+**Don't call anything tested on the device until the owner says so.** From phase 0 on, all new code is written per
+slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a switch rather than a rewrite.
+
+- [ ] **P0 Foundations** (no visible change apart from the CPU meter)
+  - [ ] the parameter registry (`params.[ch]`) replacing `P_*`/`PD[]`. The v1 values keep their behaviour.
+  - [ ] `slot_t`/`syn_slot_t` with `NSLOTS 1`. Globals moved in. The event ring carries a slot.
+  - [ ] the CPU meter (section 11). The owner reports a number.
+  - [ ] host stubs: `plat_lights`, `plat_ticks24`, `plat_uid`, multi-object store. Script commands `long`, fast `enc`.
+- [ ] **P1 Navigation**
+  - [ ] the 21-page ring (pages not built yet show "COMING IN V2"), SELECT = ring, K1–K4 = footer
+  - [ ] short/long press, LED states (section 4.2), encoder acceleration (SEL-fine removed)
+  - [ ] the header with preset name and `*`
+- [ ] **P2 Presets**
+  - [ ] `preset_t`, banks, the name table, PRESET with its 300 ms load, the unsaved warning
+  - [ ] first-run generation (32 names, random ranges, curated matrix rows, 32 INITs), the v1 migration
+  - [ ] the SAVE page, `FM1B_ERASE_SLICED`, `backup = true`
+- [ ] **P3 Sound pages**
+  - [ ] FX1 filter types (+ bypass), FX2 delay int16 at 22 kHz + SYNC, FX3 chorus/flanger (stereo output)
+  - [ ] ENV2, LFO2, LFO SET (RATE, SYNC, RETRIG, PHASE)
+  - [ ] EDIT1/EDIT2 with context, MORPH2 for all 8 functions
+  - [ ] GLO1/GLO2, 40 scales, LATCH, scale on/off, HOME LEVEL/PAN/OCTAVE/GLIDE
+- [ ] **P4 Matrix**
+  - [ ] sources, destinations (registry `cls`), V and S evaluation in the render, T evaluation in the main loop with
+    table crossfades
+  - [ ] the MATRIX page, the default rows (section 7.5)
+- [ ] **P5 ARP and REC**
+  - [ ] nearest-note ARP from pressed notes, note lines and labels, TRIGGER
+  - [ ] the record overlay, arm, real-time and step recording, the REC page
+- [ ] **P6 HOME scope** (the tap, the trigger, drawing)
+- [ ] **P7 Four slots**
+  - [ ] `NSLOTS 4`, ALGO, keys per slot, LATCH across slots, MIDI channels, the shared voice pool
+  - [ ] the memory changes (shared spare tables, delays already int16), the CPU measurement with 4 slots, the second
+    core if needed
+- [ ] **P8 Polish**: the README manual rewritten for v2, `words.tsv`, all screenshots, the fm1.toml site fields
+  (author, repo, screenshot) so `firmware.json` is complete
+
+### Build log (fill in per phase)
+
+| Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
+| --- | --- | --- | --- | --- | --- |
+| v1 | 128,112 | 43,576 | 164,952 | not measured | installed with M-Flasher, works |
+
+---
+
+## 14. Tests to add (host harness, `host/tests/`)
+
+| Test | Checks |
+| --- | --- |
+| `5_ring.txt` | SELECT through all 21 pages forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
+| `6_long.txt` | A long press of each button toggles its state (`expect`), the LEDs, and that a short press doesn't toggle |
+| `7_presets.txt` | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
+| `8_fx.txt` | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
+| `9_matrix.txt` | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
+| `10_arp_rec.txt` | Hold C, E, G: every ARP note is C, E or G (MIDI out log). CHANGE mode never repeats a note twice in a row. Real-time record overwrites steps. Step record. GEN restores a step. Clear all. |
+| `11_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
+| existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB) |
+
+---
+
+## Appendix A: the owner's request (2026-12-05), as written
+
+> it all worked i flashed it to the fm1 with m-flasher and it is great, but i would like you to make some additions or
+> amendments.
+> the select encoder should only function as a menu control going forward or backward through all the control pages
+> starting with home, save, arpeggiator, sequence, record, then fx1, fx2, fx3, select, envelope1, envelope2, lfo1
+> wave, lfo1 settings, lfo2 wave, lfo2 settings, edit wave1, edit wave2 and global pages.
+> the four knobs should correspond to the values at the bottom of the current control screen.
+> The preset encoder should select between 64 presets, each of which has all the values of the various control pages
+> stored with that preset. The names of the first 32 presets should all be funny wordplays on the fractal name such as
+> mandelbrot madness, fractal fun etc. and all of the control values of those presets should start with random values
+> on first run. the next 32 user presets should all be the same as eachother and names init with the same basic sound
+> assigned.
+> Long press on a button should turn that function on or off, i.e. arp, fx pages, lfo, glo (scales)
+> FX page 1 should be filter with controls: cutoff, resonance, drive, and filter type (low, high bandpass, notch etc)
+> FX page 2 should be delay with controls: time, repeat, mix, sync (which changes time to sync)
+> FX page 3 should be another effect of your choosing, like flanger or chorus
+> Select button (matrix) should show a list of modulators e.g. env1, env2, lfo1, lfo2, arp, seq1, seq2, on the left
+> and knob1 chooses of the modulator rows being edited. knob2 selects which modulator and knob 3 changes which control
+> value the modulator effects, try and make all control values able to be modulated from all pages including this one,
+> knob4 controls the depth
+> env should have an amp envelope and a second envelope page as well for controlling values seperately via the select
+> matrix page
+> Lfo should have 4 pages for lfo1 and lfo1 settings and lfo2 and lfo2 settings. dont need depth or destination here
+> so add retrigger and phase to lfo settings pages instead.
+> edit page1 should be zoom, x, y, detail, and edit page2 should control morph, morph2?, edge, and function.
+> Global page1 controls: scale (add more), root, tempo, latch.
+> global page 2 controls: swing, voices, keylock, theme.
+> Home should show the number and name of the current preset and an oscilloscope like display of the current audio
+> output.
+> Presets encoder should change between the 64 presets,
+> Algorithm encoder selects which of the four running presets is being edited, so one can be latched running a sound
+> and another preset can be edited and played with the others making audio too.
+> Save page takes you to a page where you can edit the name and number before saving the curently edited sound to
+> that preset slot.
+> Arp page should be the same as it is, but should only play the notes that are pressed which should be distributed
+> across the y axis. and played when the graph is nearest that note.
+> record should be able to overwrite the sequence with new notes.
+> all control pages should show the current preset name at the top with an extra asterisk if it has been edited.
+> Please make a plan for how to include all these additions and add any necessary information to the repository and
+> local files so that a future ai model can read what needs to be done

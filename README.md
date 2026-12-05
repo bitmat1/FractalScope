@@ -14,9 +14,9 @@ and a scale setting keeps everything they generate in key.
 
 *(Screenshots from the host harness, which runs the real app code against a simulated FM-1.)*
 
-> **Status:** the code is complete and tested on the host: logic, screens, pitch accuracy, aliasing and persistence. It
-> compiles cleanly against fm1-base's real platform code. It **has not yet run on an FM-1**. See "Install" for a safe
-> way to try it and get back to stock firmware.
+> **Status:** v1 builds with fm1-base and runs on an FM-1 (installed with M-Flasher). It is also tested on the host:
+> logic, screens, pitch accuracy, aliasing and persistence. **v2 is planned** (64 presets, 4 slots at once, a
+> modulation matrix, more effects, a new page layout): see [docs/PLAN-V2.md](docs/PLAN-V2.md). This manual describes v1.
 
 ## How it works
 
@@ -134,7 +134,7 @@ or podman is still needed on a Mac):
 
 **Back up your projects and patches first.** Then either:
 
-* use fm1-base's web installer page from a local copy (Chrome or Edge, over USB-MIDI), or
+* use M-Flasher, or fm1-base's web installer page from a local copy (Chrome or Edge, over USB-MIDI), or
 * `python3 base/tools/fm1_install.py app/build/fractal.fwsc` (needs `pip3 install mido python-rtmidi`).
 
 The image keeps fm1-base's update entry, so you can replace it over USB like any firmware. Two failed boots in a row
