@@ -17,4 +17,12 @@ BASE="${FM1_BASE:-base}"
     echo "build.sh: no fm1-base in $BASE/ (git clone --recursive https://github.com/charlesvestal/fm1-base $BASE)" >&2
     exit 1
 }
-exec "${PYTHON:-python3}" "$BASE/tools/build.py" app "$@"
+# fm1-base's own Python (base/.venv, made by its tools/setup_toolchain.sh) has Pillow for the fonts; PYTHON overrides it
+if [ -z "${PYTHON:-}" ]; then
+    if [ -x "$BASE/.venv/bin/python" ]; then PYTHON="$BASE/.venv/bin/python"; else PYTHON=python3; fi
+fi
+"$PYTHON" -c 'import PIL' 2>/dev/null || {
+    echo "build.sh: $PYTHON has no Pillow (run $BASE/tools/setup_toolchain.sh, or pip3 install pillow)" >&2
+    exit 1
+}
+exec "$PYTHON" "$BASE/tools/build.py" app "$@"
