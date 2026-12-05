@@ -438,6 +438,16 @@ static float sync_time(int div, float bpm, int *halved)   /* a division in secon
     return t;
 }
 
+static void rec_publish(const slot_t *sl)   /* the recorded steps into the sequencer (single bytes: no tearing) */
+{
+    syn_pattern_t *pt = &syn_pat[sl - slot];
+    int i;
+    for (i = 0; i < PRE_STEPS && i < SYN_MAX_STEPS; i++) {
+        pt->rec_vel[i] = sl->rec[i].vel;
+        pt->rec_note[i] = sl->rec[i].note;
+    }
+}
+
 static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
 {
     syn_params_t *s = &syn_par[slot_of(sl)];
@@ -477,7 +487,7 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->lfo_on[1] = P(P_LFO2_ON);
     s->arp_mode = !P(P_ARP_ON) ? ARP_OFF : P(P_LATCH) ? ARP_LATCH : ARP_ON;
     s->arp_div = pd(sl, P_ADIV);
-    s->arp_oct = P(P_AOCT);
+    s->arp_trig = P(P_ATRIG);
     s->arp_steps = pd(sl, P_ASTEPS);
     s->arp_gate = (float)P(P_AGATE) * 0.01f;
     s->seq_steps = pd(sl, P_SSTEPS);
@@ -497,6 +507,7 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->level = (float)P(P_LEVEL) * (1.0f / 80.0f);   /* 80: unity, v1's level */
     s->pan = (float)P(P_PAN) * 0.02f;
     s->glide = P(P_GLIDE) ? time_of(P(P_GLIDE)) : 0.0f;
+    rec_publish(sl);
     for (i = 0; i < SYN_ROWS; i++) {     /* the rows, compiled */
         syn_row_t *r = &s->row[i];
         const pre_row_t *m = &sl->mtx[i];
@@ -518,14 +529,17 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
  * cheapest path that gives the same result (docs/PLAN-V2.md section 6.11): re-finish the cache (Y, EDGE), slide it
  * (X by whole samples: only the new points), or build it in full. The oscillator's full build (1024 points) is
  * sliced over frames, one at a time for every slot, the edited slot first; the others' (256 points) are whole.
- * Finished tables are published by a pointer swap; the render crossfades the oscillator's over a chunk, so an
- * oscillator table is only ever written into a buffer the render no longer reads (syn_osc_uses). */
+ * Finished tables are published by a pointer swap; the render crossfades the oscillator's over about the time
+ * between swaps, gliding across a slide's shift (synth.h syn_set_osc, the tag), so an oscillator table is only ever
+ * written into a buffer the render no longer reads (syn_osc_uses). */
 #define SMALL_N 256u
 #define SETTLE_MS 500u                   /* after a slide: a full build this long after the movement stops */
 static float fz_unf[NSLOTS][SYN_TABLE] PLAT_POOL;             /* each slot's OSC window, unfolded */
 static float fz_sunf[NSLOTS][NVIEW - 1][SMALL_N] PLAT_POOL;   /* its LFO1, LFO2, ARP and SEQ windows, unfolded */
 static float fz_raw[SYN_TABLE] PLAT_POOL;                      /* a window being finished */
-static float fz_mip[NSLOTS][3][SYN_MIP_SIZE] PLAT_POOL;        /* each slot's tables: playing, fading out, the next */
+#define NMIP 4                           /* each slot's tables: playing, fading out, waiting for the fade, being built */
+static float fz_mip[NSLOTS][NMIP][SYN_MIP_ALLOC] PLAT_POOL;
+static float osc_tag[NSLOTS];            /* the next table's phase tag (synth.h syn_set_osc): a slide adds its shift */
 static float fz_lfo[NSLOTS][2][2][SYN_LFO_N] PLAT_POOL;        /* each LFO's table, double buffered */
 static struct {
     fr_ctx_t c;
@@ -552,7 +566,7 @@ static uint32_t x_step(const fr_view_t *w, uint32_t n)   /* one of n samples acr
 static float *free_mip(int si)           /* a table buffer the render doesn't read (0: none yet) */
 {
     int b;
-    for (b = 0; b < 3; b++)
+    for (b = 0; b < NMIP; b++)
         if (!syn_osc_uses(si, fz_mip[si][b]))
             return fz_mip[si][b];
     return 0;
@@ -580,6 +594,7 @@ static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engin
         copy_f(fz_raw, win_cache(s, v), n);
         mean = fr_finish(c, fz_raw, n, nm, &s->cols[v]);   /* (the DC: taken off in the table) */
         syn_build_mip(dst, fz_raw, mean);
+        dst[SYN_MIP_TAG] = osc_tag[si];
         syn_set_osc(si, dst);            /* published: the next block plays it */
         return 1;
     }
@@ -688,6 +703,10 @@ static int win_fast(slot_t *s, int v, int moved, uint32_t now)
         w->held = 1;                     /* (the placement stays the last full build's until the settle) */
         w->fast_at = now;
         n_slide++;
+        if (v == V_OSC) {                /* new(p) = old(p + k/n): the render glides across it (synth.h) */
+            float tg = osc_tag[slot_of(s)] + (float)k / (float)n;
+            osc_tag[slot_of(s)] = tg - f_floor(tg);
+        }
     } else {                             /* a re-finish: Y and EDGE only act in fr_finish */
         s->ctx[v].v.y = g.y;
         s->ctx[v].v.edge = g.edge;
@@ -887,10 +906,12 @@ enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its 
        C_ZOOM = -3, C_X = -4, C_Y = -5, C_FUNC = -6, C_MORPH = -7, C_DETAIL = -8, C_EDGE = -9, C_MORPH2 = -10,
        C_THEME = -11,                    /* the edited slot's colour (section 8.1) */
        C_SV_SLOT = -12, C_SV_CUR = -13, C_SV_LET = -14, C_SV_SPC = -15,   /* the SAVE page (section 5.4) */
-       C_MROW = -16, C_MSRC = -17, C_MDST = -18, C_MDEP = -19 };          /* the MATRIX page (section 7.1) */
+       C_MROW = -16, C_MSRC = -17, C_MDST = -18, C_MDEP = -19,            /* the MATRIX page (section 7.1) */
+       C_RSTEP = -20, C_RNOTE = -21 };                                    /* the REC page (section 6.10) */
 #define IS_WIN(c) ((c) <= C_ZOOM && (c) >= C_MORPH2)
 #define IS_SV(c) ((c) <= C_SV_SLOT && (c) >= C_SV_SPC)
 #define IS_MTX(c) ((c) <= C_MROW && (c) >= C_MDEP)
+#define IS_REC(c) ((c) == C_RSTEP || (c) == C_RNOTE)
 #define V_CTX (-2)                       /* a page's window: the one the EDIT pages were opened for */
 #define WAVE4 {C_ZOOM, C_X, C_Y, C_FUNC}
 typedef struct {
@@ -900,15 +921,14 @@ typedef struct {
     int16_t ctl[4];                      /* K1..K4 */
     const char *soon[4];                 /* the names of its C_SOON controls */
 } page_t;
-/* Until their v2 controls are built, OCTAVES keeps ARP SET's K4 (TRIGGER in phase 5) */
 static const page_t PG[NPAGE] = {
     [PG_HOME] = {"HOME", 0, B_HOME, -1, {P_LEVEL, P_PAN, P_OCT, P_GLIDE}, {0}},
     [PG_SAVE] = {"SAVE", "PRESET", B_SAVE, -1, {C_SV_SLOT, C_SV_CUR, C_SV_LET, C_SV_SPC}, {0}},
     [PG_ARP] = {"ARP", 0, B_ARP, V_ARP, WAVE4, {0}},
-    [PG_ARP_SET] = {"ARP", "SETTINGS", B_ARP, V_ARP, {P_ADIV, P_AGATE, P_ASTEPS, P_AOCT}, {0}},
+    [PG_ARP_SET] = {"ARP", "SETTINGS", B_ARP, V_ARP, {P_ADIV, P_AGATE, P_ASTEPS, P_ATRIG}, {0}},
     [PG_SEQ] = {"SEQ", 0, B_SEQ, V_SEQ, WAVE4, {0}},
     [PG_SEQ_SET] = {"SEQ", "SETTINGS", B_SEQ, V_SEQ, {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS}, {0}},
-    [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, {C_SOON, C_SOON, P_SGATE, P_SKEYS}, {"STEP", "NOTE"}},
+    [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, {C_RSTEP, C_RNOTE, P_SGATE, P_SKEYS}, {0}},
     [PG_FX1] = {"FX1", "FILTER", B_FX, -1, {P_CUT, P_RES, P_DRIVE, P_FTYPE}, {0}},
     [PG_FX2] = {"FX2", "DELAY", B_FX, -1, {P_DTIME, P_DFB, P_DMIX, P_DSYNC}, {0}},
     [PG_FX3] = {"FX3", "CHORUS", B_FX, -1, {P_CTYPE, P_CRATE, P_CDEPTH, P_CMIX}, {0}},
@@ -943,6 +963,11 @@ static const char *const SRC_NAME[NMS] = {"OFF", "ENV1", "ENV2", "LFO1", "LFO2",
 #define PRE_LOAD_MS 300u                 /* PRESET: the preset loads this long after the last detent */
 #define WARN_MS 2000u                    /* PRESET on an edited slot: a turn within this of the warning goes ahead */
 #define UNDO_MS 3000u                    /* RANDOMIZE: a long EDIT within this undoes it */
+#define CLEAR_MS 2000u                   /* REC on the REC page: a second press within this clears the steps */
+#define REC_LATE 0.6f                    /* a key played this far into a step records on the next one */
+#define SCOPE_N 1024u                    /* the scope's tap: the last samples of the mix (23 ms) */
+#define SCOPE_Y 46                       /* the scope's top row in the main area, its height */
+#define SCOPE_H 112
 
 static struct {
     uint8_t page;
@@ -975,7 +1000,16 @@ static struct {
     uint8_t mrow;                        /* the MATRIX page's row (0..7) */
     uint8_t press;                       /* the held keys' pressure, as last sent (EV_PRESS) */
     uint32_t last_mod;                   /* the footer's modulation bars: last drawn */
+    uint8_t rec_cur;                     /* the REC page's cursor: the step a key or NOTE writes (0..31) */
+    uint32_t rec_clear_at;               /* REC pressed on the REC page: a second press clears (0: none) */
+    int32_t last_held;                   /* the ARP's pool as last drawn: its size and notes, hashed */
+    int16_t scope_y[240];                /* the scope's trace as last drawn: each column's centre row */
+    uint8_t scope_trig;                  /* the last trace stood on a note's period (0: free running) */
+    int16_t scope_diff;                  /* how far the trace moved since the frame before (tenths of a row) */
+    float scope_pk;                      /* the trace's scale: the recent peak (full scale 1) */
 } fu;
+static int16_t scope_buf[SCOPE_N];       /* the tap: (L + R) / 2 at 16 bits, written by the render */
+static volatile uint32_t scope_w;        /* samples written to it so far (the render's only; the screen reads) */
 #define RD_TOP 1u
 #define RD_MAIN 2u
 #define RD_FOOT 4u
@@ -1132,10 +1166,21 @@ static const char *ctl_name(int i)
         return t;
     }
     case C_MDEP: return "DEPTH";
+    case C_RSTEP: return "STEP";
+    case C_RNOTE: return "NOTE";
     case C_SOON: return PG[fu.page].soon[i] ? PG[fu.page].soon[i] : "";
     case C_NONE: return "";
     }
     return REG[ctl_param(c)].name;
+}
+
+static void note_text(int note, char *o)
+{
+    char t[6];
+    o[0] = 0;
+    t_cat(o, NOTE_NAME[((note % 12) + 12) % 12]);
+    t_int(t, note / 12 - 1);
+    t_cat(o, t);
 }
 
 static void ctl_value(int i, char *o)
@@ -1213,6 +1258,19 @@ static void ctl_value(int i, char *o)
     case C_MDEP:
         par_fmt(P_MD0, mr->depth, o);
         break;
+    case C_RSTEP:
+        t_int(o, fu.rec_cur + 1);
+        break;
+    case C_RNOTE: {
+        int r = ES->rec[fu.rec_cur].note;
+        if (r == REC_GEN)
+            t_cat(o, "GEN");
+        else if (r == REC_REST)
+            t_cat(o, "REST");
+        else
+            note_text(r, o);
+        break;
+    }
     case C_SOON:
         t_cat(o, "--");
         break;
@@ -1375,6 +1433,86 @@ static void matrix_turn(int c, int32_t d, int mult)   /* the MATRIX page: the ro
     fu.redraw |= RD_ALL;
 }
 
+/* ------------------------------------------------------- recording (section 6.10) */
+static int rec_steps(void) { return clampi(syn_par[ed_slot].seq_steps, 1, PRE_STEPS); }
+
+static void rec_set(int i, int note, int vel)   /* a step of the edited slot: REC_GEN, REC_REST or a MIDI note */
+{
+    ES->rec[i].note = (uint8_t)note;
+    ES->rec[i].vel = (uint8_t)(note >= 2 ? vel : 0);
+    rec_publish(ES);
+    ES->dirty = 1;
+    fu.redraw |= RD_ALL;
+}
+
+static int rec_gen_note(int i)           /* the note the fractal plays at step i (a rest: the root) */
+{
+    const syn_params_t *p = &syn_par[ed_slot];
+    int n = 60 + p->root + (syn_pat[ed_slot].seq_gate[i] ? scale_note(p->scale, syn_pat[ed_slot].seq_deg[i]) : 0);
+    return clampi(n, 2, 127);
+}
+
+static void rec_turn(int c, int32_t d, int mult)
+{
+    if (c == C_RSTEP) {                  /* the cursor, wrapping at STEPS */
+        int n = rec_steps();
+        fu.rec_cur = (uint8_t)(((fu.rec_cur + d) % n + n) % n);
+        fu.redraw |= RD_MAIN;
+    } else {                             /* NOTE: GEN, REST, then the notes up to G9 */
+        int r = ES->rec[fu.rec_cur].note, vel = ES->rec[fu.rec_cur].vel ? ES->rec[fu.rec_cur].vel : 100;
+        if (r >= 2) {
+            r += d * (mult > 1 ? 12 : 1);    /* a fast spin: octaves */
+            r = r < 2 ? REC_REST : r > 127 ? 127 : r;
+        } else if (d > 0) {
+            r = r == REC_GEN ? REC_REST : rec_gen_note(fu.rec_cur);   /* past REST: the fractal's note there */
+        } else {
+            r = REC_GEN;
+        }
+        rec_set(fu.rec_cur, r, vel);
+    }
+}
+
+static void rec_key(int note, int vel)   /* a key played while armed */
+{
+    int n = rec_steps(), i;
+    if (note < 2)
+        return;
+    if (syn_st[ed_slot].seq_playing) {   /* real time: this step, or the next one late in it */
+        int cur = syn_st[ed_slot].seq_step;
+        i = cur < 0 ? 0 : syn_st[ed_slot].seq_pos < REC_LATE ? cur : (cur + 1) % n;
+        if (cur >= 0 && i != cur)        /* it sounds now: the next step doesn't play it again */
+            synth_event(ed_slot, EV_REC_SKIP, i, 0);
+    } else {                             /* step: at the cursor, which moves on */
+        i = fu.rec_cur % n;
+        fu.rec_cur = (uint8_t)((i + 1) % n);
+    }
+    rec_set(i, note, vel);
+}
+
+static void rec_clear_press(uint32_t now)   /* REC on the REC page: twice clears every step back to GEN */
+{
+    int i, any = 0;
+    for (i = 0; i < PRE_STEPS; i++)
+        any |= ES->rec[i].note != REC_GEN;
+    if (!any) {
+        app_say("REC", "NOTHING RECORDED");
+    } else if (fu.rec_clear_at && now - fu.rec_clear_at < CLEAR_MS) {
+        __builtin_memset(ES->rec, 0, sizeof ES->rec);
+        rec_publish(ES);
+        ES->dirty = 1;
+        fu.rec_clear_at = 0;
+        app_say("RECORDED STEPS", "CLEARED");
+        fu.redraw |= RD_ALL;
+        return;
+    } else {
+        app_say("PRESS AGAIN", "TO CLEAR");
+        fu.msg_until = now + CLEAR_MS;
+        fu.rec_clear_at = now;
+        return;
+    }
+    fu.rec_clear_at = 0;
+}
+
 static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mult (1, 4 or 16) */
 {
     int c = PG[fu.page].ctl[i], v = page_view(fu.page);
@@ -1399,6 +1537,10 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
     }
     if (IS_MTX(c)) {
         matrix_turn(c, d, mult);
+        return;
+    }
+    if (IS_REC(c)) {
+        rec_turn(c, d, mult);
         return;
     }
     if (c >= 0) {                        /* a parameter */
@@ -1642,7 +1784,9 @@ static void long_press(int b)
     case B_SEQ: toggle(P_SEQ_ON); break;
     case B_REC:
         fu.rec_armed ^= 1u;
-        app_say(fu.rec_armed ? "RECORD ARMED" : "RECORD OFF", fu.rec_armed ? "RECORDING COMES IN V2" : "");
+        app_say(fu.rec_armed ? "RECORD ARMED" : "RECORD OFF",
+                !fu.rec_armed ? "" : syn_st[ed_slot].seq_playing ? "PLAY OVER THE SEQ" : "KEYS FILL THE STEPS");
+        fu.redraw |= RD_ALL;
         break;
     case B_FX:                           /* the current FX page's effect; elsewhere all three */
         if (p == PG_FX1)
@@ -1679,7 +1823,7 @@ static void short_press(int b)           /* at the release (PLAY and OCT: at the
         break;
     case B_REC:
         if (fu.page == PG_REC)
-            app_say("REC", "NOTHING RECORDED YET");
+            rec_clear_press(plat_ms());
         else
             go_page(PG_REC);
         break;
@@ -1723,6 +1867,8 @@ static void input(void)
             fu.key_note[k] = (uint8_t)note;
             fu.key_slot[k] = ed_slot;
             synth_event(ed_slot, EV_NOTE_ON, note, touch_vel(k));
+            if (fu.rec_armed)
+                rec_key(note, touch_vel(k));
         } else if (!(keys & bit) && (fu.keys & bit)) {
             synth_event(fu.key_slot[k], EV_NOTE_OFF, fu.key_note[k], 0);
         }
@@ -1916,52 +2062,127 @@ static void draw_minimap(int v)
     }
 }
 
+/* the ARP's pool as lines, note i of n at height -1 + (2i + 1)/n, named at the left; each step's nearest line, the
+ * playhead, and the note playing lit (section 6.9) */
 static void draw_steps_arp(int32_t mid, int32_t amp, int dim)
 {
-    int steps = pv(ES, P_ASTEPS), held = syn_st[ed_slot].arp_held, pool = (held ? held : 3) * pv(ES, P_AOCT), j;
-    int cur = syn_st[ed_slot].arp_step;
-    for (j = 1; j < pool; j++)           /* the pool's notes as levels */
-        hline_dotted(mid + amp - (2 * amp * j) / pool, 6, C_LINE);
-    for (j = 0; j < steps; j++) {
+    volatile syn_status_t *st = &syn_st[ed_slot];
+    int steps = pv(ES, P_ASTEPS), n = st->arp_held, cur = st->arp_step, playing = st->arp_note, j;
+    uint8_t held[SYN_HELD];
+    if (n > SYN_HELD)
+        n = SYN_HELD;
+    for (j = 0; j < n; j++)
+        held[j] = st->held[j];
+    for (j = 0; j < n; j++) {            /* the lines */
+        int32_t y = mid + amp - (2 * amp * (2 * j + 1)) / (2 * n);
+        if (held[j] == playing && cur >= 0)
+            cv_rect(0, y, 240, 1, C_WHITE);
+        else
+            hline_dotted(y, 3, C_GRAY);
+    }
+    for (j = 0; j < steps; j++) {        /* each step: its value, and the line nearest it */
         int32_t xa = j * 240 / steps, xb = (j + 1) * 240 / steps;
-        int idx = mus_arp_index(ES->arp_v[j], pool);
-        int32_t y = mid + amp - (2 * amp * (2 * idx + 1)) / (2 * pool);
         uint16_t c = j == cur ? C_WHITE : dim ? C_GRAY : C_AMB;
         if (j)
             vline_dotted(xa, mid - amp, mid + amp, 4, C_LINE);
-        cv_rect(xa + 2, y - 1, xb - xa - 3, 3, c);
+        if (n) {
+            int idx = mus_arp_index(ES->arp_v[j], n);
+            int32_t y = mid + amp - (2 * amp * (2 * idx + 1)) / (2 * n);
+            cv_rect(xa + 2, y - 1, xb - xa - 3, 3, c);
+        }
         cv_rect((xa + xb) / 2 - 1, wy((int32_t)(ES->arp_v[j] * 127.0f), mid, amp) - 1, 3, 3, c);
     }
+    if (cur >= 0 && cur < steps) {       /* the playhead */
+        int32_t x = (2 * cur + 1) * 120 / steps;
+        cv_rect(x, mid - amp, 1, 2 * amp + 1, C_WHITE);
+    }
+    for (j = 0; j < n; j++) {            /* the names, over the steps */
+        char t[8];
+        int32_t y = mid + amp - (2 * amp * (2 * j + 1)) / (2 * n), w;
+        note_text(held[j], t);
+        w = text_w(&FONT_XS, t);
+        cv_rect(0, y - 5, w + 4, 10, C_BLACK);
+        cv_text(2, y - 5, &FONT_XS, t, held[j] == playing && cur >= 0 ? C_WHITE : C_HI);
+    }
+    if (!n)
+        cv_text(4, 2, &FONT_XS, "HOLD NOTES TO PLAY THEM", C_GRAY);
 }
 
-static void draw_steps_seq(int32_t mid, int32_t amp, int dim)
+static int rec_deg(int note)             /* a recorded note as a degree from the root, for the bars */
+{
+    int sc = scale_eff(ES), root = pd(ES, P_ROOT);
+    return scale_degree(sc, root, 60 + root, note);
+}
+
+/* the sequence: a bar a step at its degree, its height the velocity. rec: the REC page (generated steps dim,
+ * recorded ones bright, a box at the cursor) */
+static void draw_steps_seq(int32_t mid, int32_t amp, int dim, int rec)
 {
     int steps = pv(ES, P_SSTEPS), half = pv(ES, P_SRANGE) * scale_len(scale_eff(ES)) / 2, j;
     int cur = syn_st[ed_slot].seq_step;
     if (half < 1)
         half = 1;
+    if (steps > PRE_STEPS)
+        steps = PRE_STEPS;
     for (j = 0; j < steps; j++) {
         int32_t xa = j * 240 / steps, xb = (j + 1) * 240 / steps;
-        int32_t y = mid - (syn_pat[ed_slot].seq_deg[j] * amp) / half;
-        uint16_t c = j == cur ? C_WHITE : dim ? C_GRAY : C_AMB;
+        int r = ES->rec[j].note, deg, vel, gate;
+        uint16_t c;
+        if (r >= 2) {                    /* recorded */
+            deg = rec_deg(r);
+            vel = ES->rec[j].vel;
+            gate = 1;
+            c = j == cur ? C_WHITE : C_HI;
+        } else {
+            deg = syn_pat[ed_slot].seq_deg[j];
+            vel = syn_pat[ed_slot].seq_vel[j];
+            gate = r == REC_GEN && syn_pat[ed_slot].seq_gate[j];
+            c = j == cur ? C_WHITE : dim || rec ? C_GRAY : C_AMB;
+        }
+        deg = clampi(deg, -half, half);
         if (j)
             vline_dotted(xa, mid - amp, mid + amp, 4, C_LINE);
-        if (syn_pat[ed_slot].seq_gate[j]) {       /* a note: a bar, its height the velocity */
-            int32_t vh = 2 + syn_pat[ed_slot].seq_vel[j] / 32;
+        if (gate) {                      /* a note: a bar, its height the velocity */
+            int32_t vh = 2 + vel / 32, y = mid - (deg * amp) / half;
             cv_rect(xa + 2, y - vh / 2, xb - xa - 3, vh, c);
-        } else {                         /* a rest: an outline */
-            cv_rect(xa + 2, y, xb - xa - 3, 1, j == cur ? C_WHITE : C_DIM);
+        } else if (r != REC_REST) {      /* a generated rest: an outline; a recorded rest: a gap */
+            cv_rect(xa + 2, mid - (deg * amp) / half, xb - xa - 3, 1, j == cur ? C_WHITE : C_DIM);
+        }
+        if (rec && j == fu.rec_cur) {    /* the cursor */
+            cv_rect(xa + 1, mid - amp, xb - xa - 1, 1, C_WHITE);
+            cv_rect(xa + 1, mid + amp, xb - xa - 1, 1, C_WHITE);
+            cv_rect(xa + 1, mid - amp, 1, 2 * amp + 1, C_WHITE);
+            cv_rect(xb - 1, mid - amp, 1, 2 * amp + 1, C_WHITE);
         }
     }
 }
 
-static void note_text(int note, char *o)
+static void draw_rec(void)               /* the sequence with its recorded steps, the cursor's step named */
 {
-    char t[6];
-    o[0] = 0;
-    t_cat(o, NOTE_NAME[((note % 12) + 12) % 12]);
-    t_int(t, note / 12 - 1);
-    t_cat(o, t);
+    const int32_t top = 22, h = MAIN_H - top - 4, mid = top + h / 2, amp = h / 2 - 2;
+    char t[24], u[8];
+    int r = ES->rec[fu.rec_cur].note;
+    hline_dotted(mid, 3, C_DIM);
+    cv_rect(0, mid - amp - 1, 240, 1, C_LINE);
+    cv_rect(0, mid + amp + 1, 240, 1, C_LINE);
+    draw_steps_seq(mid, amp, 0, 1);
+    t[0] = 0;
+    t_cat(t, "STEP ");
+    t_int(u, fu.rec_cur + 1);
+    t_cat(t, u);
+    t_cat(t, ": ");
+    if (r >= 2)
+        note_text(r, u);
+    else
+        u[0] = 0, t_cat(u, r == REC_REST ? "REST" : "GEN");
+    t_cat(t, u);
+    cv_text(4, 2, &FONT_S, t, C_HI);
+    if (fu.rec_armed) {                  /* armed: a red dot, and what a key does now */
+        const char *m = syn_st[ed_slot].seq_playing ? "REC" : "STEP REC";
+        int32_t w = text_w(&FONT_S, m);
+        cv_rect(236 - w - 14, 6, 9, 9, RGB(240, 60, 50));
+        cv_text(236 - w, 2, &FONT_S, m, C_WHITE);
+    }
 }
 
 static void draw_view_area(int v, int dim)
@@ -1984,7 +2205,7 @@ static void draw_view_area(int v, int dim)
     if (v == V_ARP)
         draw_steps_arp(mid, amp, dim);
     if (v == V_SEQ) {
-        draw_steps_seq(mid, amp, dim);
+        draw_steps_seq(mid, amp, dim, 0);
         if (syn_st[ed_slot].seq_step >= 0 && syn_pat[ed_slot].seq_gate[syn_st[ed_slot].seq_step]) {
             char t[8];
             note_text(syn_st[ed_slot].last_note, t);
@@ -2074,7 +2295,74 @@ static void draw_off_tag(void)           /* "ARP OFF: HOLD ARP", where the page'
     cv_text(5, MAIN_H - 16, &FONT_XS, t, C_GRAY);
 }
 
-static void draw_home(void)              /* the preset, large; the oscillator's waveform below (phase 6: a scope) */
+/* The scope (section 6.8): the tap's last SCOPE_N samples. With a note sounding in the edited slot, 2 of its periods
+ * from a rising zero crossing (the steepest in the last period that leaves room for them), so a held note stands
+ * still; otherwise 10 ms, free running. A min/max line per column, scaled to the recent peak. */
+static void draw_scope(int32_t top, int32_t h)
+{
+    static int16_t b[SCOPE_N];
+    volatile syn_status_t *st = &syn_st[ed_slot];
+    const int32_t mid = top + h / 2, amp = h / 2 - 2;
+    uint32_t w = scope_w, i, start, sounding = st->notes[0] | st->notes[1] | st->notes[2] | st->notes[3];
+    float span = 441.0f, pk = 0.0f, g;
+    int note = st->last_note, x, moved = 0;
+    for (i = 0; i < SCOPE_N; i++)        /* oldest first */
+        b[i] = scope_buf[(w + i) & (SCOPE_N - 1u)];
+    start = SCOPE_N - 441u;
+    fu.scope_trig = 0;
+    if (sounding && note >= 0) {
+        float per = SYN_SR / (440.0f * f_exp2((float)(note - 69) * (1.0f / 12.0f)));
+        float sp = per * 2.0f > (float)(SCOPE_N - 8u) ? per : per * 2.0f;
+        if (per >= 8.0f && sp <= (float)(SCOPE_N - 8u)) {
+            int32_t last = (int32_t)(SCOPE_N - 4u) - (int32_t)sp, first = last - (int32_t)per, k, best = -1, slope = 0;
+            for (k = last; k >= first && k >= 1; k--)
+                if (b[k - 1] < 0 && b[k] >= 0 && b[k + 3] - b[k - 1] > slope) {
+                    slope = b[k + 3] - b[k - 1];
+                    best = k;
+                }
+            if (best >= 0) {
+                start = (uint32_t)best;
+                span = sp;
+                fu.scope_trig = 1;
+            }
+        }
+    }
+    for (i = start; i < start + (uint32_t)span && i < SCOPE_N; i++) {
+        float a = (float)(b[i] < 0 ? -b[i] : b[i]) * (1.0f / 32768.0f);
+        pk = a > pk ? a : pk;
+    }
+    fu.scope_pk = pk > fu.scope_pk ? pk : fu.scope_pk * 0.95f + pk * 0.05f;
+    g = (float)amp / ((fu.scope_pk > 1.0f / 64.0f ? fu.scope_pk : 1.0f / 64.0f) * 32768.0f);
+    hline_dotted(mid, 3, C_DIM);
+    for (x = 0; x < 240; x++) {
+        uint32_t a = start + (uint32_t)((float)x * span * (1.0f / 240.0f));
+        uint32_t e = start + (uint32_t)((float)(x + 1) * span * (1.0f / 240.0f));
+        int32_t lo = 32767, hi = -32768, y0, y1;
+        if (e >= SCOPE_N)
+            e = SCOPE_N - 1u;
+        for (i = a; i <= e; i++) {       /* (to the next column's first sample: the line joins) */
+            lo = b[i] < lo ? b[i] : lo;
+            hi = b[i] > hi ? b[i] : hi;
+        }
+        y0 = clampi(mid - (int32_t)((float)hi * g), top, top + h - 1);
+        y1 = clampi(mid - (int32_t)((float)lo * g), top, top + h - 1);
+        cv_rect(x, y0, 1, y1 - y0 + 1, C_HI);
+        moved += (y0 + y1) / 2 - fu.scope_y[x] < 0 ? fu.scope_y[x] - (y0 + y1) / 2 : (y0 + y1) / 2 - fu.scope_y[x];
+        fu.scope_y[x] = (int16_t)((y0 + y1) / 2);
+    }
+    fu.scope_diff = (int16_t)(moved * 10 / 240);
+    {                                    /* what it shows */
+        char t[16];
+        t[0] = 0;
+        if (fu.scope_trig)
+            note_text(note, t);
+        else
+            t_cat(t, "10 MS");
+        cv_text(236 - text_w(&FONT_XS, t), top, &FONT_XS, t, C_GRAY);
+    }
+}
+
+static void draw_home(void)              /* the preset, large; the scope of the output below */
 {
     char t[8];
     int32_t x;
@@ -2089,9 +2377,7 @@ static void draw_home(void)              /* the preset, large; the oscillator's 
         if (ES->dirty)
             cv_text(x + 2, y, f, "*", C_WHITE);
     }
-    cv_text(10, 44, &FONT_XS, FR_NAME[ES->view[V_OSC].func], C_GRAY);
-    hline_dotted(118, 3, C_DIM);
-    draw_cols(&ES->cols[V_OSC], 0, C_HI, 118, 40);
+    draw_scope(SCOPE_Y, SCOPE_H);
 }
 
 static void draw_save(void)              /* the name, a letter to a cell, the cursor's lit; where it goes */
@@ -2388,6 +2674,9 @@ static void draw_top(void)
         if (is_edit(fu.page)) {
             x = cv_text(x + 8, 21, &FONT_S, VIEW_NAME[v], C_WHITE);
             cv_text(x + 8, 21, &FONT_S, FR_NAME[ES->view[v].func], C_GRAY);
+        } else if (fu.page == PG_REC && fu.rec_armed) {
+            cv_rect(x + 8, 25, 8, 8, RGB(240, 60, 50));
+            cv_text(x + 20, 21, &FONT_S, "ARMED", C_WHITE);
         } else if (PG[fu.page].sub) {
             cv_text(x + 8, 21, &FONT_S, PG[fu.page].sub, C_WHITE);
         } else if (v >= 0) {
@@ -2409,11 +2698,7 @@ static void draw_main(void)
     switch (p) {
     case PG_HOME: draw_home(); break;
     case PG_SAVE: draw_save(); break;
-    case PG_REC:
-        draw_view_area(V_SEQ, 1);
-        cv_rect(30, 60, 180, 30, C_BLACK);
-        text_centre(66, &FONT_S, "RECORDING COMES IN V2", C_HI);
-        break;
+    case PG_REC: draw_rec(); break;
     case PG_FX1: draw_filter(); break;
     case PG_FX2: draw_delay(); break;
     case PG_FX3: draw_chorus(); break;
@@ -2520,6 +2805,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float load;
     midi_in();
     synth_render(lr, n, (float)master_q12 * (1.0f / 4096.0f) * 8300000.0f);
+    {                                    /* the scope's tap (section 6.8): (L + R) / 2, 24 bits to 16 */
+        uint32_t i, w = scope_w;
+        for (i = 0; i < n; i++)
+            scope_buf[(w + i) & (SCOPE_N - 1u)] = (int16_t)((lr[2u * i] >> 9) + (lr[2u * i + 1u] >> 9));
+        scope_w = w + n;
+    }
     /* ticks / (n frames in ticks) = ticks * SR / (24e6 * n) */
     load = (float)(plat_ticks24() - t0) * (SYN_SR / ((float)PLAT_TICKS_PER_US * 1000000.0f)) / (float)(n ? n : 1u);
     cpu_avg += (load - cpu_avg) * 0.03f;
@@ -2655,8 +2946,20 @@ void app_frame(void)
         fu.sounding = snd;
         fu.redraw |= RD_TOP;
     }
-    if ((v == V_LFO || v == V_LFO2 || fu.page == PG_MTX) && now - fu.last_anim >= 33u) {
-        fu.last_anim = now;              /* the LFO's dot, the matrix's amounts: 30 times a second */
+    for (s = 0; s < NSLOTS; s++)         /* recording: the edited slot's keys play, never transpose */
+        syn_par[s].rec_live = fu.rec_armed && s == ed_slot;
+    {                                    /* the ARP's pool changed: its lines */
+        int32_t h = syn_st[ed_slot].arp_held, j;
+        for (j = 0; j < syn_st[ed_slot].arp_held && j < SYN_HELD; j++)
+            h = h * 131 + syn_st[ed_slot].held[j];
+        if (h != fu.last_held) {
+            fu.last_held = h;
+            if (v == V_ARP)
+                fu.redraw |= RD_MAIN;
+        }
+    }
+    if ((v == V_LFO || v == V_LFO2 || fu.page == PG_MTX || fu.page == PG_HOME) && now - fu.last_anim >= 33u) {
+        fu.last_anim = now;              /* the LFO's dot, the matrix's amounts, the scope: 30 times a second */
         fu.redraw |= RD_MAIN;
     }
     if (pv(ES, P_MTX_ON) && now - fu.last_mod >= 50u) {   /* the footer's modulation bars, 20 times a second */
@@ -2766,6 +3069,23 @@ int app_expect(const char *what, int *got)
         *got = fu.edit_view;
     else if (!strcmp(what, "armed"))
         *got = fu.rec_armed;
+    else if (!strncmp(what, "rec_", 4) && what[4] >= '0' && what[4] <= '9')   /* rec_I: step I's note (0 GEN, 1 REST) */
+        *got = ES->rec[atoi(what + 4) % PRE_STEPS].note;
+    else if (!strcmp(what, "rec_cur"))
+        *got = fu.rec_cur;
+    else if (!strcmp(what, "rec_n"))     /* steps recorded (not GEN) */
+        for (int i = *got = 0; i < PRE_STEPS; i++)
+            *got += ES->rec[i].note != REC_GEN;
+    else if (!strcmp(what, "seq_step"))
+        *got = syn_st[ed_slot].seq_step;
+    else if (!strcmp(what, "arp_held"))
+        *got = syn_st[ed_slot].arp_held;
+    else if (!strcmp(what, "scope_trig"))   /* the last trace stood on a note's period */
+        *got = fu.scope_trig;
+    else if (!strcmp(what, "scope_diff"))   /* its movement since the frame before, tenths of a row */
+        *got = fu.scope_diff;
+    else if (!strcmp(what, "scope_pk"))     /* its scale: the recent peak, thousandths of full scale */
+        *got = (int)(fu.scope_pk * 1000.0f);
     else if (!strcmp(what, "theme"))
         *got = slot_theme(ed_slot);
     else if (!strcmp(what, "name_v1"))

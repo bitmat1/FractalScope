@@ -38,7 +38,7 @@ const param_t REG[NPARAM] = {
     /* v1's ARP mode: read only when a v1 sound loads (it becomes ARP_ON and LATCH) */
     R(P_AMODE, "ARP MODE", "V1", 0, ARP_NMODE - 1, ARP_OFF, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ARP_MODE_NAME),
     R(P_ADIV, "RATE", "ARP", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
-    R(P_AOCT, "OCTAVES", "ARP", 1, 4, 2, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* v2: gone */
+    R(P_AOCT, "OCTAVES", "ARP", 1, 4, 2, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* v2 phase 5: unused (TRIGGER) */
     R(P_AGATE, "GATE", "ARP", 5, 100, 60, 20, 90, 4, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_ASTEPS, "STEPS", "ARP", 2, SYN_MAX_STEPS, 8, 4, 16, 4, F_NUM, MOD_S, SC_PRESET, 0),
     R(P_SSTEPS, "STEPS", "SEQ", 2, SYN_MAX_STEPS, 16, 8, 16, 4, F_NUM, MOD_S, SC_PRESET, 0),
@@ -112,6 +112,8 @@ const param_t REG[NPARAM] = {
     MD(0, "DEPTH1"), MD(1, "DEPTH2"), MD(2, "DEPTH3"), MD(3, "DEPTH4"),
     MD(4, "DEPTH5"), MD(5, "DEPTH6"), MD(6, "DEPTH7"), MD(7, "DEPTH8"),
 #undef MD
+    /* phase 5 */
+    R(P_ATRIG, "TRIGGER", "ARP", 0, AT_NTRIG - 1, AT_STEP, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_TRIG_NAME),
 };
 #undef R
 #undef NR

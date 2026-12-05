@@ -88,5 +88,17 @@ report("env2_cutoff", b0 > b1 + 10, f"energy above 1 kHz at the start {b0:+6.1f}
 x = load(f"{mx}/mtx_x.wav")
 jump = np.abs(np.diff(mono(x))).max()
 report("x_by_lfo", np.isfinite(x).all() and jump < 0.2, f"largest step {jump:.3f}")
+# no zipper: each period against the last (the note is A3, 220 Hz). A window that jumps at the frame rate makes a
+# step every 60th of a second (v2 before the gliding table fade: largest +1.4 dB, its 60 Hz part 14 x the median);
+# a window that glides changes a little in every period instead
+x, P = mono(x), SR / 220.0
+n = np.arange(int(0.3 * SR), int(1.9 * SR))
+r = x[n] - np.interp(n - P, np.arange(len(x)), x)
+hop = int(round(P))
+e = np.array([np.sqrt(np.mean(r[i:i + hop] ** 2)) for i in range(0, len(r) - hop, hop)])
+top = 20 * np.log10(e.max() / np.sqrt(np.mean(x[n] ** 2)))
+E, f = np.abs(np.fft.rfft(e - e.mean())), np.fft.rfftfreq(len(e), 1 / 220.0)
+fr = E[(f > 55) & (f < 65)].max() / np.median(E[(f > 5) & (f < 110)])
+report("x_no_zipper", top < -3.0 and fr < 5.0, f"largest change in a period {top:+5.1f} dB, frame-rate part {fr:4.1f} x")
 print("OK" if not fails else "FAILED")
 sys.exit(1 if fails else 0)

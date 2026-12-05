@@ -16,14 +16,20 @@
 #define SYN_TABLE 1024                 /* the oscillator table's top level */
 #define SYN_LEVELS 8                   /* 1024, 512 .. 8; then the fundamental alone, as a sine */
 #define SYN_MIP_SIZE 2042              /* the levels (2040 floats), then the fundamental's cos and sin parts */
+#define SYN_MIP_TAG SYN_MIP_SIZE       /* then the table's phase tag: turns, 0..1 (see syn_set_osc) */
+#define SYN_MIP_ALLOC (SYN_MIP_SIZE + 2)   /* a table buffer's floats */
 #define SYN_LFO_N 256
 #define SYN_CHUNK 32                   /* control rate: modulation, clock and envelopes' coefficients */
 #define SYN_MAX_STEPS 32
 #define SYN_NDIV 11
 
-enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR, EV_PRESS };
+enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR, EV_PRESS,
+       EV_REC_SKIP };                    /* EV_REC_SKIP a: a step the sequencer passes once in silence (just recorded) */
 enum { LFO_PITCH, LFO_FILTER, LFO_AMP, LFO_WARP, LFO_NDEST };   /* (v1's LFO destinations: migration only) */
 enum { ARP_OFF, ARP_ON, ARP_LATCH, ARP_NMODE };
+enum { AT_STEP, AT_CHANGE, AT_NTRIG };  /* the ARP's TRIGGER: every step plays, or only a change of note */
+enum { RS_GEN, RS_REST };              /* a recorded step (rec_note): the fractal's note, a rest, else a MIDI note */
+#define SYN_HELD 16                    /* the ARP's pool: notes held at once */
 enum { KEYS_TRANSPOSE, KEYS_PLAY, KEYS_NMODE };
 enum { FT_LOW, FT_HIGH, FT_BAND, FT_NOTCH, FT_PEAK, FT_LOW24, FT_N };
 enum { CHO_CHORUS, CHO_FLANGER };
@@ -48,6 +54,7 @@ extern const float SYN_DIV_BEATS[SYN_NDIV];
 extern const char *const SYN_LFO_DEST_NAME[LFO_NDEST];
 extern const char *const SYN_ARP_MODE_NAME[ARP_NMODE];
 extern const char *const SYN_KEYS_NAME[KEYS_NMODE];
+extern const char *const SYN_TRIG_NAME[AT_NTRIG];
 
 typedef struct {                       /* the clock every slot shares (main loop -> render) */
     float bpm, swing;                  /* 30..300, 0..0.5 (0.5: the long step is 75 %) */
@@ -70,11 +77,12 @@ typedef struct {                       /* one slot's sound: written by the main 
     float cho_rate, cho_depth, cho_mix;   /* Hz, 0..1, 0..1 */
     float lfo_hz[2], lfo_phase[2];     /* free rate; the start phase (turns) */
     int32_t lfo_sync[2], lfo_div[2], lfo_retrig[2], lfo_on[2];
-    int32_t arp_mode, arp_div, arp_oct, arp_steps;
+    int32_t arp_mode, arp_div, arp_trig, arp_steps;   /* arp_trig: AT_* */
     float arp_gate;                    /* 0.05..1 of a step */
     int32_t seq_steps, seq_div, seq_keys;
     float seq_gate;
     int32_t seq_on;                    /* the sequencer plays while the transport runs (off: it steps silently) */
+    int32_t rec_live;                  /* recording in real time: keys play (never transpose) */
     int32_t flt_on, dly_on, cho_on, env2_on, latch;
     int32_t scale, root;               /* root 0..11 (C..B) */
     int32_t voices;                    /* 1..SYN_VOICES */
@@ -89,12 +97,17 @@ typedef struct {                       /* the generated parts' patterns (main lo
     float seq_v[SYN_MAX_STEPS];        /* the SEQ window at each step, -1..1 (the matrix's SEQ1) */
     int8_t seq_deg[SYN_MAX_STEPS];     /* scale degrees from the root */
     uint8_t seq_gate[SYN_MAX_STEPS], seq_vel[SYN_MAX_STEPS];
+    uint8_t rec_note[SYN_MAX_STEPS];   /* the recorded overlay: RS_GEN, RS_REST, else the MIDI note that plays */
+    uint8_t rec_vel[SYN_MAX_STEPS];
 } syn_pattern_t;
 
 typedef struct {                       /* one slot, render -> screen */
     int32_t arp_step, seq_step;        /* -1: not stepping */
     float lfo_phase[2], lfo_val[2];
     int32_t seq_playing, arp_held, transpose;
+    uint8_t held[SYN_HELD];            /* the ARP's pool, low to high (arp_held of them) */
+    int32_t arp_note;                  /* the note the ARP played last (-1: none) */
+    float seq_pos;                     /* how far into its step the sequencer is, 0..1 */
     int32_t last_note;
     uint32_t notes[4];                 /* the slot's sounding notes, one bit per MIDI note */
     float src[SYN_NSRC];               /* the matrix's sources now (per-voice ones: the newest voice) */
@@ -124,8 +137,11 @@ void synth_event_now(int slot, uint32_t type, int32_t a, int32_t b);   /* from t
 #define SYN_NO_ECHO 0x80                                   /* in b of a note on: not sent to MIDI out (it came in) */
 void synth_panic(void);
 void synth_shed(void);                                    /* the render ran late: one voice goes, fast */
-/* a finished table set (SYN_MIP_SIZE floats), or 0. A swap is crossfaded in every voice over one chunk: a table the
- * render may still read (syn_osc_uses) is never written */
+/* a finished table set (SYN_MIP_ALLOC floats), or 0. A swap is crossfaded in every voice over most of the time
+ * between swaps (2.9 to 46 ms). The tag at mip[SYN_MIP_TAG] says how the table lies against the last: a table whose
+ * content is the last one's moved by s turns (new(p) = old(p + s), the window slid) carries the last tag + s, and
+ * the fade then glides the reading phase across s, so a moving window moves smoothly. A table the render may still
+ * read (syn_osc_uses) is never written */
 void syn_set_osc(int slot, const float *mip);
 int syn_osc_uses(int slot, const float *mip);             /* 1: published, playing, or fading out */
 void syn_set_lfo(int slot, int which, const float *tab);  /* LFO1 (0) or LFO2 (1): SYN_LFO_N floats, or 0 */

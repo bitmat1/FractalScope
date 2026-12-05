@@ -11,8 +11,10 @@ onto a fractal function is the oscillator's waveform. It is an app for
 - **v2 is under way.** Phase 0 is done and was tried on the owner's FM-1: CPU peak 30 %, no xruns. Phase 1 (the
   21-page ring, long presses, LEDs, acceleration, the new header) is done and tried: "all working well". Phase 2
   (presets: 64 in 16 bank objects, the SAVE page, RANDOMIZE, backup) is done and tried: "all phase 2 tests have
-  passed". Phases 3 and 4 (the sound pages, finer windows with fast rebuild paths, the modulation matrix) are built
-  together and wait for the owner's report; then phase 5 (ARP and REC). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  passed". Phases 3 and 4 (the sound pages, finer windows with fast rebuild paths, the modulation matrix) are done and
+  tried ("all phase 3 and 4 tests passed"); the LFO → OSC:X glitch the owner heard has a fix (the gliding table fade)
+  waiting for their ear. Phases 5 and 6 (pressed-notes ARP, recording, the HOME scope) are built and wait for the
+  owner's report; then phase 7 (four slots). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions

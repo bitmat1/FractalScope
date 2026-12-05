@@ -7,14 +7,16 @@
  *
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V | midi off N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | # comment
+ *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | midiclear | # comment
  *
  * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
  * enc NAME D: D detents read at once, in one frame. fast: one detent a frame (17 ms apart: an encoder spun quickly);
  * slow: one detent every 5 frames (83 ms apart: turned slowly).
  * expect: the app's checks (app_expect), and the harness's own: lit_NAME, dim_NAME, mid_NAME (a button's light; NAME as
  * for press, or PLAYG for PLAY's green LED), red (PLAY's red), store_N (bytes in store object N, -1 none),
- * saves_N (times object N was written). v1store: the settings object as v1 saved it (app_host_v1store). */
+ * saves_N (times object N was written); MIDI out since the last midiclear: midi_ons (note-ons), midi_on_N (note-ons
+ * of note N), midi_distinct (different notes), midi_repeats (a note-on of the same note as the one before).
+ * v1store: the settings object as v1 saved it (app_host_v1store). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +37,8 @@ static int store_len[SIM_OBJS];          /* -1: never written (main sets it) */
 static uint32_t store_saves[SIM_OBJS];
 static uint32_t led_btn, led_keys, led_dim_btn, led_dim_keys, led_mid_btn, led_mid_keys, midi_out_count;
 static int led_glow, led_red;
+static uint32_t mo_on[128], mo_ons, mo_repeats;   /* MIDI out note-ons since midiclear */
+static int mo_last = -1;
 
 uint32_t plat_ms(void) { return (uint32_t)(sim_samples * 1000u / 44100u); }
 uint32_t plat_buttons(void) { return sim_btn; }
@@ -58,9 +62,15 @@ int plat_midi_in(uint32_t *pkt, int *port)
 }
 void plat_midi_send(uint32_t pkt, uint32_t to)
 {
-    (void)pkt;
     (void)to;
     midi_out_count++;
+    if ((pkt >> 12 & 0xFu) == 0x9u && (pkt >> 24 & 0x7Fu)) {   /* a note-on */
+        int n = (int)(pkt >> 16 & 0x7Fu);
+        mo_on[n]++;
+        mo_ons++;
+        mo_repeats += n == mo_last;
+        mo_last = n;
+    }
 }
 int plat_store_load(uint32_t obj, void *dst, uint32_t max)
 {
@@ -371,6 +381,20 @@ static int sim_expect(const char *what, int *got)   /* the harness's own checks:
         *got = led_red;
         return 1;
     }
+    if (!strncmp(what, "midi_", 5)) {
+        if (!strcmp(what, "midi_ons"))
+            *got = (int)mo_ons;
+        else if (!strcmp(what, "midi_repeats"))
+            *got = (int)mo_repeats;
+        else if (!strcmp(what, "midi_distinct"))
+            for (*got = 0, i = 0; i < 128; i++)
+                *got += mo_on[i] != 0;
+        else if (!strncmp(what, "midi_on_", 8))
+            *got = (int)mo_on[atoi(what + 8) & 127];
+        else
+            return 0;
+        return 1;
+    }
     if (!strncmp(what, "store_", 6) || !strncmp(what, "saves_", 6)) {
         i = atoi(what + 6);
         if (i < 0 || i >= SIM_OBJS)
@@ -517,6 +541,10 @@ int main(int argc, char **argv)
                        cmd[1] == 'x' ? "" : cmd[2] == 'l' ? "at least" : "at most", want);
                 failures++;
             }
+        } else if (!strcmp(cmd, "midiclear")) {
+            memset(mo_on, 0, sizeof mo_on);
+            mo_ons = mo_repeats = 0;
+            mo_last = -1;
         } else if (!strcmp(cmd, "v1store")) {
             app_host_v1store();
         } else if (!strcmp(cmd, "reboot")) {

@@ -34,6 +34,8 @@ enum {                                   /* the registry IDs: never renumber */
     P_L2RATE, P_L2SYNC, P_L2DIV, P_L2RETRIG, P_L2PHASE,   /* LFO2 SET */
     /* v2 phase 4: the matrix rows' depths, as destinations (the depths themselves live in the rows) */
     P_MD0, P_MDLAST = P_MD0 + 7,
+    /* v2 phase 5 */
+    P_ATRIG,                             /* ARP SET TRIGGER: STEP / CHANGE (OCTAVES, P_AOCT, is no longer used) */
     NPARAM
 };
 

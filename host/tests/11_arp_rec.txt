@@ -1,0 +1,108 @@
+# v2 phase 5: the ARP plays only the pressed notes (docs/PLAN-V2.md section 6.9), REC records over the sequence (6.10).
+# The notes are checked in the MIDI out log. Keys: key 0 = F3 (53); C4 = key 7, E4 = key 11, G4 = key 14.
+# start on INIT (preset 33)
+enc PRESET -32
+frames 25
+frames 5
+# ARP on, its window page
+long ARP
+expect p35 1
+press ARP
+expect page 2
+# hold C, E, G: every ARP note is one of them
+midiclear
+key 7 down 100
+key 11 down 100
+key 14 down 100
+frames 200
+expect arp_held 3
+expect midi_distinct 3
+atleast midi_on_60 1
+atleast midi_repeats 1
+atleast midi_ons 20
+shot arp_lines
+# TRIGGER CHANGE (ARP SET K4): a note never plays twice in a row
+press ARP
+expect page 3
+enc K4 1
+expect p118 1
+shot arp_set
+midiclear
+frames 200
+expect midi_repeats 0
+atleast midi_ons 2
+enc K4 -1
+expect p118 0
+key 7 up
+key 11 up
+key 14 up
+frames 30
+long ARP
+expect p35 0
+# REC: the page, armed, step recording (the transport stopped)
+press REC
+expect page 6
+expect rec_n 0
+long REC
+expect armed 1
+expect lit_PLAY 1
+key 7 down 90
+frames 3
+key 7 up
+expect rec_0 60
+expect rec_cur 1
+key 11 down 90
+frames 3
+key 11 up
+expect rec_1 64
+expect rec_cur 2
+expect dirty 1
+# NOTE on the cursor's step: GEN -> REST -> GEN
+enc K1 1
+expect rec_cur 3
+enc K2 1
+expect rec_3 1
+shot rec_page
+enc K2 -1
+expect rec_3 0
+# GEN restores a step: step 1 turned all the way down
+enc K1 -3
+expect rec_cur 0
+enc K2 -12 fast
+expect rec_0 0
+frames 10
+enc K2 1
+expect rec_0 1
+enc K2 -1
+expect rec_0 0
+expect rec_n 1
+# real time: armed with the transport running, a key records (and sounds: KEYS is TRANSPOSE, but recording plays)
+press PLAY
+frames 40
+midiclear
+key 14 down 100
+frames 4
+key 14 up
+frames 20
+expect rec_n 2
+atleast midi_on_67 1
+shot rec_live
+press PLAY
+frames 10
+long REC
+expect armed 0
+# the steps are kept by the preset: quick save, reboot
+long SAVE
+frames 5
+reboot
+frames 10
+expect rec_1 64
+expect rec_n 2
+# REC on the REC page twice: every step back to GEN
+press REC
+expect page 6
+press REC
+expect rec_n 2
+press REC
+expect rec_n 0
+expect dirty 1

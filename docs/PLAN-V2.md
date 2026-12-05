@@ -1,6 +1,7 @@
 # FRACTAL v2: plan and specification
 
-Status: **phases 3 and 4 built, waiting for the owner's FM-1 report** (phases 0–2 done and tried on the owner's FM-1) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
+Status: **phases 5 and 6 built, waiting for the owner's FM-1 report** (phases 0–4 done and tried on the owner's FM-1; the
+X-sweep fix after phase 4 waits for the owner's ear too) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
 smooth modulation of every waveform value, X and Y included; amended again with Appendix C: a randomize function on the
 EDIT pages, and a text colour of its own for each of the four slots). v1 (the code in `app/` today) builds, has been installed on an
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
@@ -720,7 +721,7 @@ set): only the colour changes.
   the HOME oscilloscope trace uses the edited slot's colour. That needs each theme's two accent colours readable
   directly (a small table `slot_rgb(slot)`), not only through the current palette.
 - **Built in:** phase 1 adds the per-slot theme table with `NSLOTS 1`; phase 7 makes ALGO switch it. Host test
-  `12_slots.txt` takes a screenshot of the same page in each slot and checks the colours differ.
+  `13_slots.txt` takes a screenshot of the same page in each slot and checks the colours differ.
 
 ---
 
@@ -946,9 +947,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     their defaults in the factory presets already made.
   - Host harness fix: `cv_line` in `host/sim.c` could miss a line's end and loop forever (the device's `gfx.c` was
     right); a factory preset's envelope found it.
-- [ ] **P3 Sound pages**: built 2026-12-05 with P4, host tests pass, device build ok. The owner installed it: **CPU
-  peak 43 %, XRUNS 0, SHED 0** (up from P0's 30 %: chorus, ENV2, the matrix, the table crossfade). **The rest of the
-  owner's report is still to come.**
+- [x] **P3 Sound pages**: done 2026-12-05 with P4. The owner installed it: **CPU peak 43 %, XRUNS 0, SHED 0** (up from
+  P0's 30 %: chorus, ENV2, the matrix, the table crossfade), and "all phase 3 and 4 tests passed", except that **LFO1 →
+  OSC:X at about +30 % sounded glitchy**. Fixed afterwards (see "The X-sweep glitch" under P4); the fix waits for the
+  owner's ear.
   - [x] FX1 filter types (+ bypass), FX2 delay int16 at 22 kHz + SYNC, FX3 chorus/flanger (stereo output)
   - [x] ENV2, LFO2, LFO SET (RATE, SYNC, RETRIG, PHASE)
   - [x] EDIT1/EDIT2 with context, MORPH2 for all 8 functions (blended integer choices)
@@ -977,12 +979,13 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
       samples and a full build at the exact X follows 500 ms after it stops. A slow X detent is one sample of the
       1024-point oscillator; on the 256-point LFO/ARP/SEQ windows it is a quarter sample, so those take a full build
       (256 points, in one frame). The oscillator keeps 3 table buffers per slot and only writes one the render no
-      longer reads (`syn_osc_uses`); every swap is crossfaded per voice over one chunk.
+      longer reads (`syn_osc_uses`); every swap was crossfaded per voice over one chunk (now longer: see P4's "The
+      X-sweep glitch").
     - **Presets** became version 2: a phase-2 preset is upgraded as it is read (`pre_upgrade`): its 16-byte windows
       converted, and v1's LFO DEPTH/DEST and FLT ENV turned into matrix rows (section 7.5), so phase-2 sounds keep
       their LFO and filter envelope. An "FRC1" sound converts the same way.
     - The footer's "~" mark for a stepping window is not built.
-- [ ] **P4 Matrix**: built with P3 (above), waiting for the owner's report.
+- [x] **P4 Matrix**: done with P3 (above). The owner: all tests passed but the X sweep (fixed, below).
   - [x] sources, destinations (registry `cls`), V and S evaluation in the render, T evaluation in the main loop with
     table crossfades. All 40 waveform values (8 per window × 5 windows) are destinations. X and Y go through the
     fast paths at 60 Hz.
@@ -1002,14 +1005,64 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
       (section 3.2).
     - PRESS: the hardest-pressed held key of the edited slot (`touch_pressure`), or MIDI channel pressure on the
       slot's channel; one value per slot, not per voice.
+    - **The X-sweep glitch** (owner: LFO1 → OSC:X at +30 % "sounded glitchy"). A modulated X slides the oscillator
+      table by whole samples once a frame, and the swap was a 32-sample crossfade, so the waveform stood still and then
+      jumped 60 times a second: a zipper (the host measure: each period against the last, largest +1.4 dB, its 60 Hz
+      part 14× the median). A long plain crossfade made it worse in another way: two tables offset in phase cancel
+      each other's high harmonics in the middle of the fade, a 60 Hz flutter. **The fix, the gliding table fade**:
+      - every table carries a phase tag after its data (`mip[SYN_MIP_TAG]`, turns). A slide by *k* samples adds *k*/1024
+        to the slot's tag (`osc_tag`); full builds and re-finishes keep it.
+      - the render fades from the old table to the new over 1.1× the smoothed time between publications (+16 samples,
+        2.9–46 ms, whole chunks), so the glide never stops between frames; a table published meanwhile waits.
+      - during the fade both tables are read at matching places: the old at *p* + *w*·*s*, the new at *p* − (1 − *w*)·*s*
+        (*s* the shift between their tags, *w* the fade's weight), so only the *k* new samples at the window's seam
+        really crossfade and the waveform moves continuously.
+      - a 4th table buffer per slot (`NMIP`, +8 KB pool), so the main loop can still publish every frame while one
+        table waits for the fade.
+      - host check `x_no_zipper` in `fx_check.py`: largest change in a period −5.2 dB (was +1.4), frame-rate part
+        1.8× (was 14×). FUNCTION, EDGE and other full builds also fade longer now (no glide: their tags don't move).
+      - CPU: while a window moves, every voice reads two tables all the time (before: one chunk per swap). The owner's
+        43 % peak was measured before this.
 - New registry values (IDs 92–117): FTYPE, DSYNC, DDIV, CTYPE, CRATE, CDEPTH, CMIX, E2A–E2R, LRETRIG, LPHASE, L2RATE,
   L2SYNC, L2DIV, L2RETRIG, L2PHASE, and the 8 row depths as destinations (`SC_ROW`). Host tests `9_fx.txt` and
   `10_matrix.txt`, measured by `host/fx_check.py`; the harness gained `atleast`/`atmost` checks and key pressure
   (`key K down VEL PRESS`).
-- [ ] **P5 ARP and REC**
-  - [ ] nearest-note ARP from pressed notes, note lines and labels, TRIGGER
-  - [ ] the record overlay, arm, real-time and step recording, the REC page
-- [ ] **P6 HOME scope** (the tap, the trigger, drawing)
+- [ ] **P5 ARP and REC**: built 2026-12-05 with P6, host tests pass, device build ok. Waiting for the owner's report.
+  - [x] nearest-note ARP from pressed notes, note lines and labels, TRIGGER
+  - [x] the record overlay, arm, real-time and step recording, the REC page
+  - As built:
+    - **ARP**: the pool is the held (or latched) notes, low to high, no octaves; step *j* plays
+      `held[mus_arp_index(v, n)]`. ARP SET K4 is **TRIGGER** (new registry value `P_ATRIG`, ID 118, STEP by default,
+      no random range, so the factory draw is unchanged); OCTAVES (`P_AOCT`, ID 2) stays in the registry, unused.
+      **CHANGE**: the same nearest note as the last one is not played again; if it still sounds (GATE near 100 %) its
+      gate is lengthened by the step, so it is held on; otherwise the step is silent.
+    - **ARP page**: a line per pool note at `-1 + (2i + 1)/n`, named at the left (C4, E4 ...), dotted; the note
+      playing is a solid white line with a white name; each step's bar on its nearest line, the curve's dot, and a
+      white playhead. With nothing held: "HOLD NOTES TO PLAY THEM". The render reports the pool (`syn_st.held`,
+      `arp_note`).
+    - **REC data**: `rec[32]` in the preset (since P2) is published to the render as `syn_pat.rec_note/rec_vel`
+      (`rec_publish`, also from `slot_apply`). A recorded step plays its note at its velocity with the SEQ gate; a REST
+      step is silent; GEN plays the fractal's note. Notes 0 and 1 (C-1, C#-1) can't be recorded (0 and 1 mean GEN
+      and REST). With KEYS = TRANSPOSE, recorded notes move as section 6.10 says (`rec_shift`).
+    - **Arm** (long REC): PLAY lit as before, the REC page draws a red square and "REC" or "STEP REC", the header
+      says "ARMED". While armed the edited slot's keys always sound (`rec_live`: never transpose).
+    - **Real time** (armed, transport running): a key in the first 60 % of a step (`REC_LATE`, from the render's
+      `seq_pos`) writes that step, later the next one, and the next step then passes silently once (`EV_REC_SKIP`),
+      since the key is already sounding. **Step** (armed, stopped): the key writes the cursor's step and the cursor
+      moves on, wrapping at STEPS.
+    - **REC page**: K1 STEP (the cursor, wraps), K2 NOTE (GEN → REST → the fractal's note at that step, then by
+      semitones; a fast spin moves octaves; down past the lowest note: REST, then GEN), K3 GATE, K4 KEYS. The bars:
+      generated steps grey, recorded ones bright, recorded rests a gap, a white box at the cursor, and "STEP 4: E4" at
+      the top. REC on the REC page: "PRESS AGAIN TO CLEAR", a second press within 2 s clears (or "NOTHING RECORDED").
+    - The SEQ page draws the recorded steps too (they are what plays).
+- [ ] **P6 HOME scope** (the tap, the trigger, drawing): built 2026-12-05 with P5, waiting for the owner's report.
+  - As built: `app_render` writes (L + R) / 2 at 16 bits into a 1,024-sample ring (`scope_buf`, `scope_w`). Each
+    HOME frame (30 a second) copies it. With a note sounding in the edited slot, the trace is 2 periods of its last
+    note (1 if 2 don't fit; none, free running, below about 43 Hz), starting at the steepest rising zero crossing in
+    the last period that leaves room for them, so a held note stands still (host: under 1.5 rows of movement between
+    frames). Otherwise 10 ms, free running. A min/max line per column in the theme colour over a dotted centre line,
+    scaled to the recent peak (it falls back slowly, with a floor of 1/64 of full scale so silence stays flat). The
+    note's name (or "10 MS") at the top right. It replaces HOME's oscillator waveform, which is on the EDIT pages.
 - [ ] **P7 Four slots**
   - [ ] `NSLOTS 4`, ALGO, keys per slot, LATCH across slots, MIDI channels, the shared voice pool
   - [ ] each slot's own text colour (section 8.1): ALGO switches the palette, THEME per slot, never two the same
@@ -1027,6 +1080,8 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P1 | 137,344 | 44,544 | 164,952 | not measured | 21-page ring, long presses, LEDs, acceleration, header. Owner: all working well. |
 | P2 | 151,460 | 52,160 | 164,952 | not measured | presets, banks, first run, SAVE page, RANDOMIZE, backup built in. Owner: all phase 2 tests passed. |
 | P3+P4 | 172,180 | 54,708 | 156,736 | 43 (peak) | filter types, int16 delay + SYNC, chorus, ENV2, LFO2, finer windows with fast rebuild paths, the matrix. Owner's FM-1: peak 43 %, XRUNS 0, SHED 0; the full test list not reported yet. |
+| P3+P4 fix | 173,524 | 54,756 | 164,936 | not measured | the gliding table fade for a moving window (4 table buffers per slot, the phase tag). |
+| P5+P6 | 176,836 | 59,488 | 164,936 | not measured | pressed-notes ARP + TRIGGER, recording (REC page, real time and step), HOME scope (tap 2 KB + its copy 2 KB in RAM). |
 
 ---
 
@@ -1039,9 +1094,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `8_presets.txt` (done, P2) | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
 | `9_fx.txt` (done, P3) | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
 | `10_matrix.txt` (done, P4) | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
-| `11_arp_rec.txt` | Hold C, E, G: every ARP note is C, E or G (MIDI out log). CHANGE mode never repeats a note twice in a row. Real-time record overwrites steps. Step record. GEN restores a step. Clear all. |
-| `12_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
-| `13_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
+| `11_arp_rec.txt` (done, P5) | Hold C, E, G: exactly those 3 notes in the MIDI out log (`midiclear`, `midi_distinct`, `midi_on_N`), STEP repeats, CHANGE never repeats a note twice in a row (`midi_repeats`). Step record, NOTE GEN/REST, GEN restores a step, real-time record (and the key sounds with KEYS = TRANSPOSE), the steps survive a quick save and reboot, clear all after the second REC. |
+| `12_scope.txt` (done, P6) | Quiet: free running. A held A3: the trace stands on its period (`scope_trig`) and stays still (`scope_diff`). Three octaves down: too low for 2 periods, free running. |
+| `13_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
+| `14_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
 

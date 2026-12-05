@@ -11,6 +11,7 @@ const float SYN_DIV_BEATS[SYN_NDIV] = {16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 0.6666667f
 const char *const SYN_LFO_DEST_NAME[LFO_NDEST] = {"PITCH", "FILTER", "AMP", "WARP"};
 const char *const SYN_ARP_MODE_NAME[ARP_NMODE] = {"OFF", "ON", "LATCH"};
 const char *const SYN_KEYS_NAME[KEYS_NMODE] = {"TRANSPOSE", "PLAY"};
+const char *const SYN_TRIG_NAME[AT_NTRIG] = {"STEP", "CHANGE"};
 
 syn_clock_t syn_clk;
 syn_params_t syn_par[NSLOTS];
@@ -22,15 +23,23 @@ void (*syn_midi_out)(int slot, int on, int note, int vel);
 static const uint16_t LV_OFF[SYN_LEVELS + 1] = {0, 1024, 1536, 1792, 1920, 1984, 2016, 2032, 2040};
 
 /* ---------------------------------------------------------- slot state --- */
-#define HELD_MAX 16
+#define HELD_MAX SYN_HELD
 typedef struct {                       /* a slot's engine state (the render's own) */
     const float *volatile osc_tab;     /* published by the main loop */
     const float *volatile cur;         /* the table the voices play */
-    const float *volatile prev;        /* the one they fade from, during the chunk after a swap (0: none) */
+    const float *volatile prev;        /* the one they fade from while a swap fades (0: none) */
+    uint32_t fade_pos, fade_len;       /* the fade's samples so far and in all */
+    const float *seen;                 /* the last table the main loop published, as seen here */
+    uint32_t pub_since;                /* samples since it was */
+    float pub_gap;                     /* the time between publications, smoothed (samples) */
+    float fshift;                      /* the fade's phase shift: new(p) = old(p + fshift) (turns) */
     const float *volatile lfo_tab[2];
     uint8_t held[HELD_MAX], n_held, keys_down;   /* the arpeggiator's notes, low to high; keys down now */
     float arp_acc, seq_acc;            /* samples until the next step */
     int32_t arp_step, seq_step, seq_playing, transpose, arp_running;
+    int32_t arp_last;                  /* the note the ARP played last (-1: none): TRIGGER CHANGE holds it */
+    int32_t rec_skip;                  /* a step to pass once in silence (-1: none): it was just played in */
+    float seq_len;                     /* the current SEQ step's length (samples) */
     float bend;                        /* semitones */
     float lfo_ph[2];                   /* 0..1 */
     float press;                       /* the keys' pressure, 0..1 (the matrix's PRESS) */
@@ -248,23 +257,51 @@ static float step_len(int div, int step)   /* samples, with swing on the pairs *
     return (step & 1) ? len * (1.0f - sw) : len * (1.0f + sw);
 }
 
+static void extend_src(int s, int src, int note, int32_t add)   /* a generated note held on: its gate longer */
+{
+    int i;
+    for (i = 0; i < SYN_VOICES; i++)
+        if (vc[i].slot == s && vc[i].src == src && vc[i].note == note && vc[i].stage != ST_IDLE &&
+            vc[i].stage < ST_REL && vc[i].left > 0)
+            vc[i].left += add;
+}
+
+/* the pool is the held notes, low to high, spread over the window's height; a step plays the one nearest the curve
+ * (docs/PLAN-V2.md section 6.9). TRIGGER CHANGE: the same note again is held on instead of played again */
 static void arp_fire(int s)
 {
     slot_state_t *t = &ss[s];
     const syn_params_t *p = &syn_par[s];
-    int steps = p->arp_steps < 1 ? 1 : p->arp_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->arp_steps;
-    int oct = p->arp_oct < 1 ? 1 : p->arp_oct > 4 ? 4 : p->arp_oct, pool, idx, note;
+    int steps = p->arp_steps < 1 ? 1 : p->arp_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->arp_steps, note;
     float len;
+    int32_t gate;
     t->arp_step = (t->arp_step + 1) % steps;
     len = step_len(p->arp_div, t->arp_step);
-    release_src_note(s, SRC_ARP, -1);
-    if (!t->n_held)
-        return;
-    pool = t->n_held * oct;
-    idx = mus_arp_index(syn_pat[s].arp_v[t->arp_step], pool);
-    note = t->held[idx % t->n_held] + 12 * (idx / t->n_held);
-    voice_on(s, note, 100, SRC_ARP, (int32_t)(len * (t->agate > 0.0f ? t->agate : p->arp_gate)), 1);
     t->arp_acc += len;
+    if (!t->n_held) {
+        release_src_note(s, SRC_ARP, -1);
+        t->arp_last = -1;
+        return;
+    }
+    note = t->held[mus_arp_index(syn_pat[s].arp_v[t->arp_step], t->n_held)];
+    gate = (int32_t)(len * (t->agate > 0.0f ? t->agate : p->arp_gate));
+    if (p->arp_trig == AT_CHANGE && note == t->arp_last) {   /* not played again: held on if it still sounds */
+        extend_src(s, SRC_ARP, note, (int32_t)len);
+        return;
+    }
+    release_src_note(s, SRC_ARP, -1);
+    voice_on(s, note, 100, SRC_ARP, gate, 1);
+    t->arp_last = note;
+}
+
+static int rec_shift(const syn_params_t *p, int note, int t)   /* a recorded note moved t scale degrees */
+{
+    int base = 60 + p->root;
+    if (!t)
+        return note;
+    if (scale_has(p->scale, p->root, note))   /* in the key: by degrees, so it stays in the key */
+        return base + scale_note(p->scale, scale_degree(p->scale, p->root, base, note) + t);
+    return note + scale_note(p->scale, t);    /* outside it: by the semitones the root degree moves */
 }
 
 static void seq_fire(int s)
@@ -273,20 +310,31 @@ static void seq_fire(int s)
     const syn_params_t *p = &syn_par[s];
     const syn_pattern_t *pt = &syn_pat[s];
     int steps = p->seq_steps < 1 ? 1 : p->seq_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->seq_steps;
+    int i, r, note = -1, vel = 0;
     float len;
-    t->seq_step = (t->seq_step + 1) % steps;
-    len = step_len(p->seq_div, t->seq_step);
-    if (pt->seq_gate[t->seq_step] && p->seq_on) {
-        int note = 60 + p->root + scale_note(p->scale, pt->seq_deg[t->seq_step] + t->transpose);
-        while (note > 108)
-            note -= 12;
-        while (note < 24)
-            note += 12;
-        release_src_note(s, SRC_SEQ, -1);
-        voice_on(s, note, pt->seq_vel[t->seq_step], SRC_SEQ, (int32_t)(len * (t->sgate > 0.0f ? t->sgate : p->seq_gate)),
-                 1);
-    }
+    i = t->seq_step = (t->seq_step + 1) % steps;
+    len = t->seq_len = step_len(p->seq_div, i);
     t->seq_acc += len;
+    r = pt->rec_note[i];
+    if (r >= 2) {                      /* a recorded note */
+        note = rec_shift(p, r, t->transpose);
+        vel = pt->rec_vel[i] ? pt->rec_vel[i] : 100;
+    } else if (r == RS_GEN && pt->seq_gate[i]) {
+        note = 60 + p->root + scale_note(p->scale, pt->seq_deg[i] + t->transpose);
+        vel = pt->seq_vel[i];
+    }
+    if (i == t->rec_skip) {            /* just played in by hand: it sounds already */
+        t->rec_skip = -1;
+        return;
+    }
+    if (note < 0 || !p->seq_on)
+        return;
+    while (note > 108)
+        note -= 12;
+    while (note < 24)
+        note += 12;
+    release_src_note(s, SRC_SEQ, -1);
+    voice_on(s, note, vel, SRC_SEQ, (int32_t)(len * (t->sgate > 0.0f ? t->sgate : p->seq_gate)), 1);
 }
 
 static void clock_chunk(int s)
@@ -305,6 +353,7 @@ static void clock_chunk(int s)
     } else if (t->arp_running) {
         t->arp_running = 0;
         t->arp_step = -1;
+        t->arp_last = -1;
         release_src_note(s, SRC_ARP, -1);
     }
     if (t->seq_playing) {
@@ -316,6 +365,10 @@ static void clock_chunk(int s)
     st->seq_step = t->seq_playing ? t->seq_step : -1;
     st->seq_playing = t->seq_playing;
     st->arp_held = t->n_held;
+    for (int k = 0; k < t->n_held; k++)
+        st->held[k] = t->held[k];
+    st->arp_note = t->arp_running ? t->arp_last : -1;
+    st->seq_pos = t->seq_playing && t->seq_len > 0.0f ? f_clamp(1.0f - t->seq_acc / t->seq_len, 0.0f, 1.0f) : 0.0f;
     st->transpose = t->transpose;
 }
 
@@ -343,7 +396,7 @@ static void handle(uint32_t e)
             if (p->arp_mode == ARP_LATCH && t->keys_down == 0)
                 t->n_held = 0;         /* a new chord replaces the latched one */
             held_add(t, a);
-        } else if (t->seq_playing && p->seq_on && p->seq_keys == KEYS_TRANSPOSE && a >= 0) {
+        } else if (t->seq_playing && p->seq_on && p->seq_keys == KEYS_TRANSPOSE && !p->rec_live && a >= 0) {
             t->transpose = scale_degree(p->scale, p->root, 60 + p->root, a);
         } else {
             voice_on(s, a, (b & 0x7F) ? (b & 0x7F) : 100, SRC_KEY, 0, !(b & SYN_NO_ECHO));
@@ -368,11 +421,15 @@ static void handle(uint32_t e)
     case EV_ARP_CLEAR:
         t->n_held = 0;
         break;
+    case EV_REC_SKIP:
+        t->rec_skip = a;
+        break;
     case EV_SEQ_PLAY: {
         int k;
         t->seq_playing = 1;
         t->seq_step = -1;
         t->seq_acc = 0.0f;
+        t->rec_skip = -1;
         for (k = 0; k < 2; k++)        /* clocked LFOs line up with the transport (at their PHASE) */
             if (p->lfo_sync[k])
                 t->lfo_ph[k] = p->lfo_phase[k];
@@ -402,6 +459,7 @@ void synth_init(int16_t *delay_buf, float *cho_buf)
     syn_clk.swing = 0.0f;
     for (s = 0; s < NSLOTS; s++) {
         slot_state_t *t = &ss[s];
+        t->pub_gap = 2048.0f;          /* (a first table, or one after a quiet spell: the longest fade) */
         t->dly = delay_buf ? delay_buf + (uint32_t)s * SYN_DLY_N : 0;
         t->cho = cho_buf ? cho_buf + (uint32_t)s * SYN_CHO_N : 0;
         for (i = 0; t->dly && i < SYN_DLY_N; i++)
@@ -409,9 +467,10 @@ void synth_init(int16_t *delay_buf, float *cho_buf)
         for (i = 0; t->cho && i < SYN_CHO_N; i++)
             t->cho[i] = 0.0f;
         t->arp_step = t->seq_step = -1;
+        t->arp_last = t->rec_skip = -1;
         t->glide_from = -1.0f;
         syn_st[s].arp_step = syn_st[s].seq_step = -1;
-        syn_st[s].last_note = -1;
+        syn_st[s].last_note = syn_st[s].arp_note = -1;
     }
 }
 
@@ -444,7 +503,7 @@ void synth_defaults(syn_params_t *p)
     }
     p->arp_mode = ARP_OFF;
     p->arp_div = 8;
-    p->arp_oct = 2;
+    p->arp_trig = AT_STEP;
     p->arp_steps = 8;
     p->arp_gate = 0.6f;
     p->seq_steps = 16;
@@ -512,8 +571,10 @@ static float att_inc(float t) { return 1.0f / (f_max(t, 0.0005f) * SYN_SR); }
 static float fall_coef(float t) { return f_exp2(-1.4427f * 4.6f / (f_max(t, 0.001f) * SYN_SR)); }   /* -40 dB in t */
 
 typedef struct {                       /* a slot's values for one block, and for one chunk (the matrix's S results) */
-    const float *tab, *prev;           /* the table; the one the first chunk fades from (0: none) */
+    const float *tab, *prev;           /* the table; the one this chunk fades from (0: none) */
     int fade;
+    float fw0, fwstep;                 /* the new table's weight at the chunk's start, and per sample */
+    float fshift;                      /* the old table read at p + w x fshift, the new at p - (1 - w) x fshift */
     float atk, dec, rel, e2a, e2d, e2r;   /* the envelopes' times (a voice with modulated times: its own coefs) */
     float atk_inc, dcoef, rcoef, sus, e2_inc, e2_dcoef, e2_rcoef, e2_sus;
     float cut, reso, keytrack, gcoef;
@@ -529,18 +590,8 @@ typedef struct {                       /* a slot's values for one block, and for
 
 static void slot_block(int s, slot_run_t *r)   /* the slot's values for this block */
 {
-    slot_state_t *t = &ss[s];
     const syn_params_t *p = &syn_par[s];
-    const float *pub = t->osc_tab;
     int i;
-    r->prev = 0;
-    if (pub != t->cur) {               /* a new table: every voice crossfades to it over the first chunk */
-        t->prev = t->cur;
-        t->cur = pub;
-        r->prev = t->prev;
-    }
-    r->tab = t->cur;
-    r->fade = r->prev && r->tab;
     r->atk = p->atk;
     r->dec = p->dec;
     r->rel = p->rel;
@@ -601,6 +652,40 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
     float *src = r->src, *sm = r->sm, rate, dr, crate, cdepth;
     int i, k, nv;
     clock_chunk(s);
+    /* A new table fades in over most of the time between tables (2.9 to 46 ms): a window that moves every frame
+     * (an LFO on X) then moves continuously, never in steps. A table published during a fade waits for it; until
+     * then the main loop finds no free buffer and publishes later (syn_osc_uses). The fade follows how often tables
+     * are published, not taken, so a wait never makes the next fade longer. */
+    if (t->osc_tab != t->seen) {
+        float g = t->pub_since > 2048u ? 2048.0f : (float)t->pub_since;
+        t->seen = t->osc_tab;
+        t->pub_since = 0;
+        t->pub_gap += (g - t->pub_gap) * 0.3f;
+    }
+    t->pub_since += m;
+    if (!t->prev && t->osc_tab != t->cur) {
+        /* a little longer than the time between publications, so a sliding window's glide never stops (a stop and
+         * go at the frame rate is the zipper this fade is for); a table published meanwhile waits for it */
+        uint32_t len = (uint32_t)(t->pub_gap * 1.1f + 16.0f);
+        len = len < 128u ? 128u : len > 2048u ? 2048u : len;
+        t->prev = t->cur;
+        t->cur = t->osc_tab;
+        t->fade_len = len / SYN_CHUNK * SYN_CHUNK;
+        t->fade_pos = 0;
+        t->fshift = 0.0f;
+        if (t->prev && t->cur) {       /* the tags: how far the window slid between them */
+            float d = t->cur[SYN_MIP_TAG] - t->prev[SYN_MIP_TAG];
+            t->fshift = d - f_floor(d + 0.5f);
+        }
+    }
+    r->tab = t->cur;
+    r->prev = t->prev;
+    r->fade = r->prev && r->tab;
+    if (r->fade) {
+        r->fwstep = 1.0f / (float)t->fade_len;
+        r->fw0 = (float)t->fade_pos * r->fwstep;
+        r->fshift = t->fshift;
+    }
     /* the sources */
     for (k = 0; k < 2; k++) {
         const float *lt = t->lfo_tab[k];
@@ -711,7 +796,7 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
 {
     const syn_params_t *p = &syn_par[v->slot];
     const float *tab = r->tab, *t0, *t1, *p0 = 0, *p1 = 0;
-    float vm[MD_S0], inc, kf, wl, fc, g, a1, a2, a3, kk, pan, wk = 0.5f, w1 = 1.0f, w2 = 1.0f, gain, fstep;
+    float vm[MD_S0], inc, kf, wl, fc, g, a1, a2, a3, kk, pan, wk = 0.5f, w1 = 1.0f, w2 = 1.0f, gain;
     float ainc = r->atk_inc, dco = r->dcoef, rco = r->rcoef, sus = r->sus;
     float e2inc = r->e2_inc, e2d = r->e2_dcoef, e2r = r->e2_rcoef, e2s = r->e2_sus;
     uint32_t l0, l1, lev, i;
@@ -782,7 +867,6 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
         p0 = r->prev + LV_OFF[lev];
         p1 = r->prev + LV_OFF[lev < SYN_LEVELS ? lev + 1u : lev];
     }
-    fstep = 1.0f / (float)m;
     for (i = 0; i < m; i++) {
         float ph, s, v1, v2, v3, out, f;
         switch (v->stage) {
@@ -822,16 +906,21 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
         if (v->ph >= 1.0f)
             v->ph -= 1.0f;
         ph = v->ph < wk ? v->ph * w1 : 0.5f + (v->ph - wk) * w2;
-        if (t0) {
+        if (t0 && p0) {                /* a swap fading: from the old table to the new, gliding across its shift */
+            float w = r->fw0 + (float)i * r->fwstep, po = ph + w * r->fshift, pn = ph - (1.0f - w) * r->fshift, o;
+            po -= f_floor(po);
+            pn -= f_floor(pn);
+            s = lev < SYN_LEVELS ? tab_read(t0, l0, pn) : fund(tab, pn);
+            if (wl > 0.0f)
+                s += ((lev + 1u < SYN_LEVELS ? tab_read(t1, l1, pn) : fund(tab, pn)) - s) * wl;
+            o = lev < SYN_LEVELS ? tab_read(p0, l0, po) : fund(r->prev, po);
+            if (wl > 0.0f)
+                o += ((lev + 1u < SYN_LEVELS ? tab_read(p1, l1, po) : fund(r->prev, po)) - o) * wl;
+            s = o + (s - o) * w;
+        } else if (t0) {
             s = lev < SYN_LEVELS ? tab_read(t0, l0, ph) : fund(tab, ph);
             if (wl > 0.0f)
                 s += ((lev + 1u < SYN_LEVELS ? tab_read(t1, l1, ph) : fund(tab, ph)) - s) * wl;
-            if (p0) {                  /* the chunk after a swap: from the old table to the new */
-                float o = lev < SYN_LEVELS ? tab_read(p0, l0, ph) : fund(r->prev, ph);
-                if (wl > 0.0f)
-                    o += ((lev + 1u < SYN_LEVELS ? tab_read(p1, l1, ph) : fund(r->prev, ph)) - o) * wl;
-                s = o + (s - o) * ((float)i * fstep);
-            }
         } else {
             s = f_sin_turn(ph);        /* no table yet: a sine */
         }
@@ -977,9 +1066,10 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
             outl[i] = outr[i] = 0.0f;
         for (s = 0; s < NSLOTS; s++) {
             slot_out(s, &run[s], outl, outr, m);
-            if (run[s].fade) {         /* the crossfade is over: the old table is free */
-                run[s].fade = 0;
-                ss[s].prev = 0;
+            if (ss[s].prev) {          /* the fade moves on; at its end the old table is free */
+                ss[s].fade_pos += m;
+                if (ss[s].fade_pos >= ss[s].fade_len || !ss[s].cur)
+                    ss[s].prev = 0;
             }
         }
         for (i = 0; i < m; i++) {

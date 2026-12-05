@@ -1,0 +1,33 @@
+# v2 phase 6: HOME's scope (docs/PLAN-V2.md section 6.8). A held note's trace stands on 2 of its periods; with nothing
+# sounding, or a note too low for 2 periods in the tap, it runs free over 10 ms.
+enc PRESET -32
+frames 25
+frames 5
+press HOME
+expect page 0
+frames 10
+expect scope_trig 0
+shot home_quiet
+# A3, 220 Hz: 2 periods, standing still
+key 4 down 100
+frames 40
+expect scope_trig 1
+frames 2
+atmost scope_diff 15
+atleast scope_pk 5
+shot home_scope
+key 4 up
+frames 200
+expect scope_trig 0
+# three octaves down: F0..., too long for 2 periods in 1024 samples, so free running
+press OCT-
+press OCT-
+press OCT-
+key 0 down 100
+frames 40
+expect scope_trig 0
+key 0 up
+frames 20
+press OCT+
+press OCT+
+press OCT+
