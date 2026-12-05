@@ -1,7 +1,8 @@
 # FRACTAL v2: plan and specification
 
-Status: **planned, not started** (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
-smooth modulation of every waveform value, X and Y included). v1 (the code in `app/` today) builds, has been installed on an
+Status: **phase 0 in progress** (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
+smooth modulation of every waveform value, X and Y included; amended again with Appendix C: a randomize function on the
+EDIT pages, and a text colour of its own for each of the four slots). v1 (the code in `app/` today) builds, has been installed on an
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
 contains:
 
@@ -40,6 +41,8 @@ interrupt, and so on). Where this plan says "proposed", it is a default chosen f
 | 16 | Every page's header shows the preset name, with `*` when it has been edited | 3.3 |
 | 17 | **Finer waveform editing**: a slow turn of any waveform knob changes the waveform smoothly instead of jumping | 6.11 |
 | 18 | **Every waveform value of every window can be modulated, X and Y included**, and X/Y modulation sounds smooth | 7.4, 6.11 |
+| 19 | **RANDOMIZE** on the EDIT pages: new random control values for the edited slot | 6.12 |
+| 20 | **Each of the four slots (ALGO) has its own text colour**, different from the other three | 8.1 |
 
 ---
 
@@ -146,7 +149,7 @@ PLAY, OCT- and OCT+ have no long press and act on press, as now. Track `down_at[
 | SEL | MATRIX | **matrix on/off** (every row bypassed) |
 | ENV | ENV1 / ENV2 | **ENV2 on/off** (off: it outputs 0) |
 | LFO | LFO1 / SET / LFO2 / SET | **the LFO of the current page** on/off. Away from the LFO pages: LFO1. |
-| EDIT | EDIT1 / EDIT2 | none |
+| EDIT | EDIT1 / EDIT2 | on EDIT1/EDIT2: **RANDOMIZE** the edited slot (section 6.12). Elsewhere: none. |
 | GLO | GLO1 / GLO2 | **scale on/off**. Off: the scale acts as CHROMATIC for the SEQ, KEY LOCK and the scale display. |
 | PLAY | transport start/stop | none |
 | OCT-/+ | octave | none |
@@ -233,8 +236,12 @@ limit is 900 bytes**, so 4 presets fit in one store object (`PLAT_STORE_MAX` = 3
 
 On boot, if `banks_made` is not set (or no bank object loads):
 
-1. Seed a small PRNG (xorshift32: 32-bit only, **no 64-bit**) from `plat_uid()` XOR `plat_ticks24()`. Every FM-1 gets
+1. Seed a small PRNG (xorshift32: 32-bit only, **no 64-bit**) from the FM-1's ID XOR `plat_ticks24()`. Every FM-1 gets
    its own set. The host harness uses a fixed seed, so tests are repeatable.
+   - **Found in phase 0:** fm1-base has no `plat_uid()`. `plat_chip_uid()` (16 bytes) returns 0 unless the build has
+     Wi-Fi, Bluetooth or a USB serial function (fm1-base `device/plat_fm1.c`), and `plat_dev_id()` needs the same.
+     Either set fm1.toml's USB serial option (check fm1-base `tools/build.py` for its name) or seed from
+     `plat_ticks24()` sampled at a human moment (the first key or button press after boot), which is random enough.
 2. **Presets 1–32**: the names below, in order. Each value is drawn uniformly from its registry entry's **random
    range** (`rlo..rhi`, section 9.1), which is chosen so that a random patch is playable. For example:
    - attack 0–60
@@ -547,6 +554,25 @@ both for knob edits and for matrix modulation) chooses the cheapest path that gi
 - The LFO, ARP and SEQ windows (256 points) use the same three paths. An ARP or SEQ window that moves recomputes its
   step values (`fz_arp_v`, `mus_seq_build`) from the new window, so modulating them changes the patterns live.
 
+### 6.12 RANDOMIZE (Appendix C)
+
+- **Where:** on EDIT1 or EDIT2, a **long press of EDIT** randomizes the edited slot. EDIT's long press was unused (Q9),
+  and the four knobs of both EDIT pages stay as they are. The header shows "RANDOMIZED · HOLD EDIT: UNDO" for 3 s.
+- **What changes** (*proposed*, Q13): every preset value of the edited slot, drawn exactly as factory presets 1–32 are
+  (section 5.3): each registry value from its random range `rlo..rhi`, the five windows' views, 2–4 matrix rows from
+  the curated list. **Not** changed: global values (TEMPO, SWING, THEME), the name, LEVEL (stays as it was, so the
+  volume doesn't jump), VOICES, and the recorded steps.
+- **The draw:** the same function as the first-run generation (`presets.c`, `pre_randomize(preset_t *, uint32_t
+  *rng)`), so the two can't drift apart. The PRNG (xorshift32) is reseeded from `plat_ticks24()` at the press: every
+  press gives a new sound.
+- **Undo:** the working copy before the draw is kept (one preset, ~0.9 KB of RAM). A long press of EDIT within 3 s
+  of the draw restores it; after that a long press randomizes again. The stored preset is untouched until SAVE, so
+  reloading it with PRESET is also an undo.
+- The slot becomes dirty (`*`). Notes sounding in the slot keep playing; the windows rebuild through the normal jobs,
+  and the table crossfade (section 7.4) stops the swap clicking.
+- Host test: `7_presets.txt` (or its own `13_random.txt`): long EDIT on EDIT2 changes values, every value inside its
+  random range, LEVEL and the globals unchanged, `*` shown, and long EDIT again within 3 s gives the old values back.
+
 ---
 
 ## 7. The modulation matrix (SEL)
@@ -673,6 +699,25 @@ INIT has every row OFF.
   ring's events carry a slot number. `synth_render` loops over the slots for the per-slot parts (LFOs, clock
   consumers, chorus, delay) and over the voice pool for the voices.
 
+### 8.1 Each slot's own text colour (Appendix C)
+
+Turning ALGO changes the screen's **text and accent colour** to the edited slot's, so it is obvious at a glance which
+of the four instruments is being edited. No two slots share a colour. The font stays the same (fm1-base's Barlow
+set): only the colour changes.
+
+- **The colours** are the existing 5-colour themes (`palette_set`: GREEN, AMBER, CYAN, RED, MONO), which set `C_AMB`
+  and `C_HI` (the values, titles and waveforms) over shared neutral greys. Defaults: slot 1 GREEN, slot 2 AMBER, slot 3
+  CYAN, slot 4 RED. ALGO calls `palette_set(theme[edited slot])` and redraws everything.
+- **THEME (GLO2) becomes per slot**: it sets the edited slot's colour. It is still a global value (stored in the global
+  settings object as `theme[4]`, not in the preset), so loading a preset never changes a slot's colour. The choice
+  skips colours another slot already uses, so the four always differ. With 5 themes and 4 slots there is always one
+  spare.
+- **Elsewhere on screen:** the header's 4 slot-activity dots (section 3.3) are drawn each in its own slot's colour, and
+  the HOME oscilloscope trace uses the edited slot's colour. That needs each theme's two accent colours readable
+  directly (a small table `slot_rgb(slot)`), not only through the current palette.
+- **Built in:** phase 1 adds the per-slot theme table with `NSLOTS 1`; phase 7 makes ALGO switch it. Host test
+  `11_slots.txt` takes a screenshot of the same page in each slot and checks the colours differ.
+
 ---
 
 ## 9. Code structure
@@ -706,7 +751,7 @@ setter into the view), one set per window, so "LFO2:X" is a destination like any
 | File | Change |
 | --- | --- |
 | `app/params.[ch]` | new: the registry, value formatting (move `t_fix`/`fmt` out of `app.c`), the random draw |
-| `app/presets.[ch]` | new: `preset_t`, the bank I/O, the name table, first-run generation, the names, v1 migration |
+| `app/presets.[ch]` | new: `preset_t`, the bank I/O, the name table, first-run generation, the names, v1 migration, `pre_randomize` (first run and RANDOMIZE) |
 | `app/pages.c` | new: the page table, drawing of each page's main area (moved out of `app.c`, which is 1,200 lines now) |
 | `app/app.c` | the contract, input (long press, acceleration, ring), slots, jobs, header/footer |
 | `app/dsp/synth.[ch]` | slots, voice pool, ENV2, 2 LFOs with retrig/phase, filter types, delay int16/22 kHz + sync, chorus, the matrix evaluation (V and S classes), the scope tap, glide, per-voice table crossfade |
@@ -799,10 +844,12 @@ There is **no device measurement yet**. The host's "0.005 ms a block" means noth
 | Q6 | Re-roll factory presets 1–32 later? | Hold SAVE at power-on, with a confirm (optional) |
 | Q7 | Fine adjustment now that SEL is the matrix | Encoder acceleration |
 | Q8 | MORPH/DETAIL/EDGE for the LFO/ARP/SEQ windows | EDIT pages follow context |
-| Q9 | Long press for HOME, SAVE and EDIT | HOME: all notes off + stop. SAVE: quick save. EDIT: none. |
+| Q9 | Long press for HOME, SAVE and EDIT | HOME: all notes off + stop. SAVE: quick save. EDIT (on EDIT1/EDIT2): RANDOMIZE (section 6.12). |
 | Q10 | Effects per slot or shared? | Per slot (memory in section 10) |
 | Q11 | MIDI channels | Channels 1–4 → slots 1–4, other channels → the edited slot |
 | Q12 | Changing preset with unsaved edits | A warning on the first turn, then discard |
+| Q13 | RANDOMIZE: every control value of the slot, or only the waveform being edited? | Every preset value of the edited slot (the factory presets' random ranges), with one UNDO. |
+| Q14 | The four slot colours: which, and can the user change them? | GREEN, AMBER, CYAN, RED by default; THEME on GLO2 changes the edited slot's colour, never to one another slot has. |
 
 ---
 
@@ -818,18 +865,34 @@ Each phase ends with:
 **Don't call anything tested on the device until the owner says so.** From phase 0 on, all new code is written per
 slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a switch rather than a rewrite.
 
-- [ ] **P0 Foundations** (no visible change apart from the CPU meter)
-  - [ ] the parameter registry (`params.[ch]`) replacing `P_*`/`PD[]`. The v1 values keep their behaviour.
-  - [ ] `slot_t`/`syn_slot_t` with `NSLOTS 1`. Globals moved in. The event ring carries a slot.
-  - [ ] the CPU meter (section 11). The owner reports a number.
-  - [ ] host stubs: `plat_lights`, `plat_ticks24`, `plat_uid`, multi-object store. Script commands `long`, fast `enc`.
+- [ ] **P0 Foundations** (no visible change apart from the CPU meter): code done 2026-12-05, waiting for the owner's
+  CPU number
+  - [x] the parameter registry (`app/params.[ch]`, included by `app.c`: the unity build compiles `app.c` alone)
+    replacing `P_*`/`PD[]`. IDs 0..34 = v1's enum, so the stored "FRC1" object loads unchanged. Each entry has its
+    page, random range, modulation class and scope (TEMPO, SWING, THEME are `SC_GLOBAL`, kept in `glob[]`).
+  - [x] `slot_t` (app: values, views, window state) and per-slot engine state (`syn_par[]`, `syn_pat[]`, `syn_st[]`,
+    the render's private `slot_state_t ss[]`) with `NSLOTS 1` (in `synth.h`). One clock `syn_clk` (tempo, swing).
+    Voices are a shared pool, each with a slot, a per-slot VOICES limit. Events carry a slot (bits 24–25). MIDI
+    channel n → slot n, other channels → the edited slot; MIDI out on the slot's channel. Every v1 recording and
+    screenshot is byte-identical (only the GLO page gains the meter line).
+  - [ ] the CPU meter (section 11): built. For now it is on the **GLO page**, under the keyboard: `CPU 23% (31)
+    XRUNS 0 SHED 0` (average, the peak of the last second, missed audio blocks, voices the render shed). It moves to
+    GLO2's header in phase 1. **The owner reports a number.** (fm1-base also has `plat_cpu_pct()`, its own load
+    figure, if a cross-check is wanted.)
+  - [x] host stubs: `plat_lights`, `plat_lights_mid`, `plat_play_red`, `plat_ticks24`, `plat_xruns`,
+    `plat_chip_uid`/`plat_dev_id` (there is no `plat_uid`: see section 5.3), a 32-object store of `PLAT_STORE_MAX`
+    bytes. Script commands `long NAME` (600 ms), `enc NAME D fast|slow`; checks `lit_/dim_/mid_NAME`, `red`,
+    `store_N`, `saves_N`, `pN` (registry value N), `registry`, `nslots`, `slot`, `cpu_meter`. Test
+    `host/tests/5_foundations.txt`.
 - [ ] **P1 Navigation**
   - [ ] the 21-page ring (pages not built yet show "COMING IN V2"), SELECT = ring, K1–K4 = footer
   - [ ] short/long press, LED states (section 4.2), encoder acceleration (SEL-fine removed)
   - [ ] the header with preset name and `*`
+  - [ ] a theme per slot (section 8.1), with `NSLOTS 1`
 - [ ] **P2 Presets**
   - [ ] `preset_t`, banks, the name table, PRESET with its 300 ms load, the unsaved warning
   - [ ] first-run generation (32 names, random ranges, curated matrix rows, 32 INITs), the v1 migration
+  - [ ] **RANDOMIZE** (section 6.12): long EDIT on EDIT1/EDIT2, the same draw as the first run, one UNDO
   - [ ] the SAVE page, `FM1B_ERASE_SLICED`, `backup = true`
 - [ ] **P3 Sound pages**
   - [ ] FX1 filter types (+ bypass), FX2 delay int16 at 22 kHz + SYNC, FX3 chorus/flanger (stereo output)
@@ -851,6 +914,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P6 HOME scope** (the tap, the trigger, drawing)
 - [ ] **P7 Four slots**
   - [ ] `NSLOTS 4`, ALGO, keys per slot, LATCH across slots, MIDI channels, the shared voice pool
+  - [ ] each slot's own text colour (section 8.1): ALGO switches the palette, THEME per slot, never two the same
   - [ ] the memory changes (shared spare tables, delays already int16), the CPU measurement with 4 slots, the second
     core if needed
 - [ ] **P8 Polish**: the README manual rewritten for v2, `words.tsv`, all screenshots, the fm1.toml site fields
@@ -861,6 +925,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
 | --- | --- | --- | --- | --- | --- |
 | v1 | 128,112 | 43,576 | 164,952 | not measured | installed with M-Flasher, works |
+| P0 | 131,392 | 44,284 | 164,952 | waiting for the owner | registry, slots (`NSLOTS 1`), voice pool, CPU meter on GLO. Not yet tried on the FM-1. |
 
 ---
 
@@ -927,3 +992,11 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 > Also add a note that the resolution of waveform editing should be higher so that when you turn an encoder it
 > doesn't jump so much at changes more smoothly. Each of the waveform parameters should be able to be modulated
 > including x and y positions
+
+## Appendix C: the owner's second follow-up (2026-12-05), as written
+
+> add to the plan that there should be a randomize function on one of the edit pages to randomize the control values
+> and each of the four algorithms should change to a different font and display colour than eachother
+>
+> (clarified straight after) sorry didnt mean different fonts per algorithm, i meant different colour fonts for each
+> algorithm

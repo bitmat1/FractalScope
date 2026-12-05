@@ -1,0 +1,196 @@
+/* SPDX-License-Identifier: MPL-2.0 */
+/* The parameter registry (params.h): the table, the values in the engine's units, and their text on the screen.
+ * Included by app.c (the unity build). */
+#include "params.h"
+#include "dsp/fmath.h"
+#include "dsp/music.h"
+#include "dsp/synth.h"
+
+static const char *const OFF_ON[] = {"OFF", "ON"};
+static const char *const THEME_NAME[] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
+
+/* An entry: R(id, name, page, lo, hi, def, rlo, rhi, coarse, fmt, cls, scope, list). The random ranges are a first
+ * guess, for phase 2 (factory presets) to tune; NR = no random range (always the default). */
+#define R(id, ...) [id] = {id, __VA_ARGS__}
+#define NR 1, 0
+const param_t REG[NPARAM] = {
+    R(P_ATK, "ATTACK", "ENV1", 0, 127, 24, 0, 60, 4, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_DEC, "DECAY", "ENV1", 0, 127, 85, 30, 110, 4, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_SUS, "SUSTAIN", "ENV1", 0, 100, 60, 30, 100, 4, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_REL, "RELEASE", "ENV1", 0, 127, 82, 20, 100, 4, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_CUT, "CUTOFF", "FX1", 0, 127, 100, 55, 127, 3, F_CUT, MOD_V, SC_PRESET, 0),
+    R(P_RES, "RESO", "FX1", 0, 100, 20, 0, 70, 4, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_FENV, "FLT ENV", "FX1", 0, 100, 30, 0, 60, 4, F_PCT, MOD_NONE, SC_PRESET, 0),   /* v2: a matrix row */
+    R(P_DRIVE, "DRIVE", "FX1", 0, 100, 10, 0, 40, 4, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_DTIME, "DELAY", "FX2", 0, 100, 60, 0, 100, 3, F_MS, MOD_S, SC_PRESET, 0),
+    R(P_DFB, "REPEAT", "FX2", 0, 95, 35, 0, 70, 4, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DMIX, "MIX", "FX2", 0, 100, 20, 0, 35, 4, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_LRATE, "RATE", "LFO1", 0, 127, 64, 20, 100, 3, F_LFOHZ, MOD_S, SC_PRESET, 0),
+    R(P_LDEPTH, "DEPTH", "LFO1", 0, 100, 25, NR, 4, F_PCT, MOD_NONE, SC_PRESET, 0),   /* v2: the matrix */
+    R(P_LDEST, "DEST", "LFO1", 0, LFO_NDEST - 1, LFO_FILTER, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_LFO_DEST_NAME),
+    R(P_LSYNC, "SYNC", "LFO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_LDIV, "RATE", "LFO1", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_AMODE, "ARP", "ARP", 0, ARP_NMODE - 1, ARP_OFF, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ARP_MODE_NAME),
+    R(P_ADIV, "RATE", "ARP", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_AOCT, "OCTAVES", "ARP", 1, 4, 2, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* v2: gone */
+    R(P_AGATE, "GATE", "ARP", 5, 100, 60, 20, 90, 5, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_ASTEPS, "STEPS", "ARP", 2, SYN_MAX_STEPS, 8, 4, 16, 1, F_NUM, MOD_S, SC_PRESET, 0),
+    R(P_SSTEPS, "STEPS", "SEQ", 2, SYN_MAX_STEPS, 16, 8, 16, 1, F_NUM, MOD_S, SC_PRESET, 0),
+    R(P_SDIV, "RATE", "SEQ", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_SRANGE, "RANGE", "SEQ", 1, 4, 2, 1, 3, 1, F_OCT, MOD_S, SC_PRESET, 0),
+    R(P_SDENS, "DENSITY", "SEQ", 0, 100, 75, 40, 100, 5, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SGATE, "GATE", "REC", 5, 100, 50, 20, 90, 5, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SKEYS, "KEYS", "REC", 0, KEYS_NMODE - 1, KEYS_TRANSPOSE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_KEYS_NAME),
+    R(P_SCALE, "SCALE", "GLO1", 0, NSCALES - 1, 1, NR, 1, F_LIST, MOD_S, SC_PRESET, SCALE_NAME),
+    R(P_ROOT, "ROOT", "GLO1", 0, 11, 0, 0, 11, 1, F_LIST, MOD_S, SC_PRESET, NOTE_NAME),
+    R(P_TEMPO, "TEMPO", "GLO1", 30, 300, 120, NR, 4, F_BPM, MOD_NONE, SC_GLOBAL, 0),
+    R(P_KLOCK, "KEY LOCK", "GLO2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_SWING, "SWING", "GLO2", 0, 100, 0, NR, 5, F_PCT, MOD_NONE, SC_GLOBAL, 0),
+    R(P_VOICES, "VOICES", "GLO2", 1, SYN_VOICES, SYN_VOICES, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_THEME, "THEME", "GLO2", 0, 4, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, THEME_NAME),
+    R(P_OCT, "OCTAVE", "HOME", -3, 3, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+};
+#undef R
+#undef NR
+
+/* ------------------------------------------------------- engine units */
+static float time_of(int p) { return 0.001f * f_exp2((float)p / 10.5f); }   /* 1 ms .. 4.4 s */
+static float cut_of(int p) { return 20.0f * f_exp2((float)p / 12.7f); }     /* 20 Hz .. 20 kHz */
+static float lfohz_of(int p) { return 0.05f * f_exp2((float)p / 14.6f); }   /* 0.05 .. 21 Hz */
+static float dms_of(int p) { return 10.0f + 3.6f * (float)p; }              /* 10 .. 370 ms */
+
+/* --------------------------------------------------------------- text */
+static void t_cat(char *d, const char *s)
+{
+    while (*d)
+        d++;
+    while (*s)
+        *d++ = *s++;
+    *d = 0;
+}
+
+static void t_int(char *b, int32_t v)
+{
+    char t[12];
+    int n = 0;
+    uint32_t u = (uint32_t)(v < 0 ? -v : v);
+    do
+        t[n++] = (char)('0' + u % 10u);
+    while ((u /= 10u) && n < 11);
+    if (v < 0)
+        *b++ = '-';
+    while (n)
+        *b++ = t[--n];
+    *b = 0;
+}
+
+static void t_fix(char *b, float v, int dec, int sign)   /* fixed point, dec decimals */
+{
+    int32_t scale = 1, ip, fp, i;
+    char t[12];
+    for (i = 0; i < dec; i++)
+        scale *= 10;
+    if (v < 0.0f) {
+        *b++ = '-';
+        v = -v;
+    } else if (sign) {
+        *b++ = '+';
+    }
+    fp = (int32_t)(v * (float)scale + 0.5f);
+    ip = fp / scale;
+    fp -= ip * scale;
+    t_int(b, ip);
+    if (dec) {
+        while (*b)
+            b++;
+        *b++ = '.';
+        *b = 0;
+        t_int(t, fp + scale);            /* leading zeros: 1xxx, the 1 dropped */
+        t_cat(b, t + 1);
+    }
+}
+
+/* ---------------------------------------------------------- the values */
+int par_clamp(int id, int v)
+{
+    const param_t *d = &REG[id];
+    return v < d->lo ? d->lo : v > d->hi ? d->hi : v;
+}
+
+int par_step(int id, int v, int d, int fine)
+{
+    return par_clamp(id, v + d * (fine ? 1 : REG[id].coarse));
+}
+
+void par_fmt(int id, int v, char *o)
+{
+    const param_t *d = &REG[id];
+    o[0] = 0;
+    switch (d->fmt) {
+    case F_PCT:
+        t_int(o, v);
+        t_cat(o, "%");
+        break;
+    case F_TIME: {
+        float s = time_of(v);
+        if (s < 1.0f) {
+            t_int(o, (int32_t)(s * 1000.0f + 0.5f));
+            t_cat(o, " MS");
+        } else {
+            t_fix(o, s, 2, 0);
+            t_cat(o, " S");
+        }
+        break;
+    }
+    case F_CUT: {
+        float hz = cut_of(v);
+        if (hz < 1000.0f) {
+            t_int(o, (int32_t)(hz + 0.5f));
+            t_cat(o, " HZ");
+        } else {
+            t_fix(o, hz * 0.001f, hz < 10000.0f ? 1 : 0, 0);
+            t_cat(o, "K");
+        }
+        break;
+    }
+    case F_LFOHZ:
+        t_fix(o, lfohz_of(v), lfohz_of(v) < 10.0f ? 2 : 1, 0);
+        t_cat(o, " HZ");
+        break;
+    case F_DIV:
+        t_cat(o, SYN_DIV_NAME[v]);
+        break;
+    case F_LIST:
+        t_cat(o, d->list[v]);
+        break;
+    case F_MS:
+        t_int(o, (int32_t)(dms_of(v) + 0.5f));
+        t_cat(o, " MS");
+        break;
+    case F_BPM:
+        t_int(o, v);
+        break;
+    case F_OCT:
+        t_int(o, v);
+        t_cat(o, v == 1 ? " OCT" : " OCTS");
+        break;
+    default:
+        t_int(o, v);
+        break;
+    }
+}
+
+int par_registry_ok(void)
+{
+    int i;
+    for (i = 0; i < NPARAM; i++) {
+        const param_t *d = &REG[i];
+        if (d->id != i || !d->name || !d->page || d->lo > d->hi || d->def < d->lo || d->def > d->hi || !d->coarse)
+            return 0;
+        if (d->rlo <= d->rhi && (d->rlo < d->lo || d->rhi > d->hi))
+            return 0;
+        if (d->fmt == F_LIST && !d->list)
+            return 0;
+    }
+    return 1;
+}

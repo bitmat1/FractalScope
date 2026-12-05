@@ -26,3 +26,15 @@ int plat_store_load(uint32_t obj, void *dst, uint32_t max);
 int plat_store_save(uint32_t obj, const void *src, uint32_t len);
 void plat_leds(uint32_t buttons, uint32_t keys);
 void plat_glow(int on);
+/* lights: bright and dim buttons and keys (glow 0 dim off, 1 low, 2 high); bit NB = PLAY's green LED */
+void plat_lights(uint32_t buttons, uint32_t keys, uint32_t dim_buttons, uint32_t dim_keys, int glow);
+#define LED_PLAY_GREEN (1u << NB)
+void plat_lights_mid(uint32_t buttons, uint32_t keys);   /* a third level, between dim and lit */
+void plat_play_red(int red);
+
+#define PLAT_STORE_MAX 3840u           /* bytes per store object */
+#define PLAT_TICKS_PER_US 24u
+uint32_t plat_ticks24(void);           /* a free-running 24 MHz count (host: the monotonic clock) */
+uint32_t plat_xruns(void);             /* audio blocks missed since the start */
+const uint8_t *plat_chip_uid(void);    /* 16 bytes unique to the FM-1, 0 = unknown (host: a fixed ID) */
+int plat_dev_id(void);                 /* 0..0xFFFF, -1 = no ID (host: fixed) */

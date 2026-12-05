@@ -5,8 +5,16 @@
  *
  *   sim SCRIPT OUTDIR
  *
- * Script lines: frames N | key K down [VEL] | key K up | press NAME | hold NAME | release NAME | enc NAME D |
- *   midi on N V | midi off N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE | reboot | # comment */
+ * Script lines: frames N | key K down [VEL] | key K up | press NAME | long NAME | hold NAME | release NAME |
+ *   enc NAME D [fast|slow] | midi on N V | midi off N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
+ *   reboot | # comment
+ *
+ * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
+ * enc NAME D: D detents read at once, in one frame. fast: one detent a frame (17 ms apart: an encoder spun quickly);
+ * slow: one detent every 5 frames (83 ms apart: turned slowly).
+ * expect: the app's checks (app_expect), and the harness's own: lit_NAME, dim_NAME, mid_NAME (a button's light; NAME as
+ * for press, or PLAYG for PLAY's green LED), red (PLAY's red), store_N (bytes in store object N, -1 none),
+ * saves_N (times object N was written). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,9 +29,12 @@ static uint64_t sim_samples;             /* audio frames since the start: the cl
 static uint32_t sim_btn, sim_keys, sim_vel[NKEYS];
 static int32_t sim_enc[NE];
 static uint32_t midi_q[64], midi_qn;
-static uint8_t store[2][4096];
-static int store_len[2] = {-1, -1};
-static uint32_t led_btn, led_keys, midi_out_count;
+#define SIM_OBJS 32                      /* store objects the harness keeps (the device: APP_STORE_MAP's) */
+static uint8_t store[SIM_OBJS][PLAT_STORE_MAX];
+static int store_len[SIM_OBJS];          /* -1: never written (main sets it) */
+static uint32_t store_saves[SIM_OBJS];
+static uint32_t led_btn, led_keys, led_dim_btn, led_dim_keys, led_mid_btn, led_mid_keys, midi_out_count;
+static int led_glow, led_red;
 
 uint32_t plat_ms(void) { return (uint32_t)(sim_samples * 1000u / 44100u); }
 uint32_t plat_buttons(void) { return sim_btn; }
@@ -53,25 +64,53 @@ void plat_midi_send(uint32_t pkt, uint32_t to)
 }
 int plat_store_load(uint32_t obj, void *dst, uint32_t max)
 {
-    if (obj > 1 || store_len[obj] < 0 || (uint32_t)store_len[obj] > max)
+    if (obj >= SIM_OBJS || store_len[obj] < 0 || (uint32_t)store_len[obj] > max)
         return -1;
     memcpy(dst, store[obj], (size_t)store_len[obj]);
     return store_len[obj];
 }
 int plat_store_save(uint32_t obj, const void *src, uint32_t len)
 {
-    if (obj > 1 || len > sizeof store[0])
+    if (obj >= SIM_OBJS || len > PLAT_STORE_MAX)
         return -8;
     memcpy(store[obj], src, len);
     store_len[obj] = (int)len;
+    store_saves[obj]++;
     return 0;
 }
-void plat_leds(uint32_t buttons, uint32_t keys)
+void plat_lights(uint32_t buttons, uint32_t keys, uint32_t dim_buttons, uint32_t dim_keys, int glow)
 {
     led_btn = buttons;
     led_keys = keys;
+    led_dim_btn = glow ? dim_buttons & ~buttons : 0;
+    led_dim_keys = glow ? dim_keys & ~keys : 0;
+    led_glow = glow;
 }
-void plat_glow(int on) { (void)on; }
+void plat_lights_mid(uint32_t buttons, uint32_t keys)
+{
+    led_mid_btn = buttons;
+    led_mid_keys = keys;
+}
+void plat_play_red(int red) { led_red = red; }
+void plat_glow(int on) { led_glow = on; }
+void plat_leds(uint32_t buttons, uint32_t keys)   /* the simple form: the unlit buttons glow if plat_glow(1) */
+{
+    plat_lights(buttons, keys, led_glow ? ((1u << NB) - 1u) : 0u, 0u, led_glow);
+}
+uint32_t plat_ticks24(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)((uint64_t)ts.tv_sec * 24000000u + (uint64_t)ts.tv_nsec * 24u / 1000u);
+}
+uint32_t plat_xruns(void) { return 0; }
+const uint8_t *plat_chip_uid(void)
+{
+    static const uint8_t uid[16] = {0x46, 0x52, 0x41, 0x43, 0x54, 0x41, 0x4c, 0x01,
+                                    0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09};
+    return uid;
+}
+int plat_dev_id(void) { return 0x5EED; }
 
 /* touch (lib/touch.h): the keys and their velocities */
 static void touch_on(int on) { (void)on; }
@@ -310,6 +349,31 @@ static int lookup(const char *const *names, int n, const char *s)
     return -1;
 }
 
+static int sim_expect(const char *what, int *got)   /* the harness's own checks: lights and the store */
+{
+    int i;
+    if (!strncmp(what, "lit_", 4) || !strncmp(what, "dim_", 4) || !strncmp(what, "mid_", 4)) {
+        uint32_t bits = what[0] == 'l' ? led_btn : what[0] == 'd' ? led_dim_btn : led_mid_btn;
+        i = !strcmp(what + 4, "PLAYG") ? NB : lookup(BTN, NB, what + 4);
+        if (i < 0)
+            return 0;
+        *got = (int)(bits >> i & 1u);
+        return 1;
+    }
+    if (!strcmp(what, "red")) {
+        *got = led_red;
+        return 1;
+    }
+    if (!strncmp(what, "store_", 6) || !strncmp(what, "saves_", 6)) {
+        i = atoi(what + 6);
+        if (i < 0 || i >= SIM_OBJS)
+            return 0;
+        *got = what[1] == 't' ? store_len[i] : (int)store_saves[i];
+        return 1;
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     FILE *sf;
@@ -320,6 +384,9 @@ int main(int argc, char **argv)
         return 2;
     }
     outdir = argv[2];
+    for (ln = 0; ln < SIM_OBJS; ln++)
+        store_len[ln] = -1;
+    ln = 0;
     sf = fopen(argv[1], "r");
     if (!sf) {
         perror(argv[1]);
@@ -347,7 +414,8 @@ int main(int argc, char **argv)
                 sim_keys |= 1u << k;
             }
             frame();
-        } else if (!strcmp(cmd, "press") || !strcmp(cmd, "hold") || !strcmp(cmd, "release")) {
+        } else if (!strcmp(cmd, "press") || !strcmp(cmd, "long") || !strcmp(cmd, "hold") ||
+                   !strcmp(cmd, "release")) {
             int i = lookup(BTN, NB, a);
             if (i < 0) {
                 printf("line %d: no button %s\n", ln, a);
@@ -357,7 +425,7 @@ int main(int argc, char **argv)
             if (cmd[0] != 'r')
                 sim_btn |= 1u << i;
             if (cmd[0] != 'h') {
-                if (cmd[0] == 'p')
+                for (n = cmd[0] == 'p' ? 1 : cmd[0] == 'l' ? 36 : 0; n > 0; n--)
                     frame();
                 sim_btn &= ~(1u << i);
             }
@@ -369,8 +437,29 @@ int main(int argc, char **argv)
                 failures++;
                 continue;
             }
-            sim_enc[i] += atoi(b);
-            frame();
+            {
+                char c[16] = "";
+                int d = atoi(b), step = d < 0 ? -1 : 1, gap = 0;
+                sscanf(line, "%*s %*s %*s %15s", c);
+                if (!strcmp(c, "fast"))
+                    gap = 1;
+                else if (!strcmp(c, "slow"))
+                    gap = 5;
+                else if (c[0]) {
+                    printf("line %d: enc speed %s (fast or slow)\n", ln, c);
+                    failures++;
+                }
+                if (!gap) {
+                    sim_enc[i] += d;
+                    frame();
+                } else {
+                    for (; d; d -= step) {
+                        sim_enc[i] += step;
+                        for (n = gap; n > 0; n--)
+                            frame();
+                    }
+                }
+            }
         } else if (!strcmp(cmd, "midi")) {
             char c[16] = "0";
             sscanf(line, "%*s %*s %*s %15s", c);
@@ -409,7 +498,7 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(cmd, "expect")) {
             int got = 0, want = atoi(b);
-            if (!app_expect(a, &got)) {
+            if (!sim_expect(a, &got) && !app_expect(a, &got)) {
                 printf("line %d: no check %s\n", ln, a);
                 failures++;
             } else if (got != want) {

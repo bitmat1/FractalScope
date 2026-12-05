@@ -8,7 +8,8 @@ onto a fractal function is the oscillator's waveform. It is an app for
 ## Current state
 
 - **v1 is done**. It builds and **runs on the owner's FM-1**, installed with M-Flasher. `README.md` is v1's manual.
-- **v2 is planned, not started.** Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+- **v2 phase 0 is written** (the parameter registry, slots with `NSLOTS 1`, the CPU meter); the owner has not tried it
+  on the FM-1 yet. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions
@@ -22,6 +23,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
 
 | Path | What |
 | --- | --- |
+| `app/params.[ch]` | The parameter registry: every control value by stable ID (never renumber), its range, format, random range, modulation class and scope. Included by `app.c`. |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
 | `app/dsp/fractal.[ch]` | The 8 fractal functions and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
 | `app/dsp/synth.[ch]` | Voices, mip-mapped tables, ADSR, SVF filter, LFO, clock, ARP/SEQ playback, delay. Runs in the audio interrupt. |

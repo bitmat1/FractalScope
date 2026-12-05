@@ -1,0 +1,57 @@
+# v2 phase 0 (docs/PLAN-V2.md section 13): the parameter registry, the slots, the CPU meter, and the harness's new
+# commands and checks (long press, fast and slow encoder turns, lights, the store's objects).
+frames 10
+expect registry 1
+expect nslots 1
+expect slot 0
+# registry values by stable ID: v1's defaults (p0 ATTACK, p29 TEMPO and p33 THEME are global)
+expect p0 24
+expect p29 120
+expect p33 2
+# a chord for a second: the meter publishes its first peak
+rec chord
+key 7 down 100
+key 11 down 100
+key 14 down 100
+frames 70
+expect cpu_meter 1
+expect voices 3
+press GLO
+frames 40
+shot glo_cpu
+key 7 up
+key 11 up
+key 14 up
+frames 40
+recstop 0.01
+# the lights: the page's button lit, others not
+expect lit_GLO 1
+expect lit_HOME 0
+# a long press: v1 acts on the press (the page changes, nothing else)
+long ARP
+expect page 2
+expect lit_ARP 1
+expect lit_GLO 0
+# fast and slow turns: on the oscillator page K1 zooms 2 steps a detent (v1)
+press HOME
+enc K1 4 fast
+expect zoom 8
+enc K1 -2 slow
+expect zoom 4
+# a global and a preset value go into v1's settings object and come back after a reboot
+expect saves_0 0
+expect store_0 -1
+press GLO
+enc K3 5
+expect p29 140
+press ENV
+enc K1 -6
+expect p0 0
+press SAVE
+expect saves_0 1
+expect dirty 0
+reboot
+frames 5
+expect p29 140
+expect p0 0
+expect zoom 4
