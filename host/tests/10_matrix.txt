@@ -1,0 +1,180 @@
+# v2 phase 4: the matrix (docs/PLAN-V2.md section 7). host/fx_check.py measures the recordings: vibrato from an LFO
+# row, none when another row turns its depth to 0 or its source is OFF, the brightness that ENV2 on the cutoff moves.
+# start on INIT (preset 33): no rows
+enc PRESET -32
+frames 25
+frames 5
+press ENV
+enc K1 -60
+enc K3 60
+press SEL
+expect page 10
+expect mrow 0
+expect rows 0
+# no rows: a steady pitch
+rec mtx_none
+key 4 down 100
+frames 120
+key 4 up
+frames 20
+recstop 0.01
+# the destinations: 86, PITCH first, the rows' depths last
+expect n_dst 86
+# row 1: LFO1 -> PITCH +10 % (2.4 semitones)
+enc K2 3
+expect row_src 3
+enc K3 -200
+expect row_dst 49
+expect dst_index 0
+expect row_md 1
+enc K4 10 slow
+expect row_depth 10
+expect rows 1
+expect dirty 1
+frames 5
+shot matrix_row1
+rec mtx_vib
+key 4 down 100
+frames 120
+key 4 up
+frames 20
+recstop 0.01
+# row 2: VEL -> row 1's depth, -13 %: 0.10 - 100/127 x 0.13 = 0, so no vibrato while a note sounds
+enc K1 1
+expect mrow 1
+enc K2 8
+expect row_src 8
+enc K3 200
+expect dst_index 85
+frames 10
+enc K3 -7 slow
+expect row_dst 110
+enc K4 -13 slow
+expect row_depth -13
+key 4 down 100
+frames 10
+expect rdepth_0 0
+rec mtx_vib_zero
+frames 110
+key 4 up
+frames 20
+recstop 0.01
+# with no note, VEL is 0: row 1's depth is its own again
+frames 60
+expect rdepth_0 10
+# OFF rows do nothing: row 2 off, row 1 off
+enc K2 -8
+expect row_src 0
+enc K1 -1
+enc K2 -3
+expect row_src 0
+expect rows 0
+rec mtx_off
+key 4 down 100
+frames 120
+key 4 up
+frames 20
+recstop 0.01
+# ENV2 -> CUTOFF +50 % (5 octaves) from 180 Hz: bright at the start, dark later
+press FX
+enc K1 -60
+frames 10
+enc K1 40 slow
+expect p4 40
+press SEL
+enc K2 2
+enc K3 55 slow
+expect dst_index 55
+expect row_dst 4
+enc K4 40 slow
+expect row_depth 50
+press ENV
+press ENV
+expect page 12
+enc K3 -60
+expect p101 0
+frames 5
+shot env2
+rec mtx_env2
+key 4 down 100
+frames 120
+key 4 up
+frames 20
+recstop 0.005
+# a list moved by the main loop: VEL -> FX1:TYPE +100 %; velocity 127: LOW24 (5) while the note sounds
+press SEL
+enc K1 1
+enc K2 8
+enc K3 -200
+frames 10
+enc K3 58 slow
+expect row_dst 92
+enc K4 100 fast
+expect row_depth 100
+key 4 down 127
+frames 10
+expect ftype 5
+expect eff_92 5
+key 4 up
+frames 80
+expect ftype 0
+# a window moved by an LFO: LFO1 -> OSC:X +50 % slides the table every frame, no full builds
+enc K1 1
+expect mrow 2
+enc K2 3
+enc K3 -200
+frames 10
+enc K3 4 slow
+expect row_dst 53
+enc K4 50 slow
+expect row_depth 50
+expect mark 0
+rec mtx_x
+key 4 down 100
+frames 120
+atleast n_slide 100
+atmost n_full 0
+key 4 up
+frames 20
+recstop 0.01
+# LFO1 -> OSC:ZOOM: full builds, one after another
+enc K3 -1
+expect row_dst 52
+expect mark 0
+key 4 down 100
+frames 120
+atleast n_full 10
+key 4 up
+frames 20
+press EDIT
+frames 5
+shot matrix_zoom_edit
+# the X row off again; its depth back; a slow X turn by hand is a slide too, and Y a re-finish
+press SEL
+enc K2 -3
+press EDIT
+frames 10
+expect mark 0
+enc K2 3 slow
+atleast n_slide 3
+enc K3 2 slow
+atleast n_refin 2
+frames 40
+atmost n_full 1
+# the matrix bypassed (long SEL): the TYPE row does nothing
+long SEL
+expect p40 0
+key 4 down 127
+frames 10
+expect ftype 0
+key 4 up
+frames 40
+long SEL
+expect p40 1
+# pressure: the held key's
+key 4 down 100 90
+frames 3
+expect press 90
+key 4 up
+frames 3
+expect press 0

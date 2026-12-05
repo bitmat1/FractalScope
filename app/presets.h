@@ -12,7 +12,8 @@
 
 #define PRE_NAME 18                      /* a name's characters: uppercase A-Z 0-9 space - ! ? . ' & + */
 #define PRE_MAGIC 0x31505246u            /* "FRP1" (little-endian, as stored) */
-#define PRE_VERSION 1u                   /* 1: a window is v1's 16-byte fr_view_t in a 20-byte place */
+#define PRE_VERSION 2u                   /* 2: phase 3's 20-byte fr_view_t; 1 (phase 2): v1's 16-byte one, and v1's
+                                            LFO depth and FLT ENV (pre_upgrade makes them matrix rows) */
 #define PRE_MAXVALS 256                  /* registry values a preset has room for (NPARAM <= this) */
 #define PRE_VIEW_B 20                    /* bytes kept for each window (phase 3's fr_view_t is 20 bytes) */
 #define PRE_ROWS 8                       /* matrix rows */
@@ -48,6 +49,9 @@ typedef struct {                         /* a bank object: 2,968 bytes of PLAT_S
 
 void pre_view_default(fr_view_t *w, int pw);     /* a window's INIT view (pw: PW_*) */
 void pre_view_get(const preset_t *p, int pw, fr_view_t *w);
+void pre_view_v1(const uint8_t *b, fr_view_t *w);   /* v1's 16-byte window (zoom x4, MORPH x10, DETAIL x10) */
+void pre_v1_rows(pre_row_t *mtx, int16_t *val, int init);   /* v1's LFO and FLT ENV as matrix rows (section 7.5) */
+void pre_upgrade(preset_t *p);           /* a version-1 preset to version 2, in place */
 void pre_view_put(preset_t *p, int pw, const fr_view_t *w);
 void pre_init(preset_t *p);              /* INIT: the registry's defaults, the default windows, no rows */
 void pre_name(preset_t *p, const char *n);

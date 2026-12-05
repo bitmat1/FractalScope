@@ -1,6 +1,6 @@
 # FRACTAL v2: plan and specification
 
-Status: **phase 2 built, waiting for the owner's FM-1 report** (phases 0 and 1 done and tried on the owner's FM-1) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
+Status: **phases 3 and 4 built, waiting for the owner's FM-1 report** (phases 0–2 done and tried on the owner's FM-1) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
 smooth modulation of every waveform value, X and Y included; amended again with Appendix C: a randomize function on the
 EDIT pages, and a text colour of its own for each of the four slots). v1 (the code in `app/` today) builds, has been installed on an
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
@@ -915,7 +915,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     ARP on + LATCH; SEQ and delay on, as v1 always had them; the header names it "V1 SOUND"). Until P2's presets the
     name is "INIT" (nothing stored) or "SAVED SOUND", and the preset number is 01. Record arm is a state and a red
     PLAY LED only; recording is P5.
-- [ ] **P2 Presets**: built 2026-12-05, host tests pass, device build ok. **Waiting for the owner's FM-1 report.**
+- [x] **P2 Presets**: done 2026-12-05. The owner installed it: "all phase 2 tests have passed"
   - [x] `preset_t` (`app/presets.[ch]`, 740 bytes: magic "FRP1", version 1, nvals, name, 256 values by ID, 5 windows
     of 20 bytes, 8 matrix rows, 32 recorded steps, FNV-1a CRC), 16 bank objects `OBJ_BANK0..+15` at
     0xBC000..0xDBFFF (a bank: "FRB1", 2,968 bytes), the name table (`pre_names[64][18]`, read at boot), PRESET (the
@@ -946,20 +946,66 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     their defaults in the factory presets already made.
   - Host harness fix: `cv_line` in `host/sim.c` could miss a line's end and loop forever (the device's `gfx.c` was
     right); a factory preset's envelope found it.
-- [ ] **P3 Sound pages**
-  - [ ] FX1 filter types (+ bypass), FX2 delay int16 at 22 kHz + SYNC, FX3 chorus/flanger (stereo output)
-  - [ ] ENV2, LFO2, LFO SET (RATE, SYNC, RETRIG, PHASE)
-  - [ ] EDIT1/EDIT2 with context, MORPH2 for all 8 functions (blended integer choices)
-  - [ ] **finer waveform editing** (section 6.11): v2's 20-byte `fr_view_t`, zoom 1/16 octave, MORPH/MORPH2 0–1000,
+- [ ] **P3 Sound pages**: built 2026-12-05 with P4, host tests pass, device build ok. The owner installed it: **CPU
+  peak 43 %, XRUNS 0, SHED 0** (up from P0's 30 %: chorus, ENV2, the matrix, the table crossfade). **The rest of the
+  owner's report is still to come.**
+  - [x] FX1 filter types (+ bypass), FX2 delay int16 at 22 kHz + SYNC, FX3 chorus/flanger (stereo output)
+  - [x] ENV2, LFO2, LFO SET (RATE, SYNC, RETRIG, PHASE)
+  - [x] EDIT1/EDIT2 with context, MORPH2 for all 8 functions (blended integer choices)
+  - [x] **finer waveform editing** (section 6.11): v2's 20-byte `fr_view_t`, zoom 1/16 octave, MORPH/MORPH2 0–1000,
     fractional DETAIL, the finest steps per detent, the footer's finer readouts, the v1 migration
-  - [ ] the **re-finish and slide rebuild paths** with cached unfolded values, the normalisation held while moving, the
+  - [x] the **re-finish and slide rebuild paths** with cached unfolded values, the normalisation held while moving, the
     rebuild policy, the edited slot first
-  - [ ] GLO1/GLO2, 40 scales, LATCH, scale on/off, HOME LEVEL/PAN/OCTAVE/GLIDE
-- [ ] **P4 Matrix**
-  - [ ] sources, destinations (registry `cls`), V and S evaluation in the render, T evaluation in the main loop with
+  - [x] GLO1/GLO2, 40 scales, LATCH, scale on/off, HOME LEVEL/PAN/OCTAVE/GLIDE
+  - As built:
+    - **FX1**: TYPE LOW/HIGH/BAND/NOTCH/PEAK/LOW24 from the same SVF per voice (LOW24: two in series). FLT ENV's knob
+      is gone (it is a matrix row now). DRIVE stays where v1 had it, on the slot's sum before the delay (the plan's
+      "before the filter, as now" was wrong about v1).
+    - **FX2**: TIME 10–737 ms (`P_DTIME` 0..202). SYNC divisions are the clock's, 1/2 to 1/32 with triplets
+      (`P_DDIV`, no dotted ones). A division longer than 737 ms is halved until it fits; the footer marks it "HALF" or
+      "QTR" (the fonts have no ½) and the main area says "HALVED TO FIT".
+    - **FX3**: as section 6.3. v1's voices were already spread ±0.25 across L/R, so the output was not quite mono
+      before; the chorus taps widen it further (host test: the L/R correlation falls from 1.0 to about 0.96).
+    - **ENV2**: per voice, a matrix source only. **LFO2**: its own window (`V_LFO2`) and table. LFO RETRIG and PHASE
+      (5° steps) as section 6.5.
+    - **HOME**: LEVEL (80 = unity, as v1's level), PAN, OCTAVE, GLIDE (0 shows OFF).
+    - **Windows**: the knob steps are those of section 6.11 (a fast spin is ×16). The footer shows ZOOM as 2^3.25, X
+      with 4 decimals, Y as a percentage of the height (2-D: the imaginary part), MORPH/MORPH2 and DETAIL with one
+      decimal.
+    - **Rebuild paths**: every window keeps its unfolded values (`fz_unf`, `fz_sunf`). Re-finish covers Y and EDGE of
+      a 1-D function; a slide covers X by whole samples (1-D, or 2-D with no tilt); a modulated X snaps to whole
+      samples and a full build at the exact X follows 500 ms after it stops. A slow X detent is one sample of the
+      1024-point oscillator; on the 256-point LFO/ARP/SEQ windows it is a quarter sample, so those take a full build
+      (256 points, in one frame). The oscillator keeps 3 table buffers per slot and only writes one the render no
+      longer reads (`syn_osc_uses`); every swap is crossfaded per voice over one chunk.
+    - **Presets** became version 2: a phase-2 preset is upgraded as it is read (`pre_upgrade`): its 16-byte windows
+      converted, and v1's LFO DEPTH/DEST and FLT ENV turned into matrix rows (section 7.5), so phase-2 sounds keep
+      their LFO and filter envelope. An "FRC1" sound converts the same way.
+    - The footer's "~" mark for a stepping window is not built.
+- [ ] **P4 Matrix**: built with P3 (above), waiting for the owner's report.
+  - [x] sources, destinations (registry `cls`), V and S evaluation in the render, T evaluation in the main loop with
     table crossfades. All 40 waveform values (8 per window × 5 windows) are destinations. X and Y go through the
     fast paths at 60 Hz.
-  - [ ] the MATRIX page, the default rows (section 7.5)
+  - [x] the MATRIX page, the default rows (section 7.5)
+  - As built:
+    - **86 destinations** in page order: VOICE (PITCH, AMP, WARP), OSC, LFO1, LFO2, ARP, SEQ, REC, FX1, FX2, FX3,
+      ENV1, ENV2, HOME, GLO1, then the 8 row depths. A synced division is moved through its RATE or TIME (in
+      octaves), so the divisions themselves aren't listed. K3 stops at both ends (no wrap); a fast spin moves 4.
+    - **Units at 100 %**: PITCH 24 semitones, CUTOFF 10 octaves, envelope times and GLIDE 12.1 octaves, LFO rates
+      8.7 octaves, chorus rate 7.3 octaves, delay TIME 0.73 s, REPEAT 0.95, the 0–1 values (RESO, SUSTAIN, DRIVE,
+      MIX, DEPTH, AMP, PAN) 1, LEVEL 1.25, the LFO phases one turn, the gates 0.95, a row's depth 1 (rows modulate
+      rows one level deep, from their base depths). The main loop's values (TYPE, SCALE, ROOT, ARP/SEQ steps, rates,
+      density, range) move by their whole range at 100 %. Windows: ZOOM 24 octaves, X one window, Y two heights
+      (2-D: one window width), DETAIL, MORPH, MORPH2, EDGE and FUNCTION their whole range.
+    - The MATRIX page: K1 ROW, K2 SOURCE, K3 DEST (the footer's label names the page, "TO FX1", and the cell the
+      value), K4 DEPTH; 8 rows with each row's amount now as a bar. A modulated footer value shows a bar of its offset
+      (section 3.2).
+    - PRESS: the hardest-pressed held key of the edited slot (`touch_pressure`), or MIDI channel pressure on the
+      slot's channel; one value per slot, not per voice.
+- New registry values (IDs 92–117): FTYPE, DSYNC, DDIV, CTYPE, CRATE, CDEPTH, CMIX, E2A–E2R, LRETRIG, LPHASE, L2RATE,
+  L2SYNC, L2DIV, L2RETRIG, L2PHASE, and the 8 row depths as destinations (`SC_ROW`). Host tests `9_fx.txt` and
+  `10_matrix.txt`, measured by `host/fx_check.py`; the harness gained `atleast`/`atmost` checks and key pressure
+  (`key K down VEL PRESS`).
 - [ ] **P5 ARP and REC**
   - [ ] nearest-note ARP from pressed notes, note lines and labels, TRIGGER
   - [ ] the record overlay, arm, real-time and step recording, the REC page
@@ -979,7 +1025,8 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | v1 | 128,112 | 43,576 | 164,952 | not measured | installed with M-Flasher, works |
 | P0 | 131,392 | 44,284 | 164,952 | 30 (peak) | registry, slots (`NSLOTS 1`), voice pool, CPU meter on GLO. Owner's FM-1: peak 30 %, XRUNS 0, SHED 0. |
 | P1 | 137,344 | 44,544 | 164,952 | not measured | 21-page ring, long presses, LEDs, acceleration, header. Owner: all working well. |
-| P2 | 151,460 | 52,160 | 164,952 | not measured | presets, banks, first run, SAVE page, RANDOMIZE, backup built in. Waiting for the owner's report. |
+| P2 | 151,460 | 52,160 | 164,952 | not measured | presets, banks, first run, SAVE page, RANDOMIZE, backup built in. Owner: all phase 2 tests passed. |
+| P3+P4 | 172,180 | 54,708 | 156,736 | 43 (peak) | filter types, int16 delay + SYNC, chorus, ENV2, LFO2, finer windows with fast rebuild paths, the matrix. Owner's FM-1: peak 43 %, XRUNS 0, SHED 0; the full test list not reported yet. |
 
 ---
 
@@ -990,8 +1037,8 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `6_ring.txt` (done, P1) | SELECT through all 21 pages forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
 | `7_long.txt` (done, P1) | A long press of each button toggles its state (`expect`), the LEDs, and that a short press doesn't toggle |
 | `8_presets.txt` (done, P2) | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
-| `9_fx.txt` | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
-| `10_matrix.txt` | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
+| `9_fx.txt` (done, P3) | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
+| `10_matrix.txt` (done, P4) | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
 | `11_arp_rec.txt` | Hold C, E, G: every ARP note is C, E or G (MIDI out log). CHANGE mode never repeats a note twice in a row. Real-time record overwrites steps. Step record. GEN restores a step. Clear all. |
 | `12_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
 | `13_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |

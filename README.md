@@ -3,8 +3,9 @@
 > **v2 is being built.** This manual describes v1. From v2 phase 1 the controls work differently: SELECT steps
 > through 21 pages, K1–K4 always edit the four values at the bottom of the screen, the oscillator's window is edited on
 > the EDIT pages, and holding a button turns its function on or off (ARP, SEQ, FX, LFO, GLO's scale, ...). The new
-> controls are described in [docs/PLAN-V2.md](docs/PLAN-V2.md), sections 3 and 4. This manual is rewritten when v2 is
-> finished.
+> controls are described in [docs/PLAN-V2.md](docs/PLAN-V2.md), sections 3 and 4; from phase 3 the effects, ENV2,
+> LFO2, the finer window controls and the modulation matrix are there too (sections 6 and 7). This manual is
+> rewritten when v2 is finished.
 
 FRACTAL replaces the FM-1's firmware with a synthesizer whose sound is made from fractal mathematics. The screen shows
 a window onto a fractal function. **That window is the oscillator's waveform**, repeated at the pitch of every key you

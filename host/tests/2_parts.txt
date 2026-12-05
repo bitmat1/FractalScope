@@ -75,11 +75,11 @@ expect seq 0
 press SEQ
 press EDIT
 expect page 17
-expect edit_view 3
+expect edit_view 4
 shot edit_seq
 press EDIT
 expect page 18
-expect edit_view 3
+expect edit_view 4
 press LFO
 press EDIT
 expect edit_view 1

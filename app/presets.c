@@ -7,7 +7,7 @@ _Static_assert(sizeof(preset_t) == 740u, "the stored preset's layout");
 _Static_assert(sizeof(preset_t) <= 900u, "a preset fits its budget (section 5.1)");
 _Static_assert(sizeof(bank_t) <= 3840u, "a bank fits a store object (PLAT_STORE_MAX)");
 _Static_assert(NPARAM <= PRE_MAXVALS, "a preset has room for every registry value");
-_Static_assert(sizeof(fr_view_t) <= PRE_VIEW_B, "a window fits its place in the preset");
+_Static_assert(sizeof(fr_view_t) == PRE_VIEW_B, "a window fills its place in the preset");
 
 /* the 32 factory names (section 5.3), in order */
 static const char *const PUN[PRE_FACTORY] = {
@@ -45,16 +45,90 @@ void pre_view_default(fr_view_t *w, int pw)
 {
     static const uint8_t FUNC[NPW] = {FR_WEIER, FR_TAKAGI, FR_TAKAGI, FR_FBM, FR_WEIER};
     w->edge = FR_FOLD;
-    w->detail = pw == PW_OSC ? FR_DETAIL_DEFAULT : 4;   /* smoother windows for the slow parts */
-    w->rsv[0] = w->rsv[1] = 0;
+    w->detail = pw == PW_OSC ? FR_DETAIL_DEFAULT : 40;   /* smoother windows for the slow parts */
+    w->rsv = 0;
+    w->rsv2 = 0;
     fr_defaults(w, FUNC[pw]);
     if (pw == PW_SEQ)
-        w->morph = 70;                   /* a rougher curve: more varied melodies */
+        w->morph = 700;                  /* a rougher curve: more varied melodies */
+}
+
+void pre_view_v1(const uint8_t *b, fr_view_t *w)
+{
+    int16_t z;
+    __builtin_memset(w, 0, sizeof *w);
+    __builtin_memcpy(&w->x, b, 4);
+    __builtin_memcpy(&w->y, b + 4, 4);
+    __builtin_memcpy(&z, b + 8, 2);
+    w->func = b[10] < FR_NFUNC ? b[10] : 0;
+    w->edge = b[11];
+    w->zoom = (int16_t)(z * 4);
+    w->morph = (uint16_t)(b[12] * 10);
+    w->detail = (uint8_t)(b[13] > 10 ? FR_DETAIL_DEFAULT : b[13] * 10);
+    w->morph2 = (uint16_t)fr_morph2_default(w->func);
 }
 
 void pre_view_get(const preset_t *p, int pw, fr_view_t *w)
 {
-    __builtin_memcpy(w, p->view[pw], sizeof *w);
+    if (p->version >= 2u)
+        __builtin_memcpy(w, p->view[pw], sizeof *w);
+    else
+        pre_view_v1(p->view[pw], w);
+}
+
+static void row_add(pre_row_t *mtx, int src, int dst, int depth)
+{
+    int i;
+    depth = depth < -100 ? -100 : depth > 100 ? 100 : depth;
+    for (i = 0; i < PRE_ROWS; i++)
+        if (mtx[i].src == MS_OFF) {
+            mtx[i].src = (uint8_t)src;
+            mtx[i].dst_lo = (uint8_t)(dst & 0xFF);
+            mtx[i].dst_hi = (uint8_t)(dst >> 8);
+            mtx[i].depth = (int8_t)depth;
+            return;
+        }
+}
+
+void pre_v1_rows(pre_row_t *mtx, int16_t *val, int init)
+{
+    float d = (float)val[P_LDEPTH] * 0.01f;
+    if (init)                            /* a stored INIT stays INIT: no rows */
+        return;
+    if (val[P_LFO1_ON] && val[P_LDEPTH] > 0) {   /* v1's LFO: pitch depth^2 x 12 semitones (PITCH: 24 at 100 %),
+                                                  * cutoff depth x 4 octaves (CUTOFF: 10), amp 1 +- depth/2 (AMP: 1),
+                                                  * warp 0.45 x depth (WARP: 0.45 at 100 %) */
+        static const uint16_t DST[LFO_NDEST] = {P_PITCH, P_CUT, P_AMP, P_WARP};
+        static const float K[LFO_NDEST] = {0.0f, 40.0f, 50.0f, 100.0f};
+        int dep = val[P_LDEST] == LFO_PITCH ? (int)(50.0f * d * d + 0.5f) : (int)(K[val[P_LDEST] % LFO_NDEST] * d + 0.5f);
+        row_add(mtx, MS_LFO1, DST[val[P_LDEST] % LFO_NDEST], dep ? dep : 1);
+    }
+    if (val[P_FENV] > 0) {               /* v1's FLT ENV (FENV x 0.05 octaves): ENV2 -> CUTOFF, ENV2 as ENV1 */
+        val[P_E2A] = val[P_ATK];
+        val[P_E2D] = val[P_DEC];
+        val[P_E2S] = val[P_SUS];
+        val[P_E2R] = val[P_REL];
+        row_add(mtx, MS_ENV2, P_CUT, (val[P_FENV] + 1) / 2);
+    }
+}
+
+void pre_upgrade(preset_t *p)
+{
+    fr_view_t w[NPW];
+    int i, init = 1;
+    if (p->version >= 2u)
+        return;
+    for (i = 0; i < NPW; i++)
+        pre_view_get(p, i, &w[i]);
+    for (i = p->nvals; i < NPARAM; i++)  /* (values phase 2 didn't have: their defaults) */
+        p->val[i] = REG[i].def;
+    for (i = 0; i < PRE_NAME; i++)
+        init &= p->name[i] == "INIT"[i < 4 ? i : 4];
+    pre_v1_rows(p->mtx, p->val, init);
+    p->version = 2u;
+    for (i = 0; i < NPW; i++)
+        pre_view_put(p, i, &w[i]);
+    pre_seal(p);
 }
 
 void pre_view_put(preset_t *p, int pw, const fr_view_t *w)
@@ -117,7 +191,7 @@ static void random_view(fr_view_t *w, int pw, uint32_t *rng)
     fr_defaults(w, func);
     zm = fr_zoom_max(func);
     if (fr_is2d(func)) {                 /* near the set's own window: up to an octave in, a 16th of it aside */
-        float width = f_exp2(-(float)(w->zoom = (int16_t)rng_range(rng, 0, zm < 4 ? zm : 4)) /
+        float width = f_exp2(-(float)(w->zoom = (int16_t)rng_range(rng, 0, zm < 16 ? zm : 16)) /
                              (float)FR_ZOOM_PER_OCT);
         w->x += (uint32_t)(int32_t)((float)rng_range(rng, -64, 64) * (1.0f / 1024.0f) * width * F_Q32);
     } else {                             /* anywhere in the period, up to half the deepest zoom, Y +-0.5 */
@@ -125,8 +199,9 @@ static void random_view(fr_view_t *w, int pw, uint32_t *rng)
         w->x = rng_next(rng);
         w->y = (float)rng_range(rng, -64, 64) * (1.0f / 128.0f);
     }
-    w->detail = (uint8_t)(pw == PW_OSC ? rng_range(rng, 4, 8) : rng_range(rng, 2, 6));
-    w->morph = (uint8_t)rng_range(rng, 0, 100);
+    w->detail = (uint8_t)(pw == PW_OSC ? rng_range(rng, 40, 80) : rng_range(rng, 20, 60));
+    w->morph = (uint16_t)rng_range(rng, 0, FR_MORPH_MAX);
+    w->morph2 = (uint16_t)(fr_is2d(func) ? rng_range(rng, 300, 700) : rng_range(rng, 0, FR_MORPH_MAX));
     w->edge = (uint8_t)(rng_range(rng, 0, 99) < 60 ? FR_FOLD : rng_range(rng, FR_CLIP, FR_WRAP));
 }
 
@@ -141,6 +216,7 @@ void pre_randomize(preset_t *p, uint32_t *rng)
     p->val[P_ARP_ON] = rng_range(rng, 0, 99) < 25;
     p->val[P_SEQ_ON] = rng_range(rng, 0, 99) < 20;
     p->val[P_DLY_ON] = rng_range(rng, 0, 99) < 50;
+    p->val[P_CHO_ON] = rng_range(rng, 0, 99) < 30;
     p->val[P_SCALE] = PRE_SCALES[rng_range(rng, 0, (int)sizeof PRE_SCALES - 1)];
     p->val[P_SCALE_ON] = 1;
     p->val[P_FLT_ON] = 1;

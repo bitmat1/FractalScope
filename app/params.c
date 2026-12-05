@@ -8,6 +8,9 @@
 #include "dsp/synth.h"
 
 static const char *const OFF_ON[] = {"OFF", "ON"};
+static const char *const FTYPE_NAME[] = {"LOW", "HIGH", "BAND", "NOTCH", "PEAK", "LOW24"};
+static const char *const CTYPE_NAME[] = {"CHORUS", "FLANGER"};
+static const char *const RETRIG_NAME[] = {"FREE", "NOTE", "FIRST"};
 #define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
 
@@ -22,14 +25,14 @@ const param_t REG[NPARAM] = {
     R(P_REL, "RELEASE", "ENV1", 0, 127, 82, 20, 100, 8, F_TIME, MOD_V, SC_PRESET, 0),
     R(P_CUT, "CUTOFF", "FX1", 0, 127, 100, 55, 127, 8, F_CUT, MOD_V, SC_PRESET, 0),
     R(P_RES, "RESO", "FX1", 0, 100, 20, 0, 70, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_FENV, "FLT ENV", "FX1", 0, 100, 30, 0, 60, 8, F_PCT, MOD_NONE, SC_PRESET, 0), /* v2: a matrix row */
+    R(P_FENV, "FLT ENV", "V1", 0, 100, 30, 0, 60, 8, F_PCT, MOD_NONE, SC_PRESET, 0), /* v1's: now a matrix row */
     R(P_DRIVE, "DRIVE", "FX1", 0, 100, 10, 0, 40, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_DTIME, "DELAY", "FX2", 0, 100, 60, 0, 100, 8, F_MS, MOD_S, SC_PRESET, 0),
+    R(P_DTIME, "TIME", "FX2", 0, 202, 60, 0, 100, 8, F_MS, MOD_S, SC_PRESET, 0),   /* 10 .. 737 ms */
     R(P_DFB, "REPEAT", "FX2", 0, 95, 35, 0, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_DMIX, "MIX", "FX2", 0, 100, 20, 0, 35, 8, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_LRATE, "RATE", "LFO1", 0, 127, 64, 20, 100, 8, F_LFOHZ, MOD_S, SC_PRESET, 0),
-    R(P_LDEPTH, "DEPTH", "LFO1", 0, 100, 25, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0), /* v2: the matrix */
-    R(P_LDEST, "DEST", "LFO1", 0, LFO_NDEST - 1, LFO_FILTER, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_LFO_DEST_NAME),
+    R(P_LDEPTH, "DEPTH", "V1", 0, 100, 25, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),   /* v1's: now a matrix row */
+    R(P_LDEST, "DEST", "V1", 0, LFO_NDEST - 1, LFO_FILTER, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_LFO_DEST_NAME),
     R(P_LSYNC, "SYNC", "LFO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_LDIV, "RATE", "LFO1", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
     /* v1's ARP mode: read only when a v1 sound loads (it becomes ARP_ON and LATCH) */
@@ -68,23 +71,47 @@ const param_t REG[NPARAM] = {
     /* phase 2: HOME's values (effect in phase 3; LEVEL stays 80 in factory presets and RANDOMIZE) and the matrix's
      * virtual destinations (phase 4: PITCH in semitones, AMP a gain, WARP v1's phase distortion) */
     R(P_LEVEL, "LEVEL", "HOME", 0, 100, 80, NR, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_PAN, "PAN", "HOME", -50, 50, 0, NR, 8, F_NUM, MOD_V, SC_PRESET, 0),
+    R(P_PAN, "PAN", "HOME", -50, 50, 0, NR, 8, F_PAN, MOD_V, SC_PRESET, 0),
     R(P_GLIDE, "GLIDE", "HOME", 0, 127, 0, NR, 8, F_TIME, MOD_V, SC_PRESET, 0),
     R(P_PITCH, "PITCH", "VOICE", -24, 24, 0, NR, 1, F_NUM, MOD_V, SC_VIRT, 0),
-    R(P_AMP, "AMP", "VOICE", 0, 100, 100, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
-    R(P_WARP, "WARP", "VOICE", 0, 100, 0, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
+    R(P_AMP, "AMP", "VOICE", 0, 200, 100, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
+    R(P_WARP, "WARP", "VOICE", -100, 100, 0, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
     /* the windows' values, for the matrix (phase 4) and the footer: the ranges are the editing steps phase 3 sets */
 #define WIN(w, pg) \
-    R(P_WIN(w, WF_ZOOM), "ZOOM", pg, 0, 127, 0, NR, 4, F_NUM, MOD_T, SC_VIEW, 0), \
-    R(P_WIN(w, WF_X), "X", pg, -512, 511, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_ZOOM), "ZOOM", pg, 0, 384, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_X), "X", pg, -512, 512, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
     R(P_WIN(w, WF_Y), "Y", pg, -256, 256, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
-    R(P_WIN(w, WF_DETAIL), "DETAIL", pg, 0, FR_DETAIL_MAX, FR_DETAIL_DEFAULT, NR, 1, F_NUM, MOD_T, SC_VIEW, 0), \
-    R(P_WIN(w, WF_MORPH), "MORPH", pg, 0, 100, 0, NR, 4, F_NUM, MOD_T, SC_VIEW, 0), \
-    R(P_WIN(w, WF_MORPH2), "MORPH2", pg, 0, 100, 0, NR, 4, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_DETAIL), "DETAIL", pg, 0, FR_DETAIL_MAX, FR_DETAIL_DEFAULT, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_MORPH), "MORPH", pg, 0, FR_MORPH_MAX, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_MORPH2), "MORPH2", pg, 0, FR_MORPH_MAX, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
     R(P_WIN(w, WF_EDGE), "EDGE", pg, 0, FR_NEDGE - 1, FR_FOLD, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_EDGE_NAME), \
     R(P_WIN(w, WF_FUNC), "FUNCTION", pg, 0, FR_NFUNC - 1, FR_WEIER, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_SHORT)
     WIN(PW_OSC, "OSC"), WIN(PW_LFO1, "LFO1"), WIN(PW_LFO2, "LFO2"), WIN(PW_ARP, "ARP"), WIN(PW_SEQ, "SEQ"),
 #undef WIN
+    /* phase 3 */
+    R(P_FTYPE, "TYPE", "FX1", 0, 5, 0, NR, 1, F_LIST, MOD_S, SC_PRESET, FTYPE_NAME),
+    R(P_DSYNC, "SYNC", "FX2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_DDIV, "TIME", "FX2", 3, SYN_NDIV - 1, 6, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_CTYPE, "TYPE", "FX3", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, CTYPE_NAME),
+    R(P_CRATE, "RATE", "FX3", 0, 107, 30, 10, 80, 8, F_LFOHZ, MOD_S, SC_PRESET, 0),    /* 0.05 .. 8 Hz */
+    R(P_CDEPTH, "DEPTH", "FX3", 0, 100, 40, 10, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_CMIX, "MIX", "FX3", 0, 100, 30, 0, 40, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_E2A, "ATTACK", "ENV2", 0, 127, 24, 0, 60, 8, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_E2D, "DECAY", "ENV2", 0, 127, 85, 30, 110, 8, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_E2S, "SUSTAIN", "ENV2", 0, 100, 60, 0, 100, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_E2R, "RELEASE", "ENV2", 0, 127, 82, 20, 100, 8, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_LRETRIG, "RETRIG", "LFO1", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
+    R(P_LPHASE, "PHASE", "LFO1", 0, 71, 0, NR, 4, F_DEG, MOD_S, SC_PRESET, 0),
+    R(P_L2RATE, "RATE", "LFO2", 0, 127, 50, 20, 100, 8, F_LFOHZ, MOD_S, SC_PRESET, 0),
+    R(P_L2SYNC, "SYNC", "LFO2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_L2DIV, "RATE", "LFO2", 0, SYN_NDIV - 1, 2, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_L2RETRIG, "RETRIG", "LFO2", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
+    R(P_L2PHASE, "PHASE", "LFO2", 0, 71, 0, NR, 4, F_DEG, MOD_S, SC_PRESET, 0),
+    /* phase 4: the rows' depths */
+#define MD(i, n) R(P_MD0 + i, n, "MATRIX", -100, 100, 0, NR, 8, F_SPCT, MOD_S, SC_ROW, 0)
+    MD(0, "DEPTH1"), MD(1, "DEPTH2"), MD(2, "DEPTH3"), MD(3, "DEPTH4"),
+    MD(4, "DEPTH5"), MD(5, "DEPTH6"), MD(6, "DEPTH7"), MD(7, "DEPTH8"),
+#undef MD
 };
 #undef R
 #undef NR
@@ -93,7 +120,7 @@ const param_t REG[NPARAM] = {
 static float time_of(int p) { return 0.001f * f_exp2((float)p / 10.5f); }   /* 1 ms .. 4.4 s */
 static float cut_of(int p) { return 20.0f * f_exp2((float)p / 12.7f); }     /* 20 Hz .. 20 kHz */
 static float lfohz_of(int p) { return 0.05f * f_exp2((float)p / 14.6f); }   /* 0.05 .. 21 Hz */
-static float dms_of(int p) { return 10.0f + 3.6f * (float)p; }              /* 10 .. 370 ms */
+static float dms_of(int p) { return 10.0f + 3.6f * (float)p; }              /* 10 .. 737 ms (0..202) */
 
 /* --------------------------------------------------------------- text */
 static void t_cat(char *d, const char *s)
@@ -176,6 +203,10 @@ void par_fmt(int id, int v, char *o)
         break;
     case F_TIME: {
         float s = time_of(v);
+        if (id == P_GLIDE && !v) {       /* GLIDE 0: none */
+            t_cat(o, "OFF");
+            break;
+        }
         if (s < 1.0f) {
             t_int(o, (int32_t)(s * 1000.0f + 0.5f));
             t_cat(o, " MS");
@@ -216,6 +247,24 @@ void par_fmt(int id, int v, char *o)
     case F_OCT:
         t_int(o, v);
         t_cat(o, v == 1 ? " OCT" : " OCTS");
+        break;
+    case F_PAN:                          /* L50 .. C .. R50 */
+        if (v) {
+            t_cat(o, v < 0 ? "L" : "R");
+            t_int(o + 1, v < 0 ? -v : v);
+        } else {
+            t_cat(o, "C");
+        }
+        break;
+    case F_DEG:                          /* 5-degree steps */
+        t_int(o, v * 5);
+        t_cat(o, " DEG");
+        break;
+    case F_SPCT:                         /* a signed percentage */
+        if (v > 0)
+            t_cat(o, "+");
+        t_int(o + (v > 0), v);
+        t_cat(o, "%");
         break;
     default:
         t_int(o, v);

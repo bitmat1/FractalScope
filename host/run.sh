@@ -26,9 +26,11 @@ for t in "$HERE"/tests/*.txt; do
         rm "$p"
     done
 done
-# the pitch and aliasing checks on 4_audio's recordings (needs numpy)
+# the pitch and aliasing checks on 4_audio's recordings, the effects' and the matrix's (needs numpy)
 if python3 -c 'import numpy' 2>/dev/null; then
     echo "== audio_check"
     python3 "$HERE/audio_check.py" "$OUT/4_audio" || status=1
+    echo "== fx_check"
+    python3 "$HERE/fx_check.py" "$OUT/9_fx" "$OUT/10_matrix" || status=1
 fi
 exit $status

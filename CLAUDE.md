@@ -10,8 +10,9 @@ onto a fractal function is the oscillator's waveform. It is an app for
 - **v1 is done**. It builds and **runs on the owner's FM-1**, installed with M-Flasher. `README.md` is v1's manual; from v2 phase 1 the controls differ (see the note at its top and `docs/PLAN-V2.md` sections 3–4).
 - **v2 is under way.** Phase 0 is done and was tried on the owner's FM-1: CPU peak 30 %, no xruns. Phase 1 (the
   21-page ring, long presses, LEDs, acceleration, the new header) is done and tried: "all working well". Phase 2
-  (presets: 64 in 16 bank objects, the SAVE page, RANDOMIZE, backup) is built and waits for the owner's report; then
-  phase 3 (the sound pages). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  (presets: 64 in 16 bank objects, the SAVE page, RANDOMIZE, backup) is done and tried: "all phase 2 tests have
+  passed". Phases 3 and 4 (the sound pages, finer windows with fast rebuild paths, the modulation matrix) are built
+  together and wait for the owner's report; then phase 5 (ARP and REC). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions
@@ -29,12 +30,12 @@ onto a fractal function is the oscillator's waveform. It is an app for
 | `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the factory names and the random draw (first run and RANDOMIZE). Included by `app.c`. |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
 | `app/dsp/fractal.[ch]` | The 8 fractal functions and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
-| `app/dsp/synth.[ch]` | Voices, mip-mapped tables, ADSR, SVF filter, LFO, clock, ARP/SEQ playback, delay. Runs in the audio interrupt. |
+| `app/dsp/synth.[ch]` | Voices, mip-mapped tables (crossfaded on a swap), two ADSRs, SVF filter types, two LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, chorus, int16 delay. Runs in the audio interrupt. |
 | `app/dsp/music.[ch]` | Scales, quantising, ARP note choice, SEQ generation |
 | `app/dsp/fmath.h` | Freestanding float maths (the device has no libm): sin, exp2, log2, pow, tan, soft clip, hash |
 | `app/fm1.toml` | fm1-base build settings (`o2 = ["dsp/*.c"]`: the DSP compiles at -O2 outside the unity build) |
 | `app/words.tsv` | Screen-reader words |
-| `host/` | **Our own host harness**: `sim.c` stubs the platform and draws the screen. It runs `host/tests/*.txt` scripts and writes PNG screenshots and WAV recordings. `audio_check.py` measures pitch and aliasing. |
+| `host/` | **Our own host harness**: `sim.c` stubs the platform and draws the screen. It runs `host/tests/*.txt` scripts and writes PNG screenshots and WAV recordings. `audio_check.py` measures pitch and aliasing; `fx_check.py` the filter types, chorus, delay and matrix (9_fx, 10_matrix). |
 | `docs/img/` | Screenshots for the README (copied from `build/host/`) |
 | `base/` | (gitignored) an fm1-base checkout: `git clone --recursive https://github.com/charlesvestal/fm1-base base` |
 

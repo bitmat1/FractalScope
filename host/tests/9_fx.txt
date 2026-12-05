@@ -1,0 +1,110 @@
+# v2 phase 3: the effects (docs/PLAN-V2.md sections 6.1-6.3). host/fx_check.py measures the recordings: the filter
+# types against the bypassed filter, and the chorus's stereo.
+# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -32
+frames 25
+frames 5
+# a steady tone: no attack, full sustain
+press ENV
+enc K1 -60
+enc K3 60
+# FX1: the reference, the filter bypassed (A3: 220 Hz)
+press FX
+expect page 7
+long FX
+expect p37 0
+rec fx_bypass
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.01
+long FX
+expect p37 1
+# NOTCH at CUTOFF 69 (864 Hz): A3's 4th harmonic (880 Hz) goes, the fundamental stays
+enc K1 -31 slow
+expect p4 69
+enc K4 3
+expect ftype 3
+frames 5
+shot fx1_notch
+rec fx_notch
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.01
+# HIGH at the same cutoff: the fundamental goes, the 8th harmonic stays
+enc K4 -2
+expect ftype 1
+frames 5
+shot fx1_high
+rec fx_high
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.01
+# every type has a picture; LOW24 last, then back to LOW
+enc K4 1
+enc K4 1
+enc K4 1
+enc K4 1
+expect ftype 5
+frames 5
+shot fx1_low24
+enc K4 -5
+expect ftype 0
+# FX2: the delay on; TIME 226 ms; SYNC on: 1/8 at 120 BPM = 250 ms; 1/2 (1 s) halved to fit = 500 ms
+press FX
+expect page 8
+long FX
+expect p38 1
+expect dly_ms 226
+enc K4 1
+expect p93 1
+expect dly_ms 250
+enc K1 -3
+expect p94 3
+expect dly_ms 500
+frames 5
+shot fx2_sync
+# a new tempo moves it: 1/8 at 60 BPM = 500 ms
+press GLO
+enc K3 -60 slow
+expect p29 60
+expect dly_ms 500
+press FX
+press FX
+enc K1 3
+expect dly_ms 500
+# the delay heard: a note, then its repeats
+rec fx_delay
+key 4 down 100
+frames 10
+key 4 up
+frames 90
+recstop 0.005
+# FX3: the chorus on: left and right differ
+press FX
+expect page 9
+long FX
+expect p39 1
+frames 5
+shot fx3_chorus
+rec fx_chorus
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.01
+enc K1 1
+expect p95 1
+frames 5
+shot fx3_flanger
+rec fx_flanger
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.01

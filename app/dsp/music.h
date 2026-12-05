@@ -3,7 +3,7 @@
 #pragma once
 #include <stdint.h>
 
-#define NSCALES 16
+#define NSCALES 40
 #define MUS_MAX_STEPS 32
 
 extern const char *const SCALE_NAME[NSCALES];

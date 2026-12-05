@@ -30,13 +30,13 @@ recstop 0.01
 # the lights: the page's button lit, others not
 expect lit_GLO 1
 expect lit_HOME 0
-# fast and slow turns: EDIT1's K1 zooms a quarter octave a detent; fast (after the first detent) 4 times that
+# fast and slow turns: EDIT1's K1 zooms 1/16 octave a detent; fast (after the first detent) 16 times that
 press EDIT
 enc K1 4 fast
-expect zoom 13
+expect zoom 49
 frames 10
 enc K1 -2 slow
-expect zoom 11
+expect zoom 47
 # a global goes into the settings, a preset value into the slot's preset (33: bank 8, store object 10), and both
 # come back after a reboot
 expect banks_made 1
@@ -57,4 +57,4 @@ reboot
 frames 5
 expect p29 200
 expect p0 0
-expect zoom 11
+expect zoom 47

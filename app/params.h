@@ -25,6 +25,15 @@ enum {                                   /* the registry IDs: never renumber */
     P_PITCH, P_AMP, P_WARP,              /* the matrix's virtual destinations (section 7.3): no knob, nothing stored */
     P_W0,                                /* the windows' values (section 9.1): NWF per window, NPW windows */
     P_WLAST = P_W0 + 5 * 8 - 1,
+    /* v2 phase 3: the sound pages */
+    P_FTYPE,                             /* FX1 TYPE */
+    P_DSYNC, P_DDIV,                     /* FX2 SYNC and its division */
+    P_CTYPE, P_CRATE, P_CDEPTH, P_CMIX,  /* FX3 */
+    P_E2A, P_E2D, P_E2S, P_E2R,          /* ENV2 */
+    P_LRETRIG, P_LPHASE,                 /* LFO1 SET */
+    P_L2RATE, P_L2SYNC, P_L2DIV, P_L2RETRIG, P_L2PHASE,   /* LFO2 SET */
+    /* v2 phase 4: the matrix rows' depths, as destinations (the depths themselves live in the rows) */
+    P_MD0, P_MDLAST = P_MD0 + 7,
     NPARAM
 };
 
@@ -34,13 +43,13 @@ enum { WF_ZOOM, WF_X, WF_Y, WF_DETAIL, WF_MORPH, WF_MORPH2, WF_EDGE, WF_FUNC, NW
 #define P_WIN(w, f) (P_W0 + (w) * NWF + (f))
 
 /* how a value is shown */
-enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT };
+enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_PAN, F_DEG, F_SPCT };
 /* whether and how often the matrix may modulate it (section 7.4): not at all, per voice each chunk, per slot each
  * chunk, or a fractal window's value rebuilt in the main loop */
 enum { MOD_NONE, MOD_V, MOD_S, MOD_T };
 /* where it lives: in each slot's preset, once for the whole instrument (the clock, the screen), in a window (fr_view_t:
  * the entry names it for the matrix), or nowhere (a virtual matrix destination) */
-enum { SC_PRESET, SC_GLOBAL, SC_VIEW, SC_VIRT };
+enum { SC_PRESET, SC_GLOBAL, SC_VIEW, SC_VIRT, SC_ROW };   /* SC_ROW: a matrix row's depth (the row holds it) */
 
 typedef struct {
     uint16_t id;                         /* stable: == the entry's index (host test 5_foundations checks) */

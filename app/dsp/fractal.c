@@ -8,16 +8,16 @@ const char *const FR_NAME[FR_NFUNC] = {"WEIERSTRASS", "TAKAGI", "CANTOR", "RIEMA
 const char *const FR_SHORT[FR_NFUNC] = {"WEIER", "TAKAGI", "CANTOR", "RIEMANN", "FBM", "MANDEL", "JULIA", "SHIP"};
 const char *const FR_EDGE_NAME[FR_NEDGE] = {"FOLD", "CLIP", "WRAP"};
 
-/* the starting window of each function: x, y, zoom, morph */
-static const struct { uint32_t x; float y; int16_t zoom; uint8_t morph; } DEF[FR_NFUNC] = {
-    {0x00000000u, 0.0f, 0, 50},        /* WEIER: a = 0.6 */
-    {0x00000000u, 0.0f, 0, 20},        /* TAKAGI: w = 0.5, the blancmange */
-    {0x00000000u, 0.0f, 0, 22},        /* CANTOR: gap 1/3, the classic staircase */
-    {0x00000000u, 0.0f, 0, 33},        /* RIEMANN: p = 2 */
-    {0x00000000u, 0.0f, 0, 45},        /* FBM */
-    {0x00000000u, 0.15f, 0, 0},        /* MANDEL: through the cardioid and the period-2 bulb */
-    {0x00000000u, 0.0f, 0, 47},        /* JULIA: c = -0.79 + 0.15i */
-    {0x00000000u, -0.5f, 0, 50},       /* SHIP */
+/* the starting window of each function: x, y, zoom, morph, morph2 */
+static const struct { uint32_t x; float y; int16_t zoom; uint16_t morph, morph2; } DEF[FR_NFUNC] = {
+    {0x00000000u, 0.0f, 0, 500, 200},  /* WEIER: a = 0.6, base 3 */
+    {0x00000000u, 0.0f, 0, 200, 500},  /* TAKAGI: w = 0.5, the blancmange, a symmetric tent */
+    {0x00000000u, 0.0f, 0, 220, 500},  /* CANTOR: gap 1/3, the classic staircase, both parts alike */
+    {0x00000000u, 0.0f, 0, 330, 0},    /* RIEMANN: p = 2, n^2 */
+    {0x00000000u, 0.0f, 0, 450, 0},    /* FBM: the first noise */
+    {0x00000000u, 0.15f, 0, 0, 500},   /* MANDEL: through the cardioid and the period-2 bulb, level */
+    {0x00000000u, 0.0f, 0, 470, 754},  /* JULIA: c = -0.79 + 0.15i (|c| 0.7885) */
+    {0x00000000u, -0.5f, 0, 500, 500}, /* SHIP: level */
 };
 static const float RE_OFF[FR_NFUNC] = {0, 0, 0, 0, 0, -0.75f, 0.0f, -0.5f};
 
@@ -40,6 +40,7 @@ void fr_defaults(fr_view_t *v, int func)
     v->y = DEF[func].y;
     v->zoom = DEF[func].zoom;
     v->morph = DEF[func].morph;
+    v->morph2 = DEF[func].morph2;
     if (v->edge >= FR_NEDGE)
         v->edge = FR_FOLD;
     if (v->detail > FR_DETAIL_MAX)
@@ -54,10 +55,37 @@ static int ceil_pos(float x)
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+int fr_morph2_default(int func) { return DEF[func >= 0 && func < FR_NFUNC ? func : 0].morph2; }
+
+/* tot octaves, fractional: the whole count, and the last one's weight (0 < w <= 1): DETAIL fades an octave in */
+static float frac_oct(float tot, int maxo, int *oct)
+{
+    int o;
+    tot = f_clamp(tot, 1.0f, (float)maxo);
+    o = ceil_pos(tot);
+    *oct = o;
+    return tot - (float)(o - 1);
+}
+
+/* a Weierstrass series a^n cos(b^n x): its terms (b^n mod 2^32: exact), the last weighted by DETAIL; 1 / the sum */
+static float weier_series(float *amp, uint32_t *mul, int *oct, float a, uint32_t b, float zo, float dd)
+{
+    float lb = f_log2((float)b), sum = 0.0f, w = frac_oct((float)ceil_pos((10.0f + zo) / lb) + dd, FR_MAX_OCT, oct);
+    int n;
+    for (n = 0; n < *oct; n++) {
+        amp[n] = n ? amp[n - 1] * a : 1.0f;
+        mul[n] = n ? mul[n - 1] * b : 1u;
+    }
+    amp[*oct - 1] *= w;
+    for (n = 0; n < *oct; n++)
+        sum += amp[n];
+    return 1.0f / sum;
+}
+
 void fr_prep(fr_ctx_t *c, const fr_view_t *v)
 {
-    float m, zo, a, sum;
-    int n, need, d;
+    float m, m2, zo, dd, a, sum, w;
+    int n, need;
     c->v = *v;
     if (c->v.func >= FR_NFUNC)
         c->v.func = 0;
@@ -67,89 +95,126 @@ void fr_prep(fr_ctx_t *c, const fr_view_t *v)
         c->v.zoom = (int16_t)fr_zoom_max(c->v.func);
     if (c->v.detail > FR_DETAIL_MAX)
         c->v.detail = FR_DETAIL_MAX;
-    if (c->v.morph > 100)
-        c->v.morph = 100;
-    m = (float)c->v.morph * 0.01f;
-    zo = (float)c->v.zoom / (float)FR_ZOOM_PER_OCT;   /* octaves of zoom */
-    d = (int)c->v.detail - FR_DETAIL_DEFAULT;          /* octaves of detail past (or short of) the sample spacing */
+    if (c->v.morph > FR_MORPH_MAX)
+        c->v.morph = FR_MORPH_MAX;
+    if (c->v.morph2 > FR_MORPH_MAX)
+        c->v.morph2 = FR_MORPH_MAX;
+    m = (float)c->v.morph * 0.001f;
+    m2 = (float)c->v.morph2 * 0.001f;
+    zo = (float)c->v.zoom / (float)FR_ZOOM_PER_OCT;     /* octaves of zoom */
+    dd = (float)c->v.detail * 0.1f - 6.0f;              /* octaves of detail past (or short of) the sample spacing */
     c->width = f_exp2(-zo);
     c->is2d = fr_is2d(c->v.func);
     c->hexp = 1.0f;
     c->oct = 1;
-    c->norm = 1.0f;
+    c->oct2 = 0;
+    c->w2 = 0.0f;
+    c->norm = c->norm2 = 1.0f;
     c->scale = 1.0f;
+    c->tc = 1.0f;
+    c->ts = 0.0f;
     switch (c->v.func) {
-    case FR_WEIER:
+    case FR_WEIER: {                   /* MORPH2: the base 2..7, between two bases both series, weighted */
+        int q = 2000 + 5 * (int)c->v.morph2, b0 = clampi(q / 1000, 2, 7);   /* (whole numbers: base 3 exactly) */
+        float bf = (float)q * 0.001f;
         a = 0.35f + 0.5f * m;
-        c->hexp = -f_log2(a) / 1.5849625f;
-        need = ceil_pos((10.0f + zo) / 1.5849625f);
-        c->oct = clampi(need + d, 1, FR_MAX_OCT);
-        sum = 0.0f;
-        for (n = 0; n < c->oct; n++) {
-            c->amp[n] = n ? c->amp[n - 1] * a : 1.0f;
-            c->mul[n] = n ? c->mul[n - 1] * 3u : 1u;   /* 3^n mod 2^32: exact */
-            sum += c->amp[n];
-        }
-        c->norm = 1.0f / sum;
-        break;
-    case FR_TAKAGI:
-        a = 0.4f + 0.5f * m;
-        c->hexp = -f_log2(a);
-        c->oct = clampi((int)(10.0f + zo) + 1 + d, 1, 31);
-        sum = 0.0f;
-        for (n = 0; n < c->oct; n++) {
-            c->amp[n] = n ? c->amp[n - 1] * a : 1.0f;
-            sum += c->amp[n];
-        }
-        c->norm = 6.0f / sum;          /* the classic curve's peak (2/3 of the sum's bound) near +1 */
-        break;
-    case FR_CANTOR: {
-        float r = 0.2f + 0.6f * m;     /* the middle gap's share */
-        c->cL = 0.5f * (1.0f - r);
-        c->cinvL = 1.0f / c->cL;
-        c->hexp = -1.0f / f_log2(c->cL);
-        need = ceil_pos((11.0f + zo) / -f_log2(c->cL));   /* (11: the mirror doubles the rate) */
-        c->oct = clampi(need + d, 1, 24);
+        c->w2 = b0 < 7 ? (float)(q % 1000) * 0.001f : 0.0f;
+        c->hexp = -f_log2(a) / f_log2(bf);
+        c->norm = weier_series(c->amp, c->mul, &c->oct, a, (uint32_t)b0, zo, dd);
+        if (c->w2 > 0.0f)
+            c->norm2 = weier_series(c->amp2, c->mul2, &c->oct2, a, (uint32_t)b0 + 1u, zo, dd);
         break;
     }
-    case FR_RIEMANN:
+    case FR_TAKAGI: {                  /* MORPH2: where the tent peaks, 0.1 .. 0.9 */
+        float k = 0.1f + 0.8f * m2;
+        a = 0.4f + 0.5f * m;
+        c->hexp = -f_log2(a);
+        w = frac_oct((float)((int)(10.0f + zo) + 1) + dd, 31, &c->oct);
+        sum = 0.0f;
+        for (n = 0; n < c->oct; n++)
+            c->amp[n] = n ? c->amp[n - 1] * a : 1.0f;
+        c->amp[c->oct - 1] *= w;
+        for (n = 0; n < c->oct; n++)
+            sum += c->amp[n];
+        c->norm = 6.0f / sum;          /* the classic curve's peak (2/3 of the sum's bound) near +1 */
+        c->cR = k;
+        c->k1 = 0.5f / k;
+        c->k2 = 0.5f / (1.0f - k);
+        break;
+    }
+    case FR_CANTOR: {                  /* MORPH: the middle gap; MORPH2: the left part's share of what is kept */
+        float r = 0.2f + 0.6f * m, kept = 1.0f - r, q = 0.2f + 0.6f * m2, L = kept * q, Rl = kept - L;
+        c->cL = L;
+        c->cinvL = 1.0f / L;
+        c->cR = 1.0f - Rl;
+        c->k2 = 1.0f / Rl;
+        c->hexp = -1.0f / f_log2(0.5f * kept);
+        need = ceil_pos((11.0f + zo) / -f_log2(L > Rl ? L : Rl));   /* (11: the mirror doubles the rate) */
+        c->oct = clampi(need + (int)(dd + (dd < 0.0f ? -0.5f : 0.5f)), 1, 24);
+        break;
+    }
+    case FR_RIEMANN: {                 /* MORPH2: n^2 .. n^4, between two powers both, weighted */
+        int q = 2000 + 2 * (int)c->v.morph2;
+        float rnf;
+        c->rpow = clampi(q / 1000, 2, 4);
+        c->w2 = c->rpow < 4 ? (float)(q % 1000) * 0.001f : 0.0f;
         c->rexp = 1.5f + 1.5f * m;
         c->hexp = f_clamp((c->rexp - 1.0f) * 0.5f, 0.2f, 1.0f);
-        c->rn = clampi((int)(16.0f * f_exp2(zo * 0.5f + (float)d * 0.5f)), 2, FR_RIEMANN_MAX);
+        rnf = f_clamp(16.0f * f_exp2(zo * 0.5f + dd * 0.5f), 2.0f, (float)FR_RIEMANN_MAX);
+        c->rn = ceil_pos(rnf);
         sum = 0.0f;
         for (n = 0; n < c->rn; n++)
-            sum += c->ramp[n] = f_pow((float)(n + 1), -c->rexp);
+            c->ramp[n] = f_pow((float)(n + 1), -c->rexp);
+        c->ramp[c->rn - 1] *= rnf - (float)(c->rn - 1);
+        for (n = 0; n < c->rn; n++)
+            sum += c->ramp[n];
         c->norm = 1.5f / sum;
         break;
-    case FR_FBM:
+    }
+    case FR_FBM: {                     /* MORPH2: 16 noises, blended between neighbours */
+        uint32_t q = 15u * c->v.morph2, s0 = q / 1000u;
         a = 0.35f + 0.5f * m;
         c->hexp = -f_log2(a);
-        c->oct = clampi((int)(8.0f + zo) + 1 + d, 1, 30);
+        w = frac_oct((float)((int)(8.0f + zo) + 1) + dd, 30, &c->oct);
         sum = 0.0f;
-        for (n = 0; n < c->oct; n++) {
+        for (n = 0; n < c->oct; n++)
             c->amp[n] = n ? c->amp[n - 1] * a : 1.0f;
+        c->amp[c->oct - 1] *= w;
+        for (n = 0; n < c->oct; n++)
             sum += c->amp[n];
-        }
         c->norm = 1.7f / sum;
+        c->w2 = s0 < 15u ? (float)(q % 1000u) * 0.001f : 0.0f;
+        c->seed0 = s0 * 0x632BE5ABu;
+        c->seed1 = (s0 + 1u) * 0x632BE5ABu;
         break;
-    default:                           /* 2-D */
+    }
+    default: {                         /* 2-D */
+        float tilt = 0.0f;
         c->re_w = 4.0f * c->width;
         c->re_c = fr_re_centre(&c->v);
         c->im = c->v.y;
-        c->maxit = clampi(16 + (int)c->v.detail * 24 + (int)(zo * 8.0f), 8, 600);
+        c->maxit = clampi(16 + (int)((float)c->v.detail * 2.4f) + (int)(zo * 8.0f), 8, 600);
         c->power = 2;
         c->gamma = 0.7f;
-        if (c->v.func == FR_MANDEL)
+        if (c->v.func == FR_MANDEL) {
             c->power = 2 + (int)(m * 3.999f);
-        if (c->v.func == FR_JULIA) {
-            c->cr = 0.7885f * f_cos_turn(m);
-            c->ci = 0.7885f * f_sin_turn(m);
+            tilt = m2 - 0.5f;
         }
-        if (c->v.func == FR_SHIP)
+        if (c->v.func == FR_JULIA) {   /* MORPH: the angle of c; MORPH2: its radius 0.60 .. 0.85 */
+            float rad = 0.6f + 0.25f * m2;
+            c->cr = rad * f_cos_turn(m);
+            c->ci = rad * f_sin_turn(m);
+        }
+        if (c->v.func == FR_SHIP) {
             c->gamma = 0.35f + 1.3f * m;
+            tilt = m2 - 0.5f;
+        }
+        c->tc = f_cos_turn(tilt * 0.25f);   /* MORPH2: the scanline tilted about the window's centre, +-45 degrees */
+        c->ts = f_sin_turn(tilt * 0.25f);
         c->inv_lmax = 1.0f / f_log2(1.0f + (float)c->maxit);
         c->inv_lpow = 1.0f / f_log2((float)c->power);
         break;
+    }
     }
     c->hexp = f_clamp(c->hexp, 0.1f, 1.0f);
 }
@@ -194,13 +259,13 @@ static float escape(int func, int power, float zr, float zi, float kr, float ki,
     return -1.0f;
 }
 
-static float value2d(const fr_ctx_t *c, float re)
+static float value_at(const fr_ctx_t *c, float re, float im)
 {
     float mu, t;
     if (c->v.func == FR_JULIA)
-        mu = escape(FR_JULIA, 2, re, c->im, c->cr, c->ci, c->maxit, c->inv_lpow);
+        mu = escape(FR_JULIA, 2, re, im, c->cr, c->ci, c->maxit, c->inv_lpow);
     else
-        mu = escape(c->v.func, c->power, 0.0f, 0.0f, re, c->im, c->maxit, c->inv_lpow);
+        mu = escape(c->v.func, c->power, 0.0f, 0.0f, re, im, c->maxit, c->inv_lpow);
     if (mu < 0.0f)
         return -1.0f;
     t = f_clamp(f_log2(1.0f + mu) * c->inv_lmax, 0.0f, 1.0f);
@@ -209,35 +274,71 @@ static float value2d(const fr_ctx_t *c, float re)
     return 1.0f - 2.0f * t;
 }
 
+static float fbm_noise(const fr_ctx_t *c, uint32_t xq, uint32_t seed0)
+{
+    float s = 0.0f;
+    int n;
+    for (n = 0; n < c->oct; n++) {
+        uint32_t sh = (uint32_t)n + 2u, cell = xq >> (32u - sh), mask = (1u << sh) - 1u;
+        uint32_t seed = (uint32_t)n * 0x9E3779B9u + seed0;
+        float fr = (float)((xq << sh) >> 8) * (1.0f / 16777216.0f);
+        float h0 = (float)(int32_t)f_hash(cell ^ seed) * (1.0f / 2147483648.0f);
+        float h1 = (float)(int32_t)f_hash(((cell + 1u) & mask) ^ seed) * (1.0f / 2147483648.0f);
+        s += c->amp[n] * (h0 + (h1 - h0) * fr * fr * (3.0f - 2.0f * fr));
+    }
+    return s;
+}
+
+static float riemann_sum(const fr_ctx_t *c, uint32_t xq, int pw)
+{
+    float s = 0.0f;
+    uint32_t n;
+    for (n = 1; n <= (uint32_t)c->rn; n++) {
+        uint32_t k = n * n;            /* n^2 .. n^4 (160^4 < 2^32: exact) */
+        if (pw >= 3)
+            k *= pw == 3 ? n : n * n;
+        s += f_sin_q32(xq * k) * c->ramp[n - 1];
+    }
+    return s;
+}
+
 float fr_raw(const fr_ctx_t *c, float u)
 {
     uint32_t xq;
     float s = 0.0f;
     int n;
-    if (c->is2d)
-        return value2d(c, c->re_c + u * c->re_w);
+    if (c->is2d) {
+        float d = u * c->re_w;
+        return value_at(c, c->re_c + d * c->tc, c->im + d * c->ts);
+    }
     xq = c->v.x + (uint32_t)(int32_t)(u * c->width * F_Q32);
     switch (c->v.func) {
     case FR_WEIER:
         for (n = 0; n < c->oct; n++)
             s += c->amp[n] * f_cos_q32(xq * c->mul[n]);
-        return s * c->norm;
+        s *= c->norm;
+        if (c->w2 > 0.0f) {
+            float s2 = 0.0f;
+            for (n = 0; n < c->oct2; n++)
+                s2 += c->amp2[n] * f_cos_q32(xq * c->mul2[n]);
+            s += (s2 * c->norm2 - s) * c->w2;
+        }
+        return s;
     case FR_TAKAGI:
         for (n = 0; n < c->oct; n++) {
-            uint32_t p = xq << n;                       /* 2^n x mod 1 */
-            uint32_t d = (p & 0x80000000u) ? 0u - p : p;   /* distance to the nearest integer, Q32 */
-            s += c->amp[n] * (float)(d >> 8) * (1.0f / 16777216.0f);
+            float p = (float)((xq << n) >> 8) * (1.0f / 16777216.0f);   /* 2^n x mod 1 */
+            s += c->amp[n] * (p < c->cR ? p * c->k1 : (1.0f - p) * c->k2);   /* the tent, peak at cR */
         }
         return s * c->norm - 1.0f;
     case FR_CANTOR: {
         uint32_t tq = (xq & 0x80000000u) ? (~xq) << 1 : xq << 1;   /* mirrored: a closed loop */
-        float t = (float)(tq >> 8) * (1.0f / 16777216.0f), v = 0.0f, h = 0.5f, L = c->cL, R = 1.0f - c->cL;
+        float t = (float)(tq >> 8) * (1.0f / 16777216.0f), v = 0.0f, h = 0.5f;
         for (n = 0; n < c->oct; n++) {
-            if (t < L) {
+            if (t < c->cL) {
                 t *= c->cinvL;
-            } else if (t >= R) {
+            } else if (t >= c->cR) {
                 v += h;
-                t = (t - R) * c->cinvL;
+                t = (t - c->cR) * c->k2;
             } else {                   /* in a gap: flat */
                 v += h;
                 h = 0.0f;
@@ -249,18 +350,14 @@ float fr_raw(const fr_ctx_t *c, float u)
         return 2.0f * v - 1.0f;
     }
     case FR_RIEMANN:
-        for (n = 1; n <= c->rn; n++)
-            s += f_sin_q32(xq * (uint32_t)(n * n)) * c->ramp[n - 1];
+        s = riemann_sum(c, xq, c->rpow);
+        if (c->w2 > 0.0f)
+            s += (riemann_sum(c, xq, c->rpow + 1) - s) * c->w2;
         return s * c->norm;
     case FR_FBM:
-        for (n = 0; n < c->oct; n++) {
-            uint32_t sh = (uint32_t)n + 2u, cell = xq >> (32u - sh), mask = (1u << sh) - 1u;
-            uint32_t seed = (uint32_t)n * 0x9E3779B9u;
-            float fr = (float)((xq << sh) >> 8) * (1.0f / 16777216.0f);
-            float h0 = (float)(int32_t)f_hash(cell ^ seed) * (1.0f / 2147483648.0f);
-            float h1 = (float)(int32_t)f_hash(((cell + 1u) & mask) ^ seed) * (1.0f / 2147483648.0f);
-            s += c->amp[n] * (h0 + (h1 - h0) * fr * fr * (3.0f - 2.0f * fr));
-        }
+        s = fbm_noise(c, xq, c->seed0);
+        if (c->w2 > 0.0f)
+            s += (fbm_noise(c, xq, c->seed1) - s) * c->w2;
         return s * c->norm;
     }
     return 0.0f;
@@ -370,27 +467,28 @@ void fr_overview_box(int func, float *re0, float *re1, float *im_top, float *im_
     *im_bot = -1.5f;
 }
 
-void fr_overview(int func, int morph, uint8_t *out, int w, int h)
+void fr_overview(const fr_view_t *vw, uint8_t *out, int w, int h)
 {
     fr_view_t v = {0};
     fr_ctx_t c;
     float re0, re1, it, ib;
-    int x, y;
+    int x, y, func = vw->func;
     if (!fr_is2d(func)) {
         for (x = 0; x < w * h; x++)
             out[x] = 0;
         return;
     }
     v.func = (uint8_t)func;
-    v.morph = (uint8_t)morph;
-    v.detail = 1;                      /* 40 iterations: an overview */
+    v.morph = vw->morph;
+    v.morph2 = vw->morph2;
+    v.detail = 10;                     /* 40 iterations: an overview */
     fr_prep(&c, &v);
     fr_overview_box(func, &re0, &re1, &it, &ib);
     for (y = 0; y < h; y++) {
-        c.im = it + (ib - it) * ((float)y + 0.5f) / (float)h;
+        float im = it + (ib - it) * ((float)y + 0.5f) / (float)h;
         for (x = 0; x < w; x++) {
             float re = re0 + (re1 - re0) * ((float)x + 0.5f) / (float)w;
-            float val = value2d(&c, re);   /* -1 inside .. +1 far outside */
+            float val = value_at(&c, re, im);   /* -1 inside .. +1 far outside */
             out[y * w + x] = val <= -0.999f ? 0u : (uint8_t)(40.0f + 215.0f * (1.0f - val) * 0.5f);
         }
     }

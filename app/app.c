@@ -18,25 +18,44 @@
 #include "presets.c"
 
 /* =================================================================== slots */
-enum { V_OSC, V_LFO, V_ARP, V_SEQ, NVIEW };
-static const uint8_t V_PW[NVIEW] = {PW_OSC, PW_LFO1, PW_ARP, PW_SEQ};   /* each window's place in a preset */
+enum { V_OSC, V_LFO, V_LFO2, V_ARP, V_SEQ, NVIEW };
+static const uint8_t V_PW[NVIEW] = {PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ};   /* each window's place in a preset */
+
+/* A window as built (docs/PLAN-V2.md section 6.11): the view its cached unfolded values hold, and the placement in use.
+ * Three ways to follow a change: re-finish (only Y or EDGE of a 1-D function: no evaluation), slide (X by whole sample
+ * spacings: only the new points), or a full build. While a slide moves it the placement is held (no level pumping);
+ * a full build 500 ms after the movement measures again. */
+typedef struct {
+    fr_view_t have;                      /* the view the cache (and what was published) holds */
+    fr_norm_t nm;                        /* the placement in use */
+    uint8_t valid;                       /* the cache holds have */
+    uint8_t held;                        /* nm is from an earlier full build: a slide moved the window since */
+    uint32_t fast_at;                    /* plat_ms() of the last slide, or of a change too small to show (0: none) */
+} win_t;
+
+/* the main loop's own matrix destinations that are not windows: lists and steps (section 7.4, class S) */
+static const uint8_t DISC[] = {P_FTYPE, P_ADIV, P_ASTEPS, P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS, P_SCALE, P_ROOT,
+                               P_LDIV, P_L2DIV, P_DDIV};
+#define NDISC ((int)sizeof DISC)
 
 typedef struct {
     int16_t val[NPARAM];                 /* the preset's values by registry ID (SC_GLOBAL ones: glob[] instead) */
-    fr_view_t view[NVIEW];               /* its fractal windows */
-    fr_view_t lfo2;                      /* LFO2's window (kept for the preset until phase 3 builds LFO2) */
-    pre_row_t mtx[PRE_ROWS];             /* the matrix rows (kept for the preset until phase 4 builds the matrix) */
+    fr_view_t view[NVIEW];               /* its fractal windows, as edited */
+    pre_row_t mtx[PRE_ROWS];             /* the matrix rows */
     pre_step_t rec[PRE_STEPS];           /* the recorded steps (phase 5) */
     uint8_t dirty;                       /* changed since the last save: SAVE is lit, the header shows "*" */
     uint8_t preset;                      /* 1..64: the preset it holds */
     char name[PRE_NAME + 1];
     /* the windows as evaluated */
-    fr_ctx_t ctx[NVIEW];                 /* each window as last prepared */
+    fr_view_t want[NVIEW];               /* each window with the matrix's offsets this frame (= view without them) */
+    win_t win[NVIEW];
+    fr_ctx_t ctx[NVIEW];                 /* each window as last prepared (win[].have) */
     fr_cols_t cols[NVIEW];               /* what each window shows */
-    uint8_t vdirty[NVIEW];               /* a window changed: evaluate it again */
+    uint8_t vdirty[NVIEW];               /* build the window again in full (a preset loaded, its steps changed) */
     float arp_v[SYN_MAX_STEPS];          /* the arpeggiator's step values, for the screen */
-    float lfo[2][SYN_LFO_N];             /* the LFO's table, double buffered (the render reads the other) */
-    uint8_t back, lfo_back;              /* the back buffers: of fz_mip[slot], of lfo */
+    uint8_t lfo_back[2];                 /* each LFO's back table (fz_lfo: the render reads the other) */
+    int16_t disc[NDISC];                 /* DISC's values with the matrix's offsets (= the values without them) */
+    uint8_t xmod[NVIEW];                 /* a row moves the window's X (its slides snap to whole samples) */
 } slot_t;
 static slot_t slot[NSLOTS];
 static int16_t glob[NPARAM];             /* the global values (scope SC_GLOBAL) by registry ID */
@@ -55,9 +74,25 @@ static void pset(slot_t *s, int id, int v)
 
 static int slot_of(const slot_t *s) { return (int)(s - slot); }
 
+static int pd(const slot_t *s, int id)   /* a DISC value as the matrix moves it (its stored value elsewhere) */
+{
+    int k;
+    for (k = 0; k < NDISC; k++)
+        if (DISC[k] == id)
+            return s->disc[k];
+    return pv(s, id);
+}
+
+static void disc_init(slot_t *s)         /* DISC as stored (until mod_frame moves them) */
+{
+    int k;
+    for (k = 0; k < NDISC; k++)
+        s->disc[k] = (int16_t)pv(s, DISC[k]);
+}
+
 static int scale_eff(const slot_t *s)    /* the scale in use: with the scale off (GLO long press), CHROMATIC */
 {
-    return pv(s, P_SCALE_ON) ? pv(s, P_SCALE) : 0;
+    return pv(s, P_SCALE_ON) ? pd(s, P_SCALE) : 0;
 }
 
 static void name_set(slot_t *s, const char *n)
@@ -96,7 +131,7 @@ typedef struct {
 typedef struct {
     uint32_t magic;
     uint16_t size, nparam;               /* bytes stored; values stored (v1: 35; phase 1: 46) */
-    fr_view_t view[4];                   /* OSC, LFO1, ARP, SEQ */
+    uint8_t view[4][16];                 /* OSC, LFO1, ARP, SEQ: v1's 16-byte fr_view_t (pre_view_v1 converts) */
     int16_t p[NPARAM];                   /* by registry ID: the first nparam */
 } fz_v1set_t;
 #define V1_HEAD ((uint32_t)__builtin_offsetof(fz_v1set_t, p))
@@ -110,7 +145,8 @@ static uint32_t set_due;                 /* plat_ms() when the settings are to b
 
 static int view_bad(const fr_view_t *w)
 {
-    return w->func >= FR_NFUNC || w->edge >= FR_NEDGE || w->detail > FR_DETAIL_MAX || w->morph > 100 || w->zoom < 0 ||
+    return w->func >= FR_NFUNC || w->edge >= FR_NEDGE || w->detail > FR_DETAIL_MAX || w->morph > FR_MORPH_MAX ||
+           w->morph2 > FR_MORPH_MAX || w->zoom < 0 ||
            w->zoom > fr_zoom_max(w->func) || !(w->y == w->y) || w->y > 8.0f || w->y < -8.0f;
 }
 
@@ -121,7 +157,6 @@ static void slot_defaults(slot_t *s)
     int i;
     for (i = 0; i < NVIEW; i++)
         view_default(s, i);
-    pre_view_default(&s->lfo2, PW_LFO2);
     for (i = 0; i < NPARAM; i++)
         if (REG[i].scope != SC_GLOBAL)
             s->val[i] = REG[i].def;
@@ -143,8 +178,6 @@ static void slot_sanitise(slot_t *s)
     for (i = 0; i < NVIEW; i++)
         if (view_bad(&s->view[i]))
             view_default(s, i);
-    if (view_bad(&s->lfo2))
-        pre_view_default(&s->lfo2, PW_LFO2);
     for (i = 0; i < NPARAM; i++)
         if (pv(s, i) < REG[i].lo || pv(s, i) > REG[i].hi)
             pset(s, i, REG[i].def);
@@ -184,9 +217,10 @@ static void settings_load(void)
         banks_made = u.s.banks_made;
     } else if (n > (int)V1_HEAD && u.v.magic == V1_MAGIC && n == (int)u.v.size && u.v.nparam >= 1 &&
                u.v.nparam <= NPARAM && u.v.size >= V1_HEAD + 2u * u.v.nparam) {
+        static const uint8_t V1V[4] = {V_OSC, V_LFO, V_ARP, V_SEQ};
         slot_t *sl = &slot[0];           /* v1's sound (or phase 1's) into slot 1, to be saved as a preset */
         for (i = 0; i < 4; i++)
-            sl->view[i] = u.v.view[i];
+            pre_view_v1(u.v.view[i], &sl->view[V1V[i]]);
         for (i = 0; i < u.v.nparam; i++)
             pset(sl, i, u.v.p[i]);
         name_set(sl, "SAVED SOUND");
@@ -197,6 +231,7 @@ static void settings_load(void)
             pset(sl, P_DLY_ON, 1);
             name_set(sl, "V1 SOUND");
         }
+        pre_v1_rows(sl->mtx, sl->val, 0);   /* its LFO depth and FLT ENV as matrix rows (section 7.5) */
         sl->preset = PRE_FACTORY + 1;    /* 33, the first INIT: a quick save keeps the factory presets */
         sl->dirty = 1;
         migrated = 1;
@@ -253,6 +288,8 @@ static int bank_read(int b)              /* bank b into fz_io (a preset that won
     for (i = 0; i < PRE_PER_BANK; i++)
         if (!ok || !pre_ok(&BK->p[i]))
             pre_init(&BK->p[i]);
+        else
+            pre_upgrade(&BK->p[i]);      /* (phase 2's presets: v1's windows and LFO depth, converted) */
     return ok;
 }
 
@@ -298,7 +335,6 @@ static void slot_to_pre(const slot_t *s, preset_t *p)
             p->val[i] = s->val[i];
     for (i = 0; i < NVIEW; i++)
         pre_view_put(p, V_PW[i], &s->view[i]);
-    pre_view_put(p, PW_LFO2, &s->lfo2);
     __builtin_memcpy(p->mtx, s->mtx, sizeof p->mtx);
     __builtin_memcpy(p->rec, s->rec, sizeof p->rec);
     pre_name(p, s->name);
@@ -313,15 +349,17 @@ static void pre_to_slot(const preset_t *p, slot_t *s)   /* (values a preset does
             s->val[i] = i < p->nvals ? p->val[i] : REG[i].def;
     for (i = 0; i < NVIEW; i++)
         pre_view_get(p, V_PW[i], &s->view[i]);
-    pre_view_get(p, PW_LFO2, &s->lfo2);
     __builtin_memcpy(s->mtx, p->mtx, sizeof s->mtx);
     __builtin_memcpy(s->rec, p->rec, sizeof s->rec);
     for (i = 0; i < PRE_NAME && p->name[i]; i++)
         s->name[i] = p->name[i];
     s->name[i] = 0;
     slot_sanitise(s);
-    for (i = 0; i < NVIEW; i++)
+    disc_init(s);
+    for (i = 0; i < NVIEW; i++) {
         s->vdirty[i] = 1;
+        s->want[i] = s->view[i];
+    }
 }
 
 static void slot_from_preset(int si, int n)   /* preset n (1..64) into slot si's working copy, clean */
@@ -356,209 +394,535 @@ static void factory_bank(int b, uint32_t *rng)   /* bank b as the first run make
         pre_factory(&BK->p[i], b * PRE_PER_BANK + i, rng);
 }
 
+/* The matrix (docs/PLAN-V2.md section 7): a row's destination, as the render works it out (MD_*), and the
+ * destination's change at depth 100 % in the engine's units. A destination the render doesn't work out (a list, a
+ * step count, a window's value) is the main loop's (MD_NONE): it reads the sources and depths from syn_st. */
+static int row_dst(int id, float *unit)
+{
+    static const struct { uint8_t id, md; float unit; } MAP[] = {
+        {P_PITCH, MD_PITCH, 24.0f}, {P_AMP, MD_AMP, 1.0f}, {P_WARP, MD_WARP, 1.0f},   /* semitones; gain; WARP */
+        {P_CUT, MD_CUT, 127.0f / 12.7f}, {P_RES, MD_RES, 1.0f},                      /* octaves (the knob's span) */
+        {P_ATK, MD_ATK, 127.0f / 10.5f}, {P_DEC, MD_DEC, 127.0f / 10.5f}, {P_SUS, MD_SUS, 1.0f},
+        {P_REL, MD_REL, 127.0f / 10.5f}, {P_E2A, MD_E2A, 127.0f / 10.5f}, {P_E2D, MD_E2D, 127.0f / 10.5f},
+        {P_E2S, MD_E2S, 1.0f}, {P_E2R, MD_E2R, 127.0f / 10.5f}, {P_GLIDE, MD_GLIDE, 127.0f / 10.5f},
+        {P_LEVEL, MD_LEVEL, 1.25f}, {P_PAN, MD_PAN, 1.0f}, {P_DRIVE, MD_DRIVE, 1.0f},
+        {P_DTIME, MD_DTIME, SYN_DLY_MAX - 0.01f}, {P_DFB, MD_DFB, 0.95f}, {P_DMIX, MD_DMIX, 1.0f},
+        {P_CRATE, MD_CRATE, 107.0f / 14.6f}, {P_CDEPTH, MD_CDEPTH, 1.0f}, {P_CMIX, MD_CMIX, 1.0f},
+        {P_LRATE, MD_L1RATE, 127.0f / 14.6f}, {P_L2RATE, MD_L2RATE, 127.0f / 14.6f},
+        {P_LPHASE, MD_L1PH, 1.0f}, {P_L2PHASE, MD_L2PH, 1.0f}, {P_AGATE, MD_AGATE, 0.95f}, {P_SGATE, MD_SGATE, 0.95f},
+    };
+    int k;
+    *unit = 1.0f;
+    if (id >= P_MD0 && id <= P_MDLAST)
+        return MD_DEPTH0 + (id - P_MD0);
+    for (k = 0; k < (int)(sizeof MAP / sizeof MAP[0]); k++)
+        if (MAP[k].id == id) {
+            *unit = MAP[k].unit;
+            return MAP[k].md;
+        }
+    return MD_NONE;
+}
+
+static int row_id(const pre_row_t *r) { return r->dst_lo | r->dst_hi << 8; }
+
+static float sync_time(int div, float bpm, int *halved)   /* a division in seconds, halved until the delay holds it */
+{
+    float t = SYN_DIV_BEATS[div % SYN_NDIV] * 60.0f / (bpm < 30.0f ? 30.0f : bpm);
+    int h = 0;
+    while (t > SYN_DLY_MAX && h < 8) {
+        t *= 0.5f;
+        h++;
+    }
+    if (halved)
+        *halved = h;
+    return t;
+}
+
 static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
 {
     syn_params_t *s = &syn_par[slot_of(sl)];
+    int i;
 #define P(id) pv(sl, id)
     s->atk = time_of(P(P_ATK));
     s->dec = time_of(P(P_DEC));
     s->sus = (float)P(P_SUS) * 0.01f;
     s->rel = time_of(P(P_REL));
+    s->e2atk = time_of(P(P_E2A));
+    s->e2dec = time_of(P(P_E2D));
+    s->e2sus = (float)P(P_E2S) * 0.01f;
+    s->e2rel = time_of(P(P_E2R));
     s->cutoff = cut_of(P(P_CUT));
     s->reso = (float)P(P_RES) * 0.01f;
-    s->fenv = (float)P(P_FENV) * 0.05f;  /* up to 5 octaves */
     s->keytrack = 0.5f;
-    s->drive = 1.0f + 7.0f * (float)(P(P_DRIVE) * P(P_DRIVE)) * 0.0001f;
-    s->dly_time = dms_of(P(P_DTIME)) * 0.001f;
+    s->ftype = pd(sl, P_FTYPE);
+    s->drive = (float)P(P_DRIVE) * 0.01f;
+    s->dly_time = P(P_DSYNC) ? sync_time(pd(sl, P_DDIV), (float)glob[P_TEMPO], 0) : dms_of(P(P_DTIME)) * 0.001f;
     s->dly_fb = (float)P(P_DFB) * 0.01f;
     s->dly_mix = (float)P(P_DMIX) * 0.01f;
-    s->lfo_hz = lfohz_of(P(P_LRATE));
-    s->lfo_depth = P(P_LFO1_ON) ? (float)P(P_LDEPTH) * 0.01f : 0.0f;
-    s->lfo_dest = P(P_LDEST);
-    s->lfo_sync = P(P_LSYNC);
-    s->lfo_div = P(P_LDIV);
+    s->cho_type = P(P_CTYPE);
+    s->cho_rate = lfohz_of(P(P_CRATE));
+    s->cho_depth = (float)P(P_CDEPTH) * 0.01f;
+    s->cho_mix = (float)P(P_CMIX) * 0.01f;
+    s->lfo_hz[0] = lfohz_of(P(P_LRATE));
+    s->lfo_hz[1] = lfohz_of(P(P_L2RATE));
+    s->lfo_phase[0] = (float)P(P_LPHASE) * (5.0f / 360.0f);
+    s->lfo_phase[1] = (float)P(P_L2PHASE) * (5.0f / 360.0f);
+    s->lfo_sync[0] = P(P_LSYNC);
+    s->lfo_sync[1] = P(P_L2SYNC);
+    s->lfo_div[0] = pd(sl, P_LDIV);
+    s->lfo_div[1] = pd(sl, P_L2DIV);
+    s->lfo_retrig[0] = P(P_LRETRIG);
+    s->lfo_retrig[1] = P(P_L2RETRIG);
+    s->lfo_on[0] = P(P_LFO1_ON);
+    s->lfo_on[1] = P(P_LFO2_ON);
     s->arp_mode = !P(P_ARP_ON) ? ARP_OFF : P(P_LATCH) ? ARP_LATCH : ARP_ON;
-    s->arp_div = P(P_ADIV);
+    s->arp_div = pd(sl, P_ADIV);
     s->arp_oct = P(P_AOCT);
-    s->arp_steps = P(P_ASTEPS);
+    s->arp_steps = pd(sl, P_ASTEPS);
     s->arp_gate = (float)P(P_AGATE) * 0.01f;
-    s->seq_steps = P(P_SSTEPS);
-    s->seq_div = P(P_SDIV);
+    s->seq_steps = pd(sl, P_SSTEPS);
+    s->seq_div = pd(sl, P_SDIV);
     s->seq_keys = P(P_SKEYS);
     s->seq_gate = (float)P(P_SGATE) * 0.01f;
     s->seq_on = P(P_SEQ_ON);
     s->flt_on = P(P_FLT_ON);
     s->dly_on = P(P_DLY_ON);
+    s->cho_on = P(P_CHO_ON);
+    s->env2_on = P(P_ENV2_ON);
+    s->latch = P(P_LATCH);
     s->scale = scale_eff(sl);
-    s->root = P(P_ROOT);
+    s->root = pd(sl, P_ROOT);
     s->voices = P(P_VOICES);
     s->bend_range = 2.0f;
+    s->level = (float)P(P_LEVEL) * (1.0f / 80.0f);   /* 80: unity, v1's level */
+    s->pan = (float)P(P_PAN) * 0.02f;
+    s->glide = P(P_GLIDE) ? time_of(P(P_GLIDE)) : 0.0f;
+    for (i = 0; i < SYN_ROWS; i++) {     /* the rows, compiled */
+        syn_row_t *r = &s->row[i];
+        const pre_row_t *m = &sl->mtx[i];
+        float unit;
+        int md = row_dst(row_id(m), &unit);
+        r->dst = md;
+        r->unit = unit;
+        r->depth = (float)m->depth * 0.01f;
+        r->src = m->src < NMS ? m->src : SM_OFF;
+    }
+    s->mtx_on = P(P_MTX_ON);
 #undef P
     syn_clk.bpm = (float)glob[P_TEMPO];  /* (the clock: global) */
     syn_clk.swing = (float)glob[P_SWING] * 0.005f;
 }
 
 /* ============================================================ fractal jobs */
-/* An oscillator window: 1024 points, evaluated a slice a frame into fz_raw (one job at a time, for any slot), then
- * finished, mip-mapped into the slot's back table and published (a pointer swap). The other windows: 256 points each,
- * whole in one frame. The edited slot goes first. */
+/* Each window keeps its unfolded values (the cache: before the window's placement and EDGE). A change follows the
+ * cheapest path that gives the same result (docs/PLAN-V2.md section 6.11): re-finish the cache (Y, EDGE), slide it
+ * (X by whole samples: only the new points), or build it in full. The oscillator's full build (1024 points) is
+ * sliced over frames, one at a time for every slot, the edited slot first; the others' (256 points) are whole.
+ * Finished tables are published by a pointer swap; the render crossfades the oscillator's over a chunk, so an
+ * oscillator table is only ever written into a buffer the render no longer reads (syn_osc_uses). */
 #define SMALL_N 256u
-static float fz_raw[SYN_TABLE] PLAT_POOL;
-static float fz_mip[NSLOTS][2][SYN_MIP_SIZE] PLAT_POOL;
-static float fz_small[SMALL_N];
+#define SETTLE_MS 500u                   /* after a slide: a full build this long after the movement stops */
+static float fz_unf[NSLOTS][SYN_TABLE] PLAT_POOL;             /* each slot's OSC window, unfolded */
+static float fz_sunf[NSLOTS][NVIEW - 1][SMALL_N] PLAT_POOL;   /* its LFO1, LFO2, ARP and SEQ windows, unfolded */
+static float fz_raw[SYN_TABLE] PLAT_POOL;                      /* a window being finished */
+static float fz_mip[NSLOTS][3][SYN_MIP_SIZE] PLAT_POOL;        /* each slot's tables: playing, fading out, the next */
+static float fz_lfo[NSLOTS][2][2][SYN_LFO_N] PLAT_POOL;        /* each LFO's table, double buffered */
 static struct {
     fr_ctx_t c;
     uint32_t pos;
-    uint8_t busy, slot;
+    uint8_t busy, slot, done;            /* done: evaluated, waiting for a free table to publish into */
 } job;
 
-static void small_view(slot_t *s, int v)  /* a 256-point window, whole, with its patterns */
+static uint32_t n_slide, n_refin, n_full;   /* the paths taken, counted (the harness's checks) */
+
+static float *win_cache(slot_t *s, int v) { return v == V_OSC ? fz_unf[slot_of(s)] : fz_sunf[slot_of(s)][v - 1]; }
+static uint32_t win_n(int v) { return v == V_OSC ? SYN_TABLE : SMALL_N; }
+
+static int view_same(const fr_view_t *a, const fr_view_t *b)
+{
+    return a->x == b->x && a->y == b->y && a->zoom == b->zoom && a->morph == b->morph && a->morph2 == b->morph2 &&
+           a->func == b->func && a->edge == b->edge && a->detail == b->detail;
+}
+
+static uint32_t x_step(const fr_view_t *w, uint32_t n)   /* one of n samples across the window, in Q32 */
+{
+    return (uint32_t)(f_exp2(-(float)w->zoom / (float)FR_ZOOM_PER_OCT) * (F_Q32 / (float)n) + 0.5f);
+}
+
+static float *free_mip(int si)           /* a table buffer the render doesn't read (0: none yet) */
+{
+    int b;
+    for (b = 0; b < 3; b++)
+        if (!syn_osc_uses(si, fz_mip[si][b]))
+            return fz_mip[si][b];
+    return 0;
+}
+
+static void copy_f(float *d, const float *s, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        d[i] = s[i];
+}
+
+static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engine (0: no free table yet) */
 {
     int si = slot_of(s), j, steps;
+    uint32_t n = win_n(v);
     fr_ctx_t *c = &s->ctx[v];
+    const fr_norm_t *nm = &s->win[v].nm;
     syn_pattern_t *pat = &syn_pat[si];
-    fr_norm_t nm;
-    fr_prep(c, &s->view[v]);
-    fr_raw_block(c, fz_small, 0, SMALL_N, SMALL_N);
-    nm = fr_measure(c, fz_small, SMALL_N);
-    fr_finish(c, fz_small, SMALL_N, &nm, &s->cols[v]);
-    if (v == V_LFO) {
-        float *t = s->lfo[s->lfo_back];
-        for (j = 0; j < (int)SYN_LFO_N; j++)
-            t[j] = fz_small[j];
-        syn_set_lfo(si, t);
-        s->lfo_back ^= 1u;
+    float mean;
+    if (v == V_OSC) {
+        float *dst = free_mip(si);
+        if (!dst)
+            return 0;
+        copy_f(fz_raw, win_cache(s, v), n);
+        mean = fr_finish(c, fz_raw, n, nm, &s->cols[v]);   /* (the DC: taken off in the table) */
+        syn_build_mip(dst, fz_raw, mean);
+        syn_set_osc(si, dst);            /* published: the next block plays it */
+        return 1;
+    }
+    copy_f(fz_raw, win_cache(s, v), n);
+    fr_finish(c, fz_raw, n, nm, &s->cols[v]);
+    if (v == V_LFO || v == V_LFO2) {
+        int k = v - V_LFO;
+        float *t = fz_lfo[si][k][s->lfo_back[k]];
+        copy_f(t, fz_raw, SYN_LFO_N);
+        syn_set_lfo(si, k, t);
+        s->lfo_back[k] ^= 1u;
     } else if (v == V_ARP) {
-        steps = pv(s, P_ASTEPS);
+        steps = pd(s, P_ASTEPS);
         for (j = 0; j < steps; j++)
-            pat->arp_v[j] = s->arp_v[j] = fr_value(c, ((float)j + 0.5f) / (float)steps - 0.5f, &nm);
-    } else if (v == V_SEQ) {
-        float vals[SYN_MAX_STEPS], rough[SYN_MAX_STEPS];
-        steps = pv(s, P_SSTEPS);
+            pat->arp_v[j] = s->arp_v[j] = fr_value(c, ((float)j + 0.5f) / (float)steps - 0.5f, nm);
+    } else {
+        float rough[SYN_MAX_STEPS];
+        steps = pd(s, P_SSTEPS);
         for (j = 0; j < steps; j++)
-            vals[j] = fr_value(c, ((float)j + 0.5f) / (float)steps - 0.5f, &nm);
-        mus_roughness(fz_small, (int)SMALL_N, steps, rough);
-        mus_seq_build(vals, rough, steps, pv(s, P_SRANGE), scale_eff(s), pv(s, P_SDENS), pat->seq_deg,
+            pat->seq_v[j] = fr_value(c, ((float)j + 0.5f) / (float)steps - 0.5f, nm);
+        mus_roughness(fz_raw, (int)SMALL_N, steps, rough);
+        mus_seq_build(pat->seq_v, rough, steps, pd(s, P_SRANGE), scale_eff(s), pd(s, P_SDENS), pat->seq_deg,
                       pat->seq_gate, pat->seq_vel);
     }
+    return 1;
 }
 
-static void osc_finish(void)
+static void win_built(slot_t *s, int v, const fr_ctx_t *c)   /* a full build is in the cache: measure it */
 {
-    slot_t *s = &slot[job.slot];
-    fr_norm_t nm = fr_measure(&job.c, fz_raw, SYN_TABLE);
-    float *dst = fz_mip[job.slot][s->back];
-    float mean = fr_finish(&job.c, fz_raw, SYN_TABLE, &nm, &s->cols[V_OSC]);   /* (the DC: taken off in the table) */
-    syn_build_mip(dst, fz_raw, mean);
-    syn_set_osc(job.slot, dst);          /* published: the next block plays it */
-    s->back ^= 1u;
-    s->ctx[V_OSC] = job.c;
-    job.busy = 0;
+    win_t *w = &s->win[v];
+    if (c != &s->ctx[v])
+        s->ctx[v] = *c;
+    w->nm = fr_measure(&s->ctx[v], win_cache(s, v), win_n(v));
+    w->have = s->ctx[v].v;
+    w->valid = 1;
+    w->held = 0;
+    w->fast_at = 0;
+    s->vdirty[v] = 0;
+    n_full++;
 }
 
-static int next_slot(int (*want)(const slot_t *))   /* the edited slot if it wants work, else the next that does */
+/* The window's next step: 0 nothing to do (or not yet), 1 done by a fast path (published), 2 it needs a full build.
+ * moved: want changed since the last frame (the settle time starts again). */
+static int win_fast(slot_t *s, int v, int moved, uint32_t now)
+{
+    win_t *w = &s->win[v];
+    const fr_view_t *t = &s->want[v];
+    fr_view_t g;
+    float *u;
+    uint32_t n = win_n(v), i, step;
+    int32_t k = 0;
+    int is2d = fr_is2d(t->func);
+    if (!w->valid || s->vdirty[v])
+        return 2;
+    if (moved && w->fast_at)
+        w->fast_at = now;
+    if (!moved && w->fast_at && now - w->fast_at >= SETTLE_MS) {   /* still: measure again, at the exact view */
+        if (w->held || !view_same(t, &w->have))
+            return 2;
+        w->fast_at = 0;
+    }
+    if (view_same(t, &w->have))
+        return 0;
+    g = *t;
+    if (g.func != w->have.func || g.zoom != w->have.zoom || g.detail != w->have.detail ||
+        g.morph != w->have.morph || g.morph2 != w->have.morph2 || (is2d && g.y != w->have.y))
+        return 2;
+    if (g.x != w->have.x) {              /* a slide: whole samples (a modulated X: snapped to them) */
+        int32_t dx = (int32_t)(g.x - w->have.x);
+        float kf;
+        if (is2d && s->ctx[v].ts != 0.0f)   /* (a tilted scanline moves in Y too) */
+            return 2;
+        step = x_step(&g, n);
+        kf = (float)dx / (float)step;
+        k = (int32_t)(kf + (kf < 0.0f ? -0.5f : 0.5f));
+        if (k <= -(int32_t)n || k >= (int32_t)n)
+            return 2;
+        {
+            int32_t r = (int32_t)(g.x - (w->have.x + (uint32_t)k * step));
+            if ((r < 0 ? -r : r) > 2) {  /* not whole (2 Q32 units: the step's rounding) */
+                if (!s->xmod[v])
+                    return 2;
+                if (!w->fast_at)
+                    w->fast_at = now;
+                g.x = w->have.x + (uint32_t)k * step;
+            }
+        }
+        if (view_same(&g, &w->have))     /* less than a sample: shown at the settle */
+            return 0;
+    }
+    if (v == V_OSC && !free_mip(slot_of(s)))
+        return 0;
+    u = win_cache(s, v);
+    if (k) {
+        if (k > 0) {                     /* new[i] = old[i + k]; the last k points are new */
+            for (i = 0; i + (uint32_t)k < n; i++)
+                u[i] = u[i + (uint32_t)k];
+            fr_prep(&s->ctx[v], &g);
+            fr_raw_block(&s->ctx[v], u, n - (uint32_t)k, n, n);
+        } else {                         /* new[i] = old[i + k]; the first -k points are new */
+            for (i = n; i-- > (uint32_t)-k;)
+                u[i] = u[i - (uint32_t)-k];
+            fr_prep(&s->ctx[v], &g);
+            fr_raw_block(&s->ctx[v], u, 0, (uint32_t)-k, n);
+        }
+        w->held = 1;                     /* (the placement stays the last full build's until the settle) */
+        w->fast_at = now;
+        n_slide++;
+    } else {                             /* a re-finish: Y and EDGE only act in fr_finish */
+        s->ctx[v].v.y = g.y;
+        s->ctx[v].v.edge = g.edge;
+        n_refin++;
+    }
+    w->have = g;
+    win_publish(s, v);
+    return 1;
+}
+
+static void small_full(slot_t *s, int v)  /* a 256-point window, whole */
+{
+    fr_prep(&s->ctx[v], &s->want[v]);
+    fr_raw_block(&s->ctx[v], win_cache(s, v), 0, SMALL_N, SMALL_N);
+    win_built(s, v, &s->ctx[v]);
+    win_publish(s, v);
+}
+
+static void job_start(int si)
+{
+    slot_t *s = &slot[si];
+    fr_prep(&job.c, &s->want[V_OSC]);
+    s->win[V_OSC].valid = 0;             /* (the cache is written as it goes) */
+    s->vdirty[V_OSC] = 0;
+    job.slot = (uint8_t)si;
+    job.pos = 0;
+    job.busy = 1;
+    job.done = 0;
+}
+
+/* the matrix's offset on value id in slot s now: each row's source times its depth, as the render last had them */
+static float mod_sum(const slot_t *s, int id)
+{
+    int i, si = slot_of(s);
+    float t = 0.0f;
+    if (!pv(s, P_MTX_ON))
+        return 0.0f;
+    for (i = 0; i < PRE_ROWS; i++)
+        if (s->mtx[i].src != MS_OFF && s->mtx[i].src < NMS && row_id(&s->mtx[i]) == id)
+            t += syn_st[si].src[s->mtx[i].src] * syn_st[si].depth[i];
+    return t;
+}
+
+static int mod_routed(const slot_t *s, int id)   /* a row goes to value id (the matrix on) */
 {
     int i;
-    for (i = 0; i < NSLOTS; i++) {
-        int si = (ed_slot + i) % NSLOTS;
-        if (want(&slot[si]))
-            return si;
-    }
-    return -1;
+    if (!pv(s, P_MTX_ON))
+        return 0;
+    for (i = 0; i < PRE_ROWS; i++)
+        if (s->mtx[i].src != MS_OFF && row_id(&s->mtx[i]) == id)
+            return 1;
+    return 0;
 }
 
-static int want_osc(const slot_t *s) { return s->vdirty[V_OSC]; }
-static int want_small(const slot_t *s) { return s->vdirty[V_LFO] | s->vdirty[V_ARP] | s->vdirty[V_SEQ]; }
+static int iround(float x) { return (int)(x + (x < 0.0f ? -0.5f : 0.5f)); }
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* a window's view with the matrix's offsets (section 7.4, class T), at the editing resolution of section 6.11 */
+static void want_view(slot_t *s, int v)
+{
+    fr_view_t *w = &s->want[v];
+    int f;
+    float o[NWF], width;
+    *w = s->view[v];
+    s->xmod[v] = 0;
+    if (!pv(s, P_MTX_ON))
+        return;
+    for (f = 0; f < NWF; f++)
+        o[f] = mod_routed(s, P_WIN(V_PW[v], f)) ? mod_sum(s, P_WIN(V_PW[v], f)) : 0.0f;
+    s->xmod[v] = (uint8_t)mod_routed(s, P_WIN(V_PW[v], WF_X));
+    if (o[WF_FUNC] != 0.0f)
+        w->func = (uint8_t)clampi(w->func + iround(o[WF_FUNC] * (float)(FR_NFUNC - 1)), 0, FR_NFUNC - 1);
+    if (o[WF_EDGE] != 0.0f)
+        w->edge = (uint8_t)clampi(w->edge + iround(o[WF_EDGE] * (float)(FR_NEDGE - 1)), 0, FR_NEDGE - 1);
+    w->zoom = (int16_t)clampi(w->zoom + iround(o[WF_ZOOM] * 384.0f), 0, fr_zoom_max(w->func));
+    w->detail = (uint8_t)clampi(w->detail + iround(o[WF_DETAIL] * (float)FR_DETAIL_MAX), 0, FR_DETAIL_MAX);
+    w->morph = (uint16_t)clampi(w->morph + iround(o[WF_MORPH] * (float)FR_MORPH_MAX), 0, FR_MORPH_MAX);
+    w->morph2 = (uint16_t)clampi(w->morph2 + iround(o[WF_MORPH2] * (float)FR_MORPH_MAX), 0, FR_MORPH_MAX);
+    width = f_exp2(-(float)w->zoom / (float)FR_ZOOM_PER_OCT);
+    if (o[WF_X] != 0.0f) {               /* 100 %: one window */
+        float q = o[WF_X] * width;
+        q -= f_floor(q + 0.5f);
+        w->x += (uint32_t)(int32_t)(f_clamp(q, -0.5f, 0.49999f) * F_Q32);
+    }
+    if (o[WF_Y] != 0.0f) {
+        if (fr_is2d(w->func))            /* 100 %: the window's width; in 1/1024 of it */
+            w->y = f_clamp(w->y + (float)iround(o[WF_Y] * 1024.0f) * (4.0f / 1024.0f) * width, -2.0f, 2.0f);
+        else                             /* 100 %: two window heights; in 1/256 of one */
+            w->y = f_clamp(w->y + (float)iround(o[WF_Y] * 512.0f) * (1.0f / 256.0f), -8.0f, 8.0f);
+    }
+}
+
+static void mod_frame(void)              /* the main loop's matrix destinations, every frame */
+{
+    int si, k, v;
+    for (si = 0; si < NSLOTS; si++) {
+        slot_t *s = &slot[si];
+        int changed = 0;
+        for (k = 0; k < NDISC; k++) {    /* the lists and steps */
+            int id = DISC[k], e = pv(s, id);
+            if (mod_routed(s, id))
+                e = par_clamp(id, e + iround(mod_sum(s, id) * (float)(REG[id].hi - REG[id].lo)));
+            if (e != s->disc[k]) {
+                s->disc[k] = (int16_t)e;
+                changed = 1;
+                if (id == P_ASTEPS)
+                    s->vdirty[V_ARP] = 1;
+                if (id == P_SSTEPS || id == P_SRANGE || id == P_SDENS || id == P_SCALE)
+                    s->vdirty[V_SEQ] = 1;
+            }
+        }
+        if (changed)
+            slot_apply(s);
+        for (v = 0; v < NVIEW; v++)
+            want_view(s, v);
+    }
+}
 
 /* returns 1 when something on the screen changed */
 static int jobs_run(uint32_t budget_ms)
 {
+    static fr_view_t last[NSLOTS][NVIEW];   /* last frame's want: has it moved? */
     uint32_t t0 = plat_ms();
-    int v, si, changed = 0;
-    if (job.busy && slot[job.slot].vdirty[V_OSC])   /* its window changed again: start over */
-        job.busy = 0;
-    if (!job.busy && (si = next_slot(want_osc)) >= 0) {
-        slot[si].vdirty[V_OSC] = 0;
-        fr_prep(&job.c, &slot[si].view[V_OSC]);
-        job.slot = (uint8_t)si;
-        job.pos = 0;
-        job.busy = 1;
+    int i, v, r, changed = 0, small_done = 0;
+    int moved[NSLOTS][NVIEW];
+    for (i = 0; i < NSLOTS; i++)
+        for (v = 0; v < NVIEW; v++) {
+            moved[i][v] = !view_same(&slot[i].want[v], &last[i][v]);
+            last[i][v] = slot[i].want[v];
+        }
+    if (job.busy && !job.done) {         /* a newer view: start over if less than half is done (section 6.11) */
+        slot_t *s = &slot[job.slot];
+        if (s->vdirty[V_OSC] || (!view_same(&s->want[V_OSC], &job.c.v) && job.pos < SYN_TABLE / 2u))
+            job.busy = 0;
     }
-    while (job.busy) {
+    for (i = 0; i < NSLOTS; i++) {       /* the oscillators: fast paths now; a full build, one at a time */
+        int si = (ed_slot + i) % NSLOTS;
+        if (job.busy && job.slot == si)
+            continue;
+        r = win_fast(&slot[si], V_OSC, moved[si][V_OSC], t0);
+        changed |= r == 1;
+        if (r == 2 && !job.busy)
+            job_start(si);
+    }
+    while (job.busy && !job.done) {
         uint32_t end = job.pos + 32u;
-        fr_raw_block(&job.c, fz_raw, job.pos, end, SYN_TABLE);
+        fr_raw_block(&job.c, fz_unf[job.slot], job.pos, end, SYN_TABLE);
         job.pos = end;
         if (job.pos >= SYN_TABLE) {
-            osc_finish();
-            changed = 1;
+            win_built(&slot[job.slot], V_OSC, &job.c);
+            job.done = 1;
             break;
         }
         if (budget_ms && plat_ms() - t0 >= budget_ms)
             break;
     }
-    if ((si = next_slot(want_small)) >= 0)   /* one small window a frame */
-        for (v = V_LFO; v < NVIEW; v++)
-            if (slot[si].vdirty[v]) {
-                slot[si].vdirty[v] = 0;
-                small_view(&slot[si], v);
-                changed = 1;
-                break;
+    if (job.busy && job.done && win_publish(&slot[job.slot], V_OSC)) {
+        job.busy = 0;
+        changed = 1;
+    }
+    for (i = 0; i < NSLOTS; i++) {       /* the small windows: fast paths, and full builds while there is time */
+        int si = (ed_slot + i) % NSLOTS;
+        for (v = V_LFO; v < NVIEW; v++) {
+            r = win_fast(&slot[si], v, moved[si][v], t0);
+            if (r == 2 && (!small_done || !budget_ms || plat_ms() - t0 < budget_ms)) {
+                small_full(&slot[si], v);
+                small_done = 1;
+                r = 1;
             }
+            changed |= r == 1;
+        }
+    }
     return changed;
 }
 
 static int jobs_pending(void)
 {
-    return job.busy || next_slot(want_osc) >= 0 || next_slot(want_small) >= 0;
+    int si, v;
+    if (job.busy)
+        return 1;
+    for (si = 0; si < NSLOTS; si++)
+        for (v = 0; v < NVIEW; v++)
+            if (slot[si].vdirty[v] || !slot[si].win[v].valid)
+                return 1;
+    return 0;
 }
 
 /* ================================================================== the UI */
 /* The pages: a ring of 21 that SELECT steps through, forward or back (docs/PLAN-V2.md section 3.1); a page button
  * jumps to its group's first page, and steps through the group when pressed again. K1..K4 always edit the page's
- * four footer values. Controls that later phases build show "--" (C_SOON), and so do pages (draw_soon). */
+ * four footer values. Controls that later phases build show "--" (C_SOON). */
 enum { PG_HOME, PG_SAVE, PG_ARP, PG_ARP_SET, PG_SEQ, PG_SEQ_SET, PG_REC, PG_FX1, PG_FX2, PG_FX3, PG_MTX, PG_ENV1,
        PG_ENV2, PG_LFO1, PG_LFO1_SET, PG_LFO2, PG_LFO2_SET, PG_EDIT1, PG_EDIT2, PG_GLO1, PG_GLO2, NPAGE };
 /* a control: >= 0 a registry value; < 0 one of these */
 enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its name is the page's soon[] */
-       C_ZOOM = -3, C_X = -4, C_Y = -5, C_FUNC = -6, C_MORPH = -7, C_DETAIL = -8, C_EDGE = -9,
-       C_THEME = -10,                    /* the edited slot's colour (section 8.1) */
-       C_SV_SLOT = -11, C_SV_CUR = -12, C_SV_LET = -13, C_SV_SPC = -14 };   /* the SAVE page (section 5.4) */
+       C_ZOOM = -3, C_X = -4, C_Y = -5, C_FUNC = -6, C_MORPH = -7, C_DETAIL = -8, C_EDGE = -9, C_MORPH2 = -10,
+       C_THEME = -11,                    /* the edited slot's colour (section 8.1) */
+       C_SV_SLOT = -12, C_SV_CUR = -13, C_SV_LET = -14, C_SV_SPC = -15,   /* the SAVE page (section 5.4) */
+       C_MROW = -16, C_MSRC = -17, C_MDST = -18, C_MDEP = -19 };          /* the MATRIX page (section 7.1) */
+#define IS_WIN(c) ((c) <= C_ZOOM && (c) >= C_MORPH2)
+#define IS_SV(c) ((c) <= C_SV_SLOT && (c) >= C_SV_SPC)
+#define IS_MTX(c) ((c) <= C_MROW && (c) >= C_MDEP)
 #define V_CTX (-2)                       /* a page's window: the one the EDIT pages were opened for */
 #define WAVE4 {C_ZOOM, C_X, C_Y, C_FUNC}
-#define SOON4 {C_SOON, C_SOON, C_SOON, C_SOON}
 typedef struct {
     const char *title, *sub;             /* the header's second row; sub 0: the window's function */
     uint8_t button;                      /* the button whose group it is in */
     int8_t view;                         /* the window it shows: V_*, V_CTX, or -1 */
-    uint8_t phase;                       /* a page still to come: the plan's phase that builds it (0: built) */
     int16_t ctl[4];                      /* K1..K4 */
     const char *soon[4];                 /* the names of its C_SOON controls */
 } page_t;
-/* Until their v2 controls are built, some v1 controls keep a place: FLT ENV is FX1's K4 (TYPE in phase 3), OCTAVES
- * ARP SET's K4 (TRIGGER in phase 5), DEPTH and DEST LFO1 SET's K3 and K4 (RETRIG and PHASE in phase 3; depth and
- * destination move to the matrix in phase 4) */
+/* Until their v2 controls are built, OCTAVES keeps ARP SET's K4 (TRIGGER in phase 5) */
 static const page_t PG[NPAGE] = {
-    [PG_HOME] = {"HOME", 0, B_HOME, -1, 0, {C_SOON, C_SOON, P_OCT, C_SOON}, {"LEVEL", "PAN", 0, "GLIDE"}},
-    [PG_SAVE] = {"SAVE", "PRESET", B_SAVE, -1, 0, {C_SV_SLOT, C_SV_CUR, C_SV_LET, C_SV_SPC}, {0}},
-    [PG_ARP] = {"ARP", 0, B_ARP, V_ARP, 0, WAVE4, {0}},
-    [PG_ARP_SET] = {"ARP", "SETTINGS", B_ARP, V_ARP, 0, {P_ADIV, P_AGATE, P_ASTEPS, P_AOCT}, {0}},
-    [PG_SEQ] = {"SEQ", 0, B_SEQ, V_SEQ, 0, WAVE4, {0}},
-    [PG_SEQ_SET] = {"SEQ", "SETTINGS", B_SEQ, V_SEQ, 0, {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS}, {0}},
-    [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, 0, {C_SOON, C_SOON, P_SGATE, P_SKEYS}, {"STEP", "NOTE"}},
-    [PG_FX1] = {"FX1", "FILTER", B_FX, -1, 0, {P_CUT, P_RES, P_DRIVE, P_FENV}, {0}},
-    [PG_FX2] = {"FX2", "DELAY", B_FX, -1, 0, {P_DTIME, P_DFB, P_DMIX, C_SOON}, {0, 0, 0, "SYNC"}},
-    [PG_FX3] = {"FX3", "CHORUS", B_FX, -1, 3, SOON4, {"TYPE", "RATE", "DEPTH", "MIX"}},
-    [PG_MTX] = {"MATRIX", "MODULATION", B_SEL, -1, 4, SOON4, {"ROW", "SOURCE", "DEST", "DEPTH"}},
-    [PG_ENV1] = {"ENV1", "AMP", B_ENV, -1, 0, {P_ATK, P_DEC, P_SUS, P_REL}, {0}},
-    [PG_ENV2] = {"ENV2", "MOD", B_ENV, -1, 3, SOON4, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}},
-    [PG_LFO1] = {"LFO1", 0, B_LFO, V_LFO, 0, WAVE4, {0}},
-    [PG_LFO1_SET] = {"LFO1", "SETTINGS", B_LFO, V_LFO, 0, {P_LRATE, P_LSYNC, P_LDEPTH, P_LDEST}, {0}},
-    [PG_LFO2] = {"LFO2", "WINDOW", B_LFO, -1, 3, SOON4, {"ZOOM", "X", "Y", "FUNCTION"}},
-    [PG_LFO2_SET] = {"LFO2", "SETTINGS", B_LFO, -1, 3, SOON4, {"RATE", "SYNC", "RETRIG", "PHASE"}},
-    [PG_EDIT1] = {"EDIT1", 0, B_EDIT, V_CTX, 0, {C_ZOOM, C_X, C_Y, C_DETAIL}, {0}},
-    [PG_EDIT2] = {"EDIT2", 0, B_EDIT, V_CTX, 0, {C_MORPH, C_SOON, C_EDGE, C_FUNC}, {0, "MORPH2"}},
-    [PG_GLO1] = {"GLO1", "GLOBAL", B_GLO, -1, 0, {P_SCALE, P_ROOT, P_TEMPO, P_LATCH}, {0}},
-    [PG_GLO2] = {"GLO2", "GLOBAL", B_GLO, -1, 0, {P_SWING, P_VOICES, P_KLOCK, C_THEME}, {0}},
+    [PG_HOME] = {"HOME", 0, B_HOME, -1, {P_LEVEL, P_PAN, P_OCT, P_GLIDE}, {0}},
+    [PG_SAVE] = {"SAVE", "PRESET", B_SAVE, -1, {C_SV_SLOT, C_SV_CUR, C_SV_LET, C_SV_SPC}, {0}},
+    [PG_ARP] = {"ARP", 0, B_ARP, V_ARP, WAVE4, {0}},
+    [PG_ARP_SET] = {"ARP", "SETTINGS", B_ARP, V_ARP, {P_ADIV, P_AGATE, P_ASTEPS, P_AOCT}, {0}},
+    [PG_SEQ] = {"SEQ", 0, B_SEQ, V_SEQ, WAVE4, {0}},
+    [PG_SEQ_SET] = {"SEQ", "SETTINGS", B_SEQ, V_SEQ, {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS}, {0}},
+    [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, {C_SOON, C_SOON, P_SGATE, P_SKEYS}, {"STEP", "NOTE"}},
+    [PG_FX1] = {"FX1", "FILTER", B_FX, -1, {P_CUT, P_RES, P_DRIVE, P_FTYPE}, {0}},
+    [PG_FX2] = {"FX2", "DELAY", B_FX, -1, {P_DTIME, P_DFB, P_DMIX, P_DSYNC}, {0}},
+    [PG_FX3] = {"FX3", "CHORUS", B_FX, -1, {P_CTYPE, P_CRATE, P_CDEPTH, P_CMIX}, {0}},
+    [PG_MTX] = {"MATRIX", "MODULATION", B_SEL, -1, {C_MROW, C_MSRC, C_MDST, C_MDEP}, {0}},
+    [PG_ENV1] = {"ENV1", "AMP", B_ENV, -1, {P_ATK, P_DEC, P_SUS, P_REL}, {0}},
+    [PG_ENV2] = {"ENV2", "MOD", B_ENV, -1, {P_E2A, P_E2D, P_E2S, P_E2R}, {0}},
+    [PG_LFO1] = {"LFO1", 0, B_LFO, V_LFO, WAVE4, {0}},
+    [PG_LFO1_SET] = {"LFO1", "SETTINGS", B_LFO, V_LFO, {P_LRATE, P_LSYNC, P_LRETRIG, P_LPHASE}, {0}},
+    [PG_LFO2] = {"LFO2", 0, B_LFO, V_LFO2, WAVE4, {0}},
+    [PG_LFO2_SET] = {"LFO2", "SETTINGS", B_LFO, V_LFO2, {P_L2RATE, P_L2SYNC, P_L2RETRIG, P_L2PHASE}, {0}},
+    [PG_EDIT1] = {"EDIT1", 0, B_EDIT, V_CTX, {C_ZOOM, C_X, C_Y, C_DETAIL}, {0}},
+    [PG_EDIT2] = {"EDIT2", 0, B_EDIT, V_CTX, {C_MORPH, C_MORPH2, C_EDGE, C_FUNC}, {0}},
+    [PG_GLO1] = {"GLO1", "GLOBAL", B_GLO, -1, {P_SCALE, P_ROOT, P_TEMPO, P_LATCH}, {0}},
+    [PG_GLO2] = {"GLO2", "GLOBAL", B_GLO, -1, {P_SWING, P_VOICES, P_KLOCK, C_THEME}, {0}},
 };
 /* the button groups, in ring order */
 static const struct { uint8_t button, first, n; } GROUP[] = {
@@ -569,7 +933,9 @@ static const struct { uint8_t button, first, n; } GROUP[] = {
 #define NGROUP ((int)(sizeof GROUP / sizeof GROUP[0]))
 static const char *const BTN_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                        "PLAY", "REC", "OCT-", "OCT+"};
-static const char *const VIEW_NAME[NVIEW] = {"OSC", "LFO1", "ARP", "SEQ"};
+static const char *const VIEW_NAME[NVIEW] = {"OSC", "LFO1", "LFO2", "ARP", "SEQ"};
+static const char *const SRC_NAME[NMS] = {"OFF", "ENV1", "ENV2", "LFO1", "LFO2", "ARP", "SEQ1", "SEQ2", "VEL", "KEY",
+                                          "PRESS", "RAND"};
 
 #define LONG_MS 500u                     /* a button held this long: its long press (fires once, while held) */
 #define SHOW_MS 1500u                    /* a turned value, large in the header */
@@ -605,7 +971,10 @@ static struct {
     char sv_name[PRE_NAME + 1];          /* ... and the name, padded with spaces */
     uint32_t rnd_at;                     /* RANDOMIZE's time (0: no undo) */
     uint8_t mini[64 * 40];               /* a 2-D function's overview, for the minimap */
-    int16_t mini_func, mini_morph;
+    int16_t mini_func, mini_morph, mini_morph2;
+    uint8_t mrow;                        /* the MATRIX page's row (0..7) */
+    uint8_t press;                       /* the held keys' pressure, as last sent (EV_PRESS) */
+    uint32_t last_mod;                   /* the footer's modulation bars: last drawn */
 } fu;
 #define RD_TOP 1u
 #define RD_MAIN 2u
@@ -667,11 +1036,67 @@ static int in_group(int p, int b)        /* page p is in button b's group */
     return PG[p].button == b;
 }
 
-static int ctl_param(int c)              /* the parameter a control edits now (LFO RATE follows SYNC) */
+static int ctl_param(int c)              /* the parameter a control edits now (RATE and TIME follow SYNC) */
 {
     if (c == P_LRATE && pv(ES, P_LSYNC))
         return P_LDIV;
+    if (c == P_L2RATE && pv(ES, P_L2SYNC))
+        return P_L2DIV;
+    if (c == P_DTIME && pv(ES, P_DSYNC))
+        return P_DDIV;
     return c;
+}
+
+/* the matrix's destinations (section 7.3): every registry value it may move, grouped in page order; a synced
+ * division is moved through its RATE or TIME */
+static uint8_t dst_list[NPARAM];
+static int n_dst;
+
+static void dst_init(void)
+{
+    static const char *const ORDER[] = {"VOICE", "OSC", "LFO1", "LFO2", "ARP", "SEQ", "REC", "FX1", "FX2", "FX3",
+                                        "ENV1", "ENV2", "HOME", "GLO1", "MATRIX"};
+    int k, i;
+    n_dst = 0;
+    for (k = 0; k < (int)(sizeof ORDER / sizeof ORDER[0]); k++)
+        for (i = 0; i < NPARAM; i++)
+            if (REG[i].cls != MOD_NONE && t_eq(REG[i].page, ORDER[k]) && i != P_LDIV && i != P_L2DIV && i != P_DDIV)
+                dst_list[n_dst++] = (uint8_t)i;
+}
+
+static int dst_index(int id)             /* its place in dst_list (0 if it isn't one) */
+{
+    int k;
+    for (k = 0; k < n_dst; k++)
+        if (dst_list[k] == id)
+            return k;
+    return 0;
+}
+
+static void dst_label(int id, char *o)   /* "FX1:CUTOFF", "M3:DEPTH" */
+{
+    char t[8];
+    o[0] = 0;
+    if (id >= P_MD0 && id <= P_MDLAST) {
+        t_cat(o, "M");
+        t_int(t, id - P_MD0 + 1);
+        t_cat(o, t);
+        t_cat(o, ":DEPTH");
+        return;
+    }
+    t_cat(o, REG[id].page);
+    t_cat(o, ":");
+    t_cat(o, REG[id].name);
+}
+
+static int ctl_id(int c, int v)          /* the registry value a control shows (its matrix destination), or -1 */
+{
+    static const int8_t WF[] = {WF_ZOOM, WF_X, WF_Y, WF_FUNC, WF_MORPH, WF_DETAIL, WF_EDGE, WF_MORPH2};
+    if (c >= 0)
+        return ctl_param(c);
+    if (IS_WIN(c) && v >= 0)
+        return P_WIN(V_PW[v], WF[C_ZOOM - c]);
+    return -1;
 }
 
 static const char *ctl_name(int i)
@@ -683,6 +1108,7 @@ static const char *ctl_name(int i)
     case C_Y: return "Y";
     case C_FUNC: return "FUNCTION";
     case C_MORPH: return "MORPH";
+    case C_MORPH2: return "MORPH2";
     case C_DETAIL: return "DETAIL";
     case C_EDGE: return "EDGE";
     case C_THEME: return "THEME";
@@ -690,6 +1116,22 @@ static const char *ctl_name(int i)
     case C_SV_CUR: return "CURSOR";
     case C_SV_LET: return "LETTER";
     case C_SV_SPC: return "SPC/DEL";
+    case C_MROW: return "ROW";
+    case C_MSRC: return "SOURCE";
+    case C_MDST: {                       /* "TO FX1": the page here, the value's name in the cell */
+        static char t[16];
+        int id = row_id(&ES->mtx[fu.mrow]);
+        t[0] = 0;
+        t_cat(t, "TO ");
+        if (id >= P_MD0 && id <= P_MDLAST) {
+            char u[4] = {'M', (char)('1' + id - P_MD0), 0, 0};
+            t_cat(t, u);
+        } else if (id < NPARAM) {
+            t_cat(t, REG[id].page);
+        }
+        return t;
+    }
+    case C_MDEP: return "DEPTH";
     case C_SOON: return PG[fu.page].soon[i] ? PG[fu.page].soon[i] : "";
     case C_NONE: return "";
     }
@@ -700,49 +1142,41 @@ static void ctl_value(int i, char *o)
 {
     int c = PG[fu.page].ctl[i], v = page_view(fu.page);
     const fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
+    const pre_row_t *mr = &ES->mtx[fu.mrow];
     int is2d = w ? fr_is2d(w->func) : 0;
     o[0] = 0;
-    if (c <= C_ZOOM && c >= C_EDGE && !w)   /* a window's control, and no window */
+    if (IS_WIN(c) && !w)                 /* a window's control, and no window */
         return;
     switch (c) {
-    case C_ZOOM: {
-        float mag = f_exp2((float)w->zoom / (float)FR_ZOOM_PER_OCT);
-        t_cat(o, "x");
-        if (mag < 10.0f)
-            t_fix(o + 1, mag, 1, 0);
-        else if (mag < 1000.0f)
-            t_int(o + 1, (int32_t)(mag + 0.5f));
-        else if (mag < 1000000.0f) {
-            t_fix(o + 1, mag * 0.001f, mag < 10000.0f ? 1 : 0, 0);
-            t_cat(o, "K");
-        } else {
-            t_fix(o + 1, mag * 0.000001f, 1, 0);
-            t_cat(o, "M");
-        }
+    case C_ZOOM:                         /* the magnification as a power of 2: 2^3.25 */
+        t_cat(o, "2^");
+        t_fix(o + 2, (float)w->zoom / (float)FR_ZOOM_PER_OCT, 2, 0);
         break;
-    }
     case C_X:
         if (is2d)                        /* the window's centre on the real axis */
-            t_fix(o, fr_re_centre(w), w->zoom > 24 ? 4 : 3, 0);
+            t_fix(o, fr_re_centre(w), 4, 0);
         else                             /* the centre's place in the period */
-            t_fix(o, (float)(w->x >> 8) * (1.0f / 16777216.0f), 3, 0);
+            t_fix(o, (float)(w->x >> 8) * (1.0f / 16777216.0f), 4, 0);
         break;
     case C_Y:
         if (is2d) {
-            t_fix(o, w->y, w->zoom > 24 ? 4 : 3, 0);
+            t_fix(o, w->y, 4, 0);
             t_cat(o, "I");
-        } else {
-            t_fix(o, w->y, 2, 1);
+        } else {                         /* window heights, as a percentage */
+            t_fix(o, w->y * 100.0f, 1, 1);
+            t_cat(o, "%");
         }
         break;
     case C_FUNC:
         t_cat(o, FR_SHORT[w->func]);
         break;
     case C_MORPH:
-        t_int(o, w->morph);
+    case C_MORPH2:
+        t_fix(o, (float)(c == C_MORPH ? w->morph : w->morph2) * 0.1f, 1, 0);
+        t_cat(o, "%");
         break;
-    case C_DETAIL:
-        t_int(o, w->detail);
+    case C_DETAIL:                       /* octaves (1-D); the same tenths for 2-D */
+        t_fix(o, (float)w->detail * 0.1f, 1, 0);
         break;
     case C_EDGE:
         t_cat(o, is2d ? "--" : FR_EDGE_NAME[w->edge]);
@@ -765,13 +1199,35 @@ static void ctl_value(int i, char *o)
     case C_SV_SPC:
         t_cat(o, "+SPC -DEL");
         break;
+    case C_MROW:
+        t_int(o, fu.mrow + 1);
+        break;
+    case C_MSRC:
+        t_cat(o, SRC_NAME[mr->src < NMS ? mr->src : 0]);
+        break;
+    case C_MDST: {
+        int id = row_id(mr) < NPARAM ? row_id(mr) : P_PITCH;
+        t_cat(o, id >= P_MD0 && id <= P_MDLAST ? "DEPTH" : REG[id].name);
+        break;
+    }
+    case C_MDEP:
+        par_fmt(P_MD0, mr->depth, o);
+        break;
     case C_SOON:
         t_cat(o, "--");
         break;
     case C_NONE:
         break;
-    default:
-        par_fmt(ctl_param(c), pv(ES, ctl_param(c)), o);
+    default: {
+        int id = ctl_param(c);
+        par_fmt(id, pv(ES, id), o);
+        if (id == P_DDIV) {              /* longer than the delay holds: halved, and marked */
+            int h;
+            sync_time(pv(ES, id), (float)glob[P_TEMPO], &h);
+            if (h)
+                t_cat(o, h == 1 ? " HALF" : h == 2 ? " QTR" : " /8");
+        }
+    }
     }
 }
 
@@ -801,20 +1257,24 @@ void app_say(const char *a, const char *b)
 }
 
 /* ================================================================== input */
-static void view_changed(int v)
+static void view_changed(int v)          /* (the jobs see the new view next and take the cheapest path to it) */
 {
-    ES->vdirty[v] = 1;
+    (void)v;
     ES->dirty = 1;
     fu.redraw |= RD_ALL;
 }
 
 static void param_changed(int id)
 {
-    slot_apply(ES);
-    if (REG[id].scope == SC_GLOBAL)      /* the clock, the screen: the settings, not the preset */
+    int s;
+    if (REG[id].scope == SC_GLOBAL) {    /* the clock, the screen: the settings, not the preset; every slot */
+        for (s = 0; s < NSLOTS; s++)
+            slot_apply(&slot[s]);
         settings_touch();
-    else
+    } else {
+        slot_apply(ES);
         ES->dirty = 1;
+    }
     fu.redraw |= RD_ALL;
     if (id == P_ASTEPS)
         ES->vdirty[V_ARP] = 1;
@@ -889,10 +1349,36 @@ static void save_turn(int c, int32_t d)
     fu.redraw |= RD_MAIN;
 }
 
+static void matrix_turn(int c, int32_t d, int mult)   /* the MATRIX page: the row, and its source, dest and depth */
+{
+    pre_row_t *r = &ES->mtx[fu.mrow];
+    switch (c) {
+    case C_MROW:
+        fu.mrow = (uint8_t)clampi(fu.mrow + d, 0, PRE_ROWS - 1);
+        fu.redraw |= RD_ALL;
+        return;
+    case C_MSRC:
+        r->src = (uint8_t)((r->src + (uint32_t)(d % NMS + NMS)) % NMS);
+        break;
+    case C_MDST: {
+        int id = dst_list[clampi(dst_index(row_id(r)) + d * (mult < 4 ? mult : 4), 0, n_dst - 1)];
+        r->dst_lo = (uint8_t)(id & 0xFF);
+        r->dst_hi = (uint8_t)(id >> 8);
+        break;
+    }
+    case C_MDEP:
+        r->depth = (int8_t)par_step(P_MD0, r->depth, d, mult);
+        break;
+    }
+    slot_apply(ES);
+    ES->dirty = 1;
+    fu.redraw |= RD_ALL;
+}
+
 static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mult (1, 4 or 16) */
 {
     int c = PG[fu.page].ctl[i], v = page_view(fu.page);
-    int m4 = mult < 4 ? mult : 4, m16 = mult;
+    int m16 = mult;
     fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
     if (c == C_NONE)
         return;
@@ -907,8 +1393,12 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
         fu.redraw |= RD_ALL;
         return;
     }
-    if (c <= C_SV_SLOT && c >= C_SV_SPC) {   /* the SAVE page */
+    if (IS_SV(c)) {                      /* the SAVE page */
         save_turn(c, d);
+        return;
+    }
+    if (IS_MTX(c)) {
+        matrix_turn(c, d, mult);
         return;
     }
     if (c >= 0) {                        /* a parameter */
@@ -921,38 +1411,33 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
     }
     if (!w)
         return;
-    switch (c) {                         /* a window: a slow detent is the finest step, a fast spin up to 4 or 16 */
-    case C_ZOOM: {                       /* a quarter octave a detent */
-        int z = w->zoom + d * m4, zm = fr_zoom_max(w->func);
-        w->zoom = (int16_t)(z < 0 ? 0 : z > zm ? zm : z);
+    /* a window (section 6.11): a slow detent is the finest step, a fast spin 16 of them */
+    switch (c) {
+    case C_ZOOM:                         /* 1/16 octave */
+        w->zoom = (int16_t)clampi(w->zoom + d * m16, 0, fr_zoom_max(w->func));
         break;
-    }
-    case C_X: {                          /* a 256th of the window a detent */
-        float width = f_exp2(-(float)w->zoom / (float)FR_ZOOM_PER_OCT);
-        w->x += (uint32_t)(int32_t)((float)(d * m16) * width * (1.0f / 256.0f) * F_Q32);
+    case C_X:                            /* one table sample: 1/1024 of the window */
+        w->x += (uint32_t)(int32_t)(d * m16) * x_step(w, SYN_TABLE);
         break;
-    }
     case C_Y:
-        if (fr_is2d(w->func)) {          /* the scanline: a 256th of the window's width */
-            float width = 4.0f * f_exp2(-(float)w->zoom / (float)FR_ZOOM_PER_OCT);
-            w->y = f_clamp(w->y + (float)(d * m16) * width * (1.0f / 256.0f), -2.0f, 2.0f);
-        } else {                         /* a 64th of the window's height */
-            w->y = f_clamp(w->y + (float)(d * m16) * (1.0f / 64.0f), -8.0f, 8.0f);
-        }
+        if (fr_is2d(w->func))            /* the scanline: 1/1024 of the window's width */
+            w->y = f_clamp(w->y + (float)(d * m16) * (4.0f / 1024.0f) *
+                                      f_exp2(-(float)w->zoom / (float)FR_ZOOM_PER_OCT), -2.0f, 2.0f);
+        else                             /* 1/256 of the window's height */
+            w->y = f_clamp(w->y + (float)(d * m16) * (1.0f / 256.0f), -8.0f, 8.0f);
         break;
     case C_FUNC:
         fr_defaults(w, (int)((w->func + (uint32_t)(d % FR_NFUNC + FR_NFUNC)) % FR_NFUNC));
         break;
-    case C_MORPH: {
-        int m = w->morph + d * m4;
-        w->morph = (uint8_t)(m < 0 ? 0 : m > 100 ? 100 : m);
+    case C_MORPH:                        /* 0.1 % */
+        w->morph = (uint16_t)clampi(w->morph + d * m16, 0, FR_MORPH_MAX);
         break;
-    }
-    case C_DETAIL: {
-        int m = w->detail + d;
-        w->detail = (uint8_t)(m < 0 ? 0 : m > FR_DETAIL_MAX ? FR_DETAIL_MAX : m);
+    case C_MORPH2:
+        w->morph2 = (uint16_t)clampi(w->morph2 + d * m16, 0, FR_MORPH_MAX);
         break;
-    }
+    case C_DETAIL:                       /* a tenth of an octave */
+        w->detail = (uint8_t)clampi(w->detail + d * m16, 0, FR_DETAIL_MAX);
+        break;
     case C_EDGE:
         w->edge = (uint8_t)((w->edge + (uint32_t)(d % FR_NEDGE + FR_NEDGE)) % FR_NEDGE);
         break;
@@ -1135,15 +1620,10 @@ static void transport(void)              /* PLAY: the one transport, every slot 
 
 static void toggle(int id)               /* a long press: an on/off value */
 {
-    static const uint8_t SOON_ON[] = {P_CHO_ON, P_MTX_ON, P_ENV2_ON, P_LFO2_ON};
-    int on = !pv(ES, id), k;
-    const char *what = on ? "ON" : id == P_FLT_ON ? "BYPASS" : "OFF";
+    int on = !pv(ES, id);
     pset(ES, id, on);
     param_changed(id);
-    for (k = 0; k < (int)sizeof SOON_ON; k++)
-        if (SOON_ON[k] == id)
-            what = on ? "ON - COMING IN V2" : "OFF - COMING IN V2";
-    app_say(REG[id].name, what);
+    app_say(REG[id].name, on ? "ON" : id == P_FLT_ON ? "BYPASS" : "OFF");
 }
 
 static void long_press(int b)
@@ -1246,6 +1726,14 @@ static void input(void)
         } else if (!(keys & bit) && (fu.keys & bit)) {
             synth_event(fu.key_slot[k], EV_NOTE_OFF, fu.key_note[k], 0);
         }
+    }
+    {                                    /* the pressure: the hardest-pressed held key (the matrix's PRESS) */
+        uint32_t pr = 0, p;
+        for (k = 0; k < NKEYS; k++)
+            if (keys >> k & 1u && (p = touch_pressure(k)) > pr)
+                pr = p;
+        if (pr != fu.press && synth_event(ed_slot, EV_PRESS, (int32_t)pr, 0))
+            fu.press = (uint8_t)pr;
     }
     for (k = 0; k < NB; k++) {
         uint32_t on = btn >> k & 1u, was = fu.btn >> k & 1u;
@@ -1397,14 +1885,15 @@ static uint16_t mini_rgb(uint32_t b)     /* the minimap's ramp: dark blue to whi
 
 static void draw_minimap(int v)
 {
-    const fr_view_t *w = &ES->view[v];
+    const fr_view_t *w = ES->win[v].valid ? &ES->win[v].have : &ES->view[v];   /* (what plays) */
     const int32_t mw = 64, mh = 40, x0 = 240 - 64 - 3, y0 = 3;
     float re0, re1, it, ib, wr0, wr1, wim;
     int32_t x, y, sx0, sx1, sy;
-    if (fu.mini_func != w->func || fu.mini_morph != w->morph) {
-        fr_overview(w->func, w->morph, fu.mini, mw, mh);
+    if (fu.mini_func != w->func || fu.mini_morph != w->morph || fu.mini_morph2 != w->morph2) {
+        fr_overview(w, fu.mini, mw, mh);
         fu.mini_func = w->func;
-        fu.mini_morph = w->morph;
+        fu.mini_morph = (int16_t)w->morph;
+        fu.mini_morph2 = (int16_t)w->morph2;
     }
     cv_rect(x0 - 1, y0 - 1, mw + 2, mh + 2, C_LINE);
     for (y = 0; y < mh; y++)
@@ -1478,7 +1967,7 @@ static void note_text(int note, char *o)
 static void draw_view_area(int v, int dim)
 {
     const int32_t h = MAIN_H, mid = h / 2, amp = h / 2 - 6;
-    const fr_view_t *w = &ES->view[v];
+    const fr_view_t *w = ES->win[v].valid ? &ES->win[v].have : &ES->view[v];
     int is2d = fr_is2d(w->func), steps = v == V_ARP || v == V_SEQ;
     /* the window: its edges, the centre line, quarters */
     hline_dotted(mid, 3, C_DIM);
@@ -1502,22 +1991,24 @@ static void draw_view_area(int v, int dim)
             cv_text(4, 2, &FONT_B, t, C_WHITE);
         }
     }
-    if (v == V_LFO) {                    /* the LFO's position on its curve */
-        int32_t x = (int32_t)(syn_st[ed_slot].lfo_phase * 240.0f), y = wy((int32_t)(syn_st[ed_slot].lfo_val * 127.0f), mid, amp);
+    if (v == V_LFO || v == V_LFO2) {     /* the LFO's position on its curve */
+        int k = v - V_LFO;
+        int32_t x = (int32_t)(syn_st[ed_slot].lfo_phase[k] * 240.0f);
+        int32_t y = wy((int32_t)(syn_st[ed_slot].lfo_val[k] * 127.0f), mid, amp);
         vline_dotted(x, mid - amp, mid + amp, 2, C_GRAY);
         cv_rect(x - 2, y - 2, 5, 5, C_WHITE);
     }
     if (is2d)
         draw_minimap(v);
-    if (v == V_OSC && job.busy)          /* evaluating: how far */
+    if (v == V_OSC && job.busy && job.slot == ed_slot)   /* evaluating: how far */
         cv_rect(0, h - 2, (int32_t)(job.pos * 240u / SYN_TABLE), 2, C_AMB);
 }
 
-static void draw_env(void)
+static void draw_env(int ia, int id, int is, int ir)   /* an ADSR: ENV1's or ENV2's values */
 {
     const int32_t top = 14, bot = MAIN_H - 14, h = bot - top;
-    float a = time_of(pv(ES, P_ATK)), d = time_of(pv(ES, P_DEC)), r = time_of(pv(ES, P_REL));
-    float s = (float)pv(ES, P_SUS) * 0.01f;
+    float a = time_of(pv(ES, ia)), d = time_of(pv(ES, id)), r = time_of(pv(ES, ir));
+    float s = (float)pv(ES, is) * 0.01f;
     int32_t xa = 10 + (int32_t)(f_sqrt(a) * 48.0f), xd = xa + 4 + (int32_t)(f_sqrt(d) * 48.0f);
     int32_t xs = xd + 40, xr = xs + 4 + (int32_t)(f_sqrt(r) * 48.0f), ys = bot - (int32_t)(s * (float)h);
     cv_rect(0, bot + 1, 240, 1, C_LINE);
@@ -1583,24 +2074,6 @@ static void draw_off_tag(void)           /* "ARP OFF: HOLD ARP", where the page'
     cv_text(5, MAIN_H - 16, &FONT_XS, t, C_GRAY);
 }
 
-static void draw_soon(void)              /* a page a later phase builds */
-{
-    char t[32], u[8];
-    const page_t *pg = &PG[fu.page];
-    t[0] = 0;
-    t_cat(t, pg->title);
-    t_cat(t, " ");
-    t_cat(t, pg->sub);
-    text_centre(46, &FONT_S, t, C_GRAY);
-    text_centre(68, &FONT_M, "COMING IN V2", C_HI);
-    t[0] = 0;
-    t_cat(t, "PHASE ");
-    t_int(u, pg->phase);
-    t_cat(t, u);
-    t_cat(t, " OF THE PLAN");
-    text_centre(100, &FONT_XS, t, C_DIM);
-}
-
 static void draw_home(void)              /* the preset, large; the oscillator's waveform below (phase 6: a scope) */
 {
     char t[8];
@@ -1655,17 +2128,28 @@ static void draw_save(void)              /* the name, a letter to a cell, the cu
     text_centre(126, &FONT_XS, "ANY PAGE BUTTON LEAVES WITHOUT SAVING", C_DIM);
 }
 
-static void draw_filter(void)            /* FX1: the low-pass response, 20 Hz .. 20 kHz, +12 .. -36 dB */
+static void draw_filter(void)            /* FX1: the filter's response, 20 Hz .. 20 kHz, +12 .. -36 dB */
 {
     const int32_t top = 8, h = 110;
     float fc = cut_of(pv(ES, P_CUT)), k = 2.0f - 1.9f * (float)pv(ES, P_RES) * 0.01f;
-    int32_t x, py = 0, xc, on = pv(ES, P_FLT_ON);
+    int32_t x, py = 0, xc, on = pv(ES, P_FLT_ON), ft = pd(ES, P_FTYPE);
     char t[40], u[16];
-    for (x = 0; x < 240; x++) {
-        float f = 20.0f * f_exp2((float)x * (10.0f / 240.0f)), wv = f / fc;
-        float den = (1.0f - wv * wv) * (1.0f - wv * wv) + (wv * k) * (wv * k);
-        float db = on ? -10.0f * 0.30103f * f_log2(den > 1e-9f ? den : 1e-9f) : 0.0f;
-        int32_t y = top + (int32_t)((12.0f - db) * (float)h / 48.0f);
+    for (x = 0; x < 240; x++) {          /* the state-variable filter's outputs: |H|^2 = num / den */
+        float f = 20.0f * f_exp2((float)x * (10.0f / 240.0f)), wv = f / fc, w2 = wv * wv;
+        float den = (1.0f - w2) * (1.0f - w2) + (wv * k) * (wv * k), num = 1.0f, db;
+        int32_t y;
+        switch (ft) {
+        case FT_HIGH: num = w2 * w2; break;
+        case FT_BAND: num = (wv * k) * (wv * k); break;
+        case FT_NOTCH: num = (1.0f - w2) * (1.0f - w2); break;
+        case FT_PEAK: num = (1.0f + w2) * (1.0f + w2); break;
+        }
+        num = num > 1e-9f ? num : 1e-9f;
+        den = den > 1e-9f ? den : 1e-9f;
+        db = on ? 10.0f * 0.30103f * (f_log2(num) - f_log2(den)) : 0.0f;
+        if (ft == FT_LOW24 && on)        /* two in series */
+            db *= 2.0f;
+        y = top + (int32_t)((12.0f - db) * (float)h / 48.0f);
         y = y < top ? top : y > top + h ? top + h : y;
         cv_rect(x, y, 1, top + h - y + 1, C_LINE);
         if (x)
@@ -1676,11 +2160,9 @@ static void draw_filter(void)            /* FX1: the low-pass response, 20 Hz ..
     vline_dotted(xc, top, top + h, 3, on ? C_WHITE : C_DIM);
     hline_dotted(top + h / 4, 6, C_DIM);   /* 0 dB */
     t[0] = 0;
-    t_cat(t, "DRIVE ");
+    t_cat(t, FTYPE_NAME[ft % 6]);
+    t_cat(t, "   DRIVE ");
     par_fmt(P_DRIVE, pv(ES, P_DRIVE), u);
-    t_cat(t, u);
-    t_cat(t, "   FLT ENV ");
-    par_fmt(P_FENV, pv(ES, P_FENV), u);
     t_cat(t, u);
     cv_text(6, top + h + 12, &FONT_XS, t, C_GRAY);
 }
@@ -1688,10 +2170,11 @@ static void draw_filter(void)            /* FX1: the low-pass response, 20 Hz ..
 static void draw_delay(void)             /* FX2: the repeats over two seconds, each bar its level */
 {
     const int32_t base = 120, h = 96;
-    float tm = dms_of(pv(ES, P_DTIME)) * 0.001f, fb = (float)pv(ES, P_DFB) * 0.01f;
-    float mix = (float)pv(ES, P_DMIX) * 0.01f, a = mix;
-    int on = pv(ES, P_DLY_ON), k;
+    int sync = pv(ES, P_DSYNC), halved = 0, on = pv(ES, P_DLY_ON), k;
+    float tm = sync ? sync_time(pd(ES, P_DDIV), (float)glob[P_TEMPO], &halved) : dms_of(pv(ES, P_DTIME)) * 0.001f;
+    float fb = (float)pv(ES, P_DFB) * 0.01f, a = (float)pv(ES, P_DMIX) * 0.01f;
     uint16_t c = on ? C_HI : C_DIM;
+    char t[40], u[12];
     cv_rect(0, base + 1, 240, 1, C_LINE);
     vline_dotted(120, base - h, base, 4, C_LINE);   /* 1 s */
     cv_text(2, base + 5, &FONT_T, "0", C_GRAY);
@@ -1704,6 +2187,69 @@ static void draw_delay(void)             /* FX2: the repeats over two seconds, e
             break;
         cv_rect(x, base - bh, 3, bh, c);
         a *= fb;
+    }
+    if (sync) {                          /* the division at the tempo, and whether it was halved to fit */
+        t[0] = 0;
+        t_cat(t, SYN_DIV_NAME[pd(ES, P_DDIV) % SYN_NDIV]);
+        t_cat(t, " = ");
+        t_int(u, (int32_t)(tm * 1000.0f + 0.5f));
+        t_cat(t, u);
+        t_cat(t, halved ? " MS (HALVED TO FIT)" : " MS");
+        cv_text(10, 4, &FONT_XS, t, C_GRAY);
+    }
+}
+
+static void draw_chorus(void)            /* FX3: each tap's delay over one cycle of the chorus's LFO */
+{
+    const int32_t top = 14, h = 100;
+    int fl = pv(ES, P_CTYPE) == CHO_FLANGER, on = pv(ES, P_CHO_ON), taps = fl ? 1 : 3, k;
+    float depth = (float)pv(ES, P_CDEPTH) * 0.01f, maxd = fl ? 0.006f : 0.020f;
+    int32_t x, py[3] = {0, 0, 0};
+    cv_rect(0, top + h + 1, 240, 1, C_LINE);
+    hline_dotted(top, 4, C_LINE);
+    for (x = 0; x < 240; x++)
+        for (k = 0; k < taps; k++) {     /* (as the render's chorus_delay) */
+            float ph = (float)x / 240.0f + (float)k / 3.0f, uu = 0.5f + 0.5f * f_sin_turn(ph);
+            float dl = fl ? 0.0003f + 0.0057f * uu * depth : 0.007f + 0.013f * uu * depth;
+            int32_t y = top + h - (int32_t)(dl / maxd * (float)h);
+            if (x)
+                cv_line(x - 1, py[k], x, y, on ? (k ? C_AMB : C_HI) : C_DIM);
+            py[k] = y;
+        }
+    cv_text(6, top + h + 6, &FONT_XS, fl ? "FLANGER 0.3-6 MS, FEEDBACK" : "CHORUS 3 TAPS 7-20 MS, STEREO", C_GRAY);
+}
+
+static void draw_matrix(void)            /* MATRIX: the 8 rows; the edited one lit; each row's amount now */
+{
+    int i, si = ed_slot, on = pv(ES, P_MTX_ON);
+    char t[32], u[16];
+    for (i = 0; i < PRE_ROWS; i++) {
+        const pre_row_t *r = &ES->mtx[i];
+        int32_t y = 3 + i * 19, x;
+        int off = r->src == MS_OFF || r->src >= NMS, id = row_id(r);
+        uint16_t c = off ? C_DIM : on ? C_WHITE : C_GRAY;
+        if (i == fu.mrow)
+            cv_rect(0, y - 2, 240, 18, C_LINE);
+        t_int(t, i + 1);
+        cv_text(4, y, &FONT_XS, t, i == fu.mrow ? C_HI : C_GRAY);
+        cv_text(18, y, &FONT_XS, off ? "OFF" : SRC_NAME[r->src], c);
+        if (off)
+            continue;
+        cv_text(64, y, &FONT_XS, ">", C_GRAY);
+        dst_label(id < NPARAM ? id : P_PITCH, t);
+        cv_text(76, y, &FONT_XS, t, c);
+        par_fmt(P_MD0, r->depth, u);
+        cv_text(200 - text_w(&FONT_XS, u), y, &FONT_XS, u, c);
+        {                                /* the amount now: source x depth, from the centre */
+            float a = f_clamp(syn_st[si].src[r->src] * syn_st[si].depth[i], -1.0f, 1.0f);
+            int32_t len = (int32_t)(a * 16.0f);
+            x = 220;
+            cv_rect(x, y + 12, 1, 3, C_GRAY);
+            if (len > 0)
+                cv_rect(x, y + 5, len, 6, on ? C_HI : C_DIM);
+            else if (len < 0)
+                cv_rect(x + len, y + 5, -len, 6, on ? C_AMB : C_DIM);
+        }
     }
 }
 
@@ -1870,14 +2416,15 @@ static void draw_main(void)
         break;
     case PG_FX1: draw_filter(); break;
     case PG_FX2: draw_delay(); break;
-    case PG_ENV1: draw_env(); break;
+    case PG_FX3: draw_chorus(); break;
+    case PG_MTX: draw_matrix(); break;
+    case PG_ENV1: draw_env(P_ATK, P_DEC, P_SUS, P_REL); break;
+    case PG_ENV2: draw_env(P_E2A, P_E2D, P_E2S, P_E2R); break;
     case PG_GLO1: draw_glo(); break;
     case PG_GLO2: draw_glo2(); break;
     default:
-        if (PG[p].phase || v < 0)
-            draw_soon();
-        else
-            draw_view_area(v, p == PG_ARP_SET || p == PG_SEQ_SET || p == PG_LFO1_SET);
+        if (v >= 0)
+            draw_view_area(v, p == PG_ARP_SET || p == PG_SEQ_SET || p == PG_LFO1_SET || p == PG_LFO2_SET);
         break;
     }
     draw_off_tag();
@@ -1900,15 +2447,33 @@ static void draw_foot(void)
         cv_text(x + 5, 3, &FONT_T, k, C_DIM);
         cv_text(x + 19, 3, &FONT_T, ctl_name(i), soon ? C_DIM : C_GRAY);
         ctl_value(i, u);                 /* (a long value in the small font: the cell is 60 wide) */
+        {
+            int n = 0;
+            while (u[n])
+                n++;
+            while (n > 1 && text_w(&FONT_XS, u) > 55)
+                u[--n] = 0;
+        }
         cv_text(x + 5, text_w(&FONT_S, u) > 53 ? 20 : 17, text_w(&FONT_S, u) > 53 ? &FONT_XS : &FONT_S, u,
                 soon ? C_DIM : lit ? C_WHITE : C_HI);
+        {                                /* modulated (section 3.2): a bar for the matrix's offset now */
+            int id = ctl_id(PG[fu.page].ctl[i], page_view(fu.page));
+            if (id >= 0 && mod_routed(ES, id)) {
+                int32_t len = (int32_t)(f_clamp(mod_sum(ES, id), -1.0f, 1.0f) * 26.0f);
+                cv_rect(x + 30, FOOT_H - 4, 1, 3, C_GRAY);
+                if (len > 0)
+                    cv_rect(x + 31, FOOT_H - 3, len, 2, C_AMB);
+                else if (len < 0)
+                    cv_rect(x + 30 + len, FOOT_H - 3, -len, 2, C_AMB);
+            }
+        }
     }
     cv_blit(0, FOOT_Y);
 }
 
 /* ================================================================ contract */
-#define DELAY_N 16384u                   /* a slot's delay line: 371 ms */
-static float fz_delay[NSLOTS * DELAY_N] PLAT_POOL;
+static int16_t fz_delay[NSLOTS * SYN_DLY_N] PLAT_POOL;   /* each slot's delay line: int16 at 22.05 kHz, 743 ms */
+static float fz_cho[NSLOTS * SYN_CHO_N] PLAT_POOL;       /* each slot's chorus line: 23 ms */
 
 static void midi_out_cb(int s, int on, int note, int vel)   /* the render's notes, to USB: slot s on channel s + 1 */
 {
@@ -1937,6 +2502,9 @@ static void midi_in(void)                /* in the render: the packets that came
             break;
         case 0xE0u:
             synth_event_now(s, EV_BEND, (int32_t)(d1 | d2 << 7), 0);
+            break;
+        case 0xD0u:                      /* channel pressure: the matrix's PRESS */
+            synth_event_now(s, EV_PRESS, (int32_t)d1, 0);
             break;
         case 0xB0u:
             if (d1 == 123u || d1 == 120u)
@@ -2003,13 +2571,17 @@ static void load_all(void)               /* the settings, the names and the slot
 void app_init(void)
 {
     int v, s;
+    dst_init();
     load_all();
-    synth_init(fz_delay, DELAY_N);
+    synth_init(fz_delay, fz_cho);
     for (s = 0; s < NSLOTS; s++) {
         synth_defaults(&syn_par[s]);
+        disc_init(&slot[s]);
         slot_apply(&slot[s]);
-        for (v = 0; v < NVIEW; v++)
+        for (v = 0; v < NVIEW; v++) {
             slot[s].vdirty[v] = 1;
+            slot[s].want[v] = slot[s].view[v];
+        }
     }
     syn_midi_out = midi_out_cb;
     themes_init();
@@ -2062,6 +2634,7 @@ void app_frame(void)
     uint8_t snd = 0;
     input();
     v = page_view(fu.page);
+    mod_frame();
     if (jobs_run(4u))
         fu.redraw |= RD_MAIN;
     if (job.busy && job.slot == ed_slot && v == V_OSC)   /* the progress bar */
@@ -2082,9 +2655,18 @@ void app_frame(void)
         fu.sounding = snd;
         fu.redraw |= RD_TOP;
     }
-    if (v == V_LFO && now - fu.last_anim >= 33u) {   /* the LFO's dot, 30 times a second */
-        fu.last_anim = now;
+    if ((v == V_LFO || v == V_LFO2 || fu.page == PG_MTX) && now - fu.last_anim >= 33u) {
+        fu.last_anim = now;              /* the LFO's dot, the matrix's amounts: 30 times a second */
         fu.redraw |= RD_MAIN;
+    }
+    if (pv(ES, P_MTX_ON) && now - fu.last_mod >= 50u) {   /* the footer's modulation bars, 20 times a second */
+        int k, any = 0;
+        for (k = 0; k < 4; k++)
+            any |= ctl_id(PG[fu.page].ctl[k], v) >= 0 && mod_routed(ES, ctl_id(PG[fu.page].ctl[k], v));
+        if (any) {
+            fu.last_mod = now;
+            fu.redraw |= RD_FOOT;
+        }
     }
     if (fu.page == PG_GLO2 && now - fu.last_anim >= 500u) {   /* the CPU meter, twice a second */
         fu.last_anim = now;
@@ -2158,6 +2740,7 @@ void app_backup_restored(void)           /* everything from the flash again, as 
 
 #ifdef PLAT_HOST
 static int name_is(const char *a, const char *b) { return t_eq(a, b); }
+static uint32_t mark_slide, mark_refin, mark_full;
 
 int app_expect(const char *what, int *got)
 {
@@ -2228,6 +2811,65 @@ int app_expect(const char *what, int *got)
     }
     else if (!strcmp(what, "cpu_meter"))  /* the meter has run: a peak was published */
         *got = cpu_peak > 0.0f;
+    else if (!strcmp(what, "morph"))     /* the oscillator's window */
+        *got = ES->view[V_OSC].morph;
+    else if (!strcmp(what, "morph2"))
+        *got = ES->view[V_OSC].morph2;
+    else if (!strcmp(what, "detail"))
+        *got = ES->view[V_OSC].detail;
+    else if (!strcmp(what, "edge"))
+        *got = ES->view[V_OSC].edge;
+    else if (!strcmp(what, "xstep"))     /* X's place in table samples from 0 */
+        *got = (int)((int32_t)ES->view[V_OSC].x / (int32_t)x_step(&ES->view[V_OSC], SYN_TABLE));
+    else if (!strcmp(what, "lfo2_func"))
+        *got = ES->view[V_LFO2].func;
+    else if (!strcmp(what, "mrow"))
+        *got = fu.mrow;
+    else if (!strcmp(what, "row_src"))   /* the MATRIX page's row */
+        *got = ES->mtx[fu.mrow].src;
+    else if (!strcmp(what, "row_dst"))
+        *got = row_id(&ES->mtx[fu.mrow]);
+    else if (!strcmp(what, "row_depth"))
+        *got = ES->mtx[fu.mrow].depth;
+    else if (!strcmp(what, "row_md"))    /* ... as compiled for the render */
+        *got = syn_par[ed_slot].row[fu.mrow].dst;
+    else if (!strncmp(what, "eff_", 4))  /* eff_N: value N as the matrix moves it now (the main loop's lists) */
+        *got = pd(ES, atoi(what + 4));
+    else if (!strcmp(what, "dly_ms"))    /* the delay time the engine has */
+        *got = (int)(syn_par[ed_slot].dly_time * 1000.0f + 0.5f);
+    else if (!strcmp(what, "ftype"))
+        *got = syn_par[ed_slot].ftype;
+    else if (!strcmp(what, "level"))     /* LEVEL as the engine has it, x100 */
+        *got = (int)(syn_par[ed_slot].level * 100.0f + 0.5f);
+    else if (!strcmp(what, "glide_ms"))
+        *got = (int)(syn_par[ed_slot].glide * 1000.0f + 0.5f);
+    else if (!strcmp(what, "lfo_phase2"))   /* LFO2's start phase in degrees */
+        *got = (int)(syn_par[ed_slot].lfo_phase[1] * 360.0f + 0.5f);
+    else if (!strcmp(what, "press"))
+        *got = fu.press;
+    else if (!strcmp(what, "mark")) {    /* (counts from here: n_slide, n_refin, n_full) */
+        mark_slide = n_slide;
+        mark_refin = n_refin;
+        mark_full = n_full;
+        *got = 0;
+    } else if (!strcmp(what, "n_slide"))   /* the window paths taken since the mark */
+        *got = (int)(n_slide - mark_slide);
+    else if (!strcmp(what, "n_refin"))
+        *got = (int)(n_refin - mark_refin);
+    else if (!strcmp(what, "n_full"))
+        *got = (int)(n_full - mark_full);
+    else if (!strncmp(what, "rdepth_", 7))   /* row N's depth now, as the render has it (%) */
+        *got = iround(syn_st[ed_slot].depth[atoi(what + 7) & 7] * 100.0f);
+    else if (!strcmp(what, "dst_index"))     /* the MATRIX row's destination's place in the list */
+        *got = dst_index(row_id(&ES->mtx[fu.mrow]));
+    else if (!strcmp(what, "n_dst"))
+        *got = n_dst;
+    else if (!strcmp(what, "held"))      /* the oscillator's placement is held (a slide moved it) */
+        *got = ES->win[V_OSC].held;
+    else if (!strcmp(what, "osc_busy"))  /* a full build of the oscillator is running */
+        *got = job.busy;
+    else if (!strcmp(what, "osc_have_x"))   /* the built window's X, in table samples from 0 */
+        *got = (int)((int32_t)ES->win[V_OSC].have.x / (int32_t)x_step(&ES->win[V_OSC].have, SYN_TABLE));
     else if (what[0] == 'p' && what[1] >= '0' && what[1] <= '9' && atoi(what + 1) < NPARAM)
         *got = pv(ES, atoi(what + 1));   /* pN: registry value N of the edited slot (or the global) */
     else
@@ -2245,8 +2887,20 @@ void app_host_v1store(void)
     st.magic = V1_MAGIC;
     st.nparam = V1_NPARAM;
     st.size = (uint16_t)((V1_HEAD + 2u * V1_NPARAM + 3u) & ~3u);   /* (v1's struct, padded to 4 bytes) */
-    for (i = 0; i < NVIEW; i++)
-        st.view[i] = tmp.view[i];
+    for (i = 0; i < 4; i++) {            /* v1's 16-byte window: zoom in quarter octaves, MORPH 0..100, DETAIL 0..10 */
+        static const uint8_t V1V[4] = {V_OSC, V_LFO, V_ARP, V_SEQ};
+        const fr_view_t *w = &tmp.view[V1V[i]];
+        int16_t z = (int16_t)(w->zoom / 4);
+        uint8_t *b = st.view[i];
+        __builtin_memset(b, 0, 16);
+        __builtin_memcpy(b, &w->x, 4);
+        __builtin_memcpy(b + 4, &w->y, 4);
+        __builtin_memcpy(b + 8, &z, 2);
+        b[10] = w->func;
+        b[11] = w->edge;
+        b[12] = (uint8_t)(w->morph / 10);
+        b[13] = (uint8_t)(w->detail / 10);
+    }
     for (i = 0; i < V1_NPARAM; i++)
         st.p[i] = REG[i].def;
     st.p[P_AMODE] = ARP_LATCH;

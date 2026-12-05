@@ -24,9 +24,9 @@ key 11 up
 key 14 up
 frames 60
 recstop 0.02
-# zoom in 4 octaves (4 detents at once: a fast spin, a quarter octave times 4 each), pan right, move up slowly
+# zoom in 4 octaves (4 detents at once: a fast spin, 1/16 octave times 16 each), pan right, move up slowly
 enc K1 4
-expect zoom 16
+expect zoom 64
 enc K2 3
 enc K3 6 slow
 frames 12
@@ -39,9 +39,9 @@ frames 40
 recstop 0.02
 # a slow detent: the finest step
 enc K1 -1 slow
-expect zoom 15
+expect zoom 63
 enc K1 1 slow
-expect zoom 16
+expect zoom 64
 # EDIT again: EDIT2, every function in turn (K4), a note on each
 press EDIT
 expect page 18

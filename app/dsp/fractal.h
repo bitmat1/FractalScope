@@ -16,21 +16,24 @@
 enum { FR_WEIER, FR_TAKAGI, FR_CANTOR, FR_RIEMANN, FR_FBM, FR_MANDEL, FR_JULIA, FR_SHIP, FR_NFUNC };
 enum { FR_FOLD, FR_CLIP, FR_WRAP, FR_NEDGE };
 
-#define FR_ZOOM_PER_OCT 4              /* zoom steps per octave */
-#define FR_DETAIL_MAX 10
-#define FR_DETAIL_DEFAULT 6
+#define FR_ZOOM_PER_OCT 16             /* zoom steps per octave (v1: 4) */
+#define FR_DETAIL_MAX 100              /* tenths of an octave (1-D) or about 2.4 iterations a step (2-D); v1: 0..10 */
+#define FR_DETAIL_DEFAULT 60
+#define FR_MORPH_MAX 1000              /* MORPH and MORPH2: 0.1 % steps (v1 MORPH: 0..100) */
 #define FR_COLS 240                    /* screen columns of the view */
 #define FR_MAX_OCT 32
 #define FR_RIEMANN_MAX 160
 
-typedef struct {
+typedef struct {                       /* v2's window (docs/PLAN-V2.md section 6.11): 20 bytes, stored in presets */
     uint32_t x;                        /* window centre: Q32 of the period (1-D); of 4.0 on the real axis (2-D) */
     float y;                           /* 1-D: window heights from the mean; 2-D: the scanline's imaginary part */
-    int16_t zoom;                      /* 0 .. fr_zoom_max(func): window width = 2^(-zoom/4) */
+    int16_t zoom;                      /* 0 .. fr_zoom_max(func): window width = 2^(-zoom/16) */
+    uint16_t morph;                    /* 0..1000: the function's own shape parameter */
+    uint16_t morph2;                   /* 0..1000: its second (section 6.6) */
+    uint16_t rsv2;
     uint8_t func, edge;
-    uint8_t morph;                     /* 0..100: the function's own shape parameter */
-    uint8_t detail;                    /* 0..10: octaves (1-D) or iterations (2-D); FR_DETAIL_DEFAULT = full */
-    uint8_t rsv[2];
+    uint8_t detail;                    /* 0..100: tenths of an octave (1-D) or iterations (2-D); 60 = full */
+    uint8_t rsv;
 } fr_view_t;
 
 typedef struct {                       /* a view, prepared for evaluation */
@@ -41,6 +44,15 @@ typedef struct {                       /* a view, prepared for evaluation */
     int oct;                           /* terms / octaves / levels */
     float amp[FR_MAX_OCT + 1];
     uint32_t mul[FR_MAX_OCT + 1];
+    float amp2[FR_MAX_OCT + 1];        /* MORPH2's second series (Weierstrass: the next base), weighted w2 */
+    uint32_t mul2[FR_MAX_OCT + 1];
+    int oct2;
+    float w2, norm2;
+    float k1, k2;                      /* Takagi: the tent's slopes (MORPH2's skew); Cantor: the left and right scales */
+    float cR;                          /* Cantor: where the right part starts */
+    int rpow;                          /* Riemann: n^rpow, and n^(rpow+1) weighted w2 */
+    uint32_t seed0, seed1;             /* FBM: the two noises MORPH2 blends */
+    float tc, ts;                      /* 2-D: the scanline's tilt (cos, sin) */
     float norm, scale;
     float cL, cinvL;                   /* Cantor: the side interval and its inverse */
     int rn;                            /* Riemann: terms */
@@ -76,7 +88,8 @@ float fr_finish(const fr_ctx_t *c, float *buf, uint32_t n, const fr_norm_t *nm, 
 /* one value of the played waveform at u (for step sampling), given the window's placement */
 float fr_value(const fr_ctx_t *c, float u, const fr_norm_t *nm);
 /* the 2-D set's overview (re -2.5..1.5 by im -1.5..1.5, w x h): escape values 0..255 into out, for a minimap */
-void fr_overview(int func, int morph, uint8_t *out, int w, int h);
+void fr_overview(const fr_view_t *v, uint8_t *out, int w, int h);   /* (v's function, MORPH and MORPH2) */
+int fr_morph2_default(int func);       /* MORPH2 where it gives v1's sound (Weierstrass base 3, Julia |c| 0.7885) */
 void fr_overview_box(int func, float *re0, float *re1, float *im_top, float *im_bot);
 /* a 2-D window's place in the plane: its real span [re0, re1] and the scanline im; its centre */
 void fr_view_span(const fr_view_t *v, float *re0, float *re1, float *im);

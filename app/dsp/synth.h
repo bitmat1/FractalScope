@@ -21,10 +21,27 @@
 #define SYN_MAX_STEPS 32
 #define SYN_NDIV 11
 
-enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR };
-enum { LFO_PITCH, LFO_FILTER, LFO_AMP, LFO_WARP, LFO_NDEST };
+enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR, EV_PRESS };
+enum { LFO_PITCH, LFO_FILTER, LFO_AMP, LFO_WARP, LFO_NDEST };   /* (v1's LFO destinations: migration only) */
 enum { ARP_OFF, ARP_ON, ARP_LATCH, ARP_NMODE };
 enum { KEYS_TRANSPOSE, KEYS_PLAY, KEYS_NMODE };
+enum { FT_LOW, FT_HIGH, FT_BAND, FT_NOTCH, FT_PEAK, FT_LOW24, FT_N };
+enum { CHO_CHORUS, CHO_FLANGER };
+enum { RT_FREE, RT_NOTE, RT_FIRST };
+/* the matrix's sources (docs/PLAN-V2.md section 7.2; the same numbers as presets.h MS_*) */
+enum { SM_OFF, SM_ENV1, SM_ENV2, SM_LFO1, SM_LFO2, SM_ARP, SM_SEQ1, SM_SEQ2, SM_VEL, SM_KEY, SM_PRESS, SM_RAND,
+       SYN_NSRC };
+/* the destinations the render works out (the main loop does the rest: lists, steps, the windows). V: each voice,
+ * every chunk; S: each slot, every chunk (a per-voice source: the slot's newest voice) */
+enum { MD_NONE,
+       MD_PITCH, MD_AMP, MD_WARP, MD_CUT, MD_RES, MD_ATK, MD_DEC, MD_SUS, MD_REL,   /* V */
+       MD_E2A, MD_E2D, MD_E2S, MD_E2R, MD_GLIDE,
+       MD_S0,                                                                    /* S from here */
+       MD_LEVEL = MD_S0, MD_PAN, MD_DRIVE, MD_DTIME, MD_DFB, MD_DMIX, MD_CRATE, MD_CDEPTH, MD_CMIX,
+       MD_L1RATE, MD_L2RATE, MD_L1PH, MD_L2PH, MD_AGATE, MD_SGATE,
+       MD_DEPTH0,                                                                /* a row's depth: + its row */
+       MD_N = MD_DEPTH0 + 8 };
+#define SYN_ROWS 8
 
 extern const char *const SYN_DIV_NAME[SYN_NDIV];
 extern const float SYN_DIV_BEATS[SYN_NDIV];
@@ -36,36 +53,52 @@ typedef struct {                       /* the clock every slot shares (main loop
     float bpm, swing;                  /* 30..300, 0..0.5 (0.5: the long step is 75 %) */
 } syn_clock_t;
 
+typedef struct {                       /* a matrix row: src x depth x unit, added to dst (in the destination's units:
+                                          semitones, octaves, a level...) */
+    int32_t src, dst;                  /* SM_*, MD_* */
+    float depth, unit;                 /* -1..1; the destination's change at depth 1 */
+} syn_row_t;
+
 typedef struct {                       /* one slot's sound: written by the main loop, read once per chunk by the render */
-    float atk, dec, sus, rel;          /* seconds, seconds, level 0..1, seconds */
-    float cutoff, reso, fenv, keytrack;   /* Hz, 0..1, octaves at full envelope, 0..1 */
-    float drive;                       /* 1..8 */
+    float atk, dec, sus, rel;          /* ENV1: seconds, seconds, level 0..1, seconds */
+    float e2atk, e2dec, e2sus, e2rel;  /* ENV2 (a matrix source) */
+    float cutoff, reso, keytrack;      /* Hz, 0..1, 0..1 */
+    int32_t ftype;                     /* FT_* */
+    float drive;                       /* 0..1 (1 + 7 d^2 times) */
     float dly_time, dly_fb, dly_mix;   /* seconds, 0..0.95, 0..1 */
-    float lfo_hz, lfo_depth;           /* free rate, 0..1 */
-    int32_t lfo_sync, lfo_div, lfo_dest;
+    int32_t cho_type;
+    float cho_rate, cho_depth, cho_mix;   /* Hz, 0..1, 0..1 */
+    float lfo_hz[2], lfo_phase[2];     /* free rate; the start phase (turns) */
+    int32_t lfo_sync[2], lfo_div[2], lfo_retrig[2], lfo_on[2];
     int32_t arp_mode, arp_div, arp_oct, arp_steps;
     float arp_gate;                    /* 0.05..1 of a step */
     int32_t seq_steps, seq_div, seq_keys;
     float seq_gate;
     int32_t seq_on;                    /* the sequencer plays while the transport runs (off: it steps silently) */
-    int32_t flt_on, dly_on;            /* the filter (off: bypassed), the delay (off: no new input, no output) */
+    int32_t flt_on, dly_on, cho_on, env2_on, latch;
     int32_t scale, root;               /* root 0..11 (C..B) */
     int32_t voices;                    /* 1..SYN_VOICES */
     float bend_range;                  /* semitones */
+    float level, pan, glide;           /* gain (1 = unity), -1..1, seconds (0: off) */
+    int32_t mtx_on;
+    syn_row_t row[SYN_ROWS];
 } syn_params_t;
 
 typedef struct {                       /* the generated parts' patterns (main loop -> render) */
     float arp_v[SYN_MAX_STEPS];        /* the ARP window at each step, -1..1 */
+    float seq_v[SYN_MAX_STEPS];        /* the SEQ window at each step, -1..1 (the matrix's SEQ1) */
     int8_t seq_deg[SYN_MAX_STEPS];     /* scale degrees from the root */
     uint8_t seq_gate[SYN_MAX_STEPS], seq_vel[SYN_MAX_STEPS];
 } syn_pattern_t;
 
 typedef struct {                       /* one slot, render -> screen */
     int32_t arp_step, seq_step;        /* -1: not stepping */
-    float lfo_phase, lfo_val;
+    float lfo_phase[2], lfo_val[2];
     int32_t seq_playing, arp_held, transpose;
     int32_t last_note;
     uint32_t notes[4];                 /* the slot's sounding notes, one bit per MIDI note */
+    float src[SYN_NSRC];               /* the matrix's sources now (per-voice ones: the newest voice) */
+    float depth[SYN_ROWS];             /* each row's depth now (rows modulate rows) */
 } syn_status_t;
 
 typedef struct {                       /* the whole engine, render -> screen */
@@ -78,8 +111,11 @@ extern syn_pattern_t syn_pat[NSLOTS];
 extern volatile syn_status_t syn_st[NSLOTS];
 extern volatile syn_info_t syn_info;
 
-/* delay_buf: NSLOTS lines of delay_len floats, one after the other */
-void synth_init(float *delay_buf, uint32_t delay_len);
+#define SYN_DLY_N 16384u               /* a slot's delay line: int16 at 22.05 kHz, 743 ms */
+#define SYN_DLY_MAX 0.737f             /* seconds */
+#define SYN_CHO_N 1024u                /* a slot's chorus line: float at 44.1 kHz, 23 ms */
+/* delay_buf: NSLOTS lines of SYN_DLY_N int16; cho_buf: NSLOTS lines of SYN_CHO_N floats */
+void synth_init(int16_t *delay_buf, float *cho_buf);
 void synth_defaults(syn_params_t *p);
 void synth_render(int32_t *lr, uint32_t n, float gain);   /* gain: full scale of the 24-bit output */
 /* main loop only; 0 = the ring was full. type < 64, slot < NSLOTS, a 16 bits, b 8 bits */
@@ -88,8 +124,11 @@ void synth_event_now(int slot, uint32_t type, int32_t a, int32_t b);   /* from t
 #define SYN_NO_ECHO 0x80                                   /* in b of a note on: not sent to MIDI out (it came in) */
 void synth_panic(void);
 void synth_shed(void);                                    /* the render ran late: one voice goes, fast */
-void syn_set_osc(int slot, const float *mip);             /* a finished table set (SYN_MIP_SIZE floats), or 0 */
-void syn_set_lfo(int slot, const float *tab);             /* SYN_LFO_N floats, or 0 */
+/* a finished table set (SYN_MIP_SIZE floats), or 0. A swap is crossfaded in every voice over one chunk: a table the
+ * render may still read (syn_osc_uses) is never written */
+void syn_set_osc(int slot, const float *mip);
+int syn_osc_uses(int slot, const float *mip);             /* 1: published, playing, or fading out */
+void syn_set_lfo(int slot, int which, const float *tab);  /* LFO1 (0) or LFO2 (1): SYN_LFO_N floats, or 0 */
 /* the mip-map: src (SYN_TABLE samples, any DC) into dst (SYN_MIP_SIZE), the DC taken off */
 void syn_build_mip(float *dst, const float *src, float dc);
 extern void (*syn_midi_out)(int slot, int on, int note, int vel);   /* called from the render for every note it plays */

@@ -5,9 +5,9 @@
  *
  *   sim SCRIPT OUTDIR
  *
- * Script lines: frames N | key K down [VEL] | key K up | press NAME | long NAME | hold NAME | release NAME |
+ * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V | midi off N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   reboot | v1store | # comment
+ *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | # comment
  *
  * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
  * enc NAME D: D detents read at once, in one frame. fast: one detent a frame (17 ms apart: an encoder spun quickly);
@@ -26,7 +26,7 @@
 
 /* ---------------------------------------------------------------- platform */
 static uint64_t sim_samples;             /* audio frames since the start: the clock */
-static uint32_t sim_btn, sim_keys, sim_vel[NKEYS];
+static uint32_t sim_btn, sim_keys, sim_vel[NKEYS], sim_press[NKEYS];
 static int32_t sim_enc[NE];
 static uint32_t midi_q[64], midi_qn;
 #define SIM_OBJS 32                      /* store objects the harness keeps (the device: APP_STORE_MAP's) */
@@ -117,6 +117,7 @@ static void touch_on(int on) { (void)on; }
 static void touch_poll(void) {}
 static uint32_t touch_keys(void) { return sim_keys; }
 static uint8_t touch_vel(uint32_t k) { return (uint8_t)sim_vel[k % NKEYS]; }
+static uint8_t touch_pressure(uint32_t k) { return (uint8_t)sim_press[k % NKEYS]; }
 
 /* the screen reader (announce.c): off */
 #define ANN_NOW 1u
@@ -414,9 +415,10 @@ int main(int argc, char **argv)
             if (!strcmp(b, "up")) {
                 sim_keys &= ~(1u << k);
             } else {
-                char c[16] = "";
-                sscanf(line, "%*s %*s %*s %15s", c);
+                char c[16] = "", pr[16] = "";
+                sscanf(line, "%*s %*s %*s %15s %15s", c, pr);
                 sim_vel[k] = c[0] ? (uint32_t)atoi(c) : 100u;
+                sim_press[k] = pr[0] ? (uint32_t)atoi(pr) : 0u;   /* "key K down VEL PRESS" */
                 sim_keys |= 1u << k;
             }
             frame();
@@ -502,13 +504,17 @@ int main(int argc, char **argv)
                 printf("FAIL line %d: audio clips (peak %.4f)\n", ln, rec_peak);
                 failures++;
             }
-        } else if (!strcmp(cmd, "expect")) {
-            int got = 0, want = atoi(b);
+        } else if (!strcmp(cmd, "expect") || !strcmp(cmd, "atleast") || !strcmp(cmd, "atmost")) {
+            int got = 0, want = atoi(b), ok;
             if (!sim_expect(a, &got) && !app_expect(a, &got)) {
                 printf("line %d: no check %s\n", ln, a);
                 failures++;
-            } else if (got != want) {
-                printf("FAIL line %d: %s is %d, expected %d\n", ln, a, got, want);
+                continue;
+            }
+            ok = cmd[1] == 'x' ? got == want : cmd[1] == 't' && cmd[2] == 'l' ? got >= want : got <= want;
+            if (!ok) {
+                printf("FAIL line %d: %s is %d, expected %s %d\n", ln, a, got,
+                       cmd[1] == 'x' ? "" : cmd[2] == 'l' ? "at least" : "at most", want);
                 failures++;
             }
         } else if (!strcmp(cmd, "v1store")) {

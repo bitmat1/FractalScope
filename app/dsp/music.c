@@ -3,10 +3,16 @@
 
 const char *const SCALE_NAME[NSCALES] = {"CHROMATIC", "MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYDIAN",
                                          "LOCRIAN", "HARM MINOR", "MEL MINOR", "MAJ PENTA", "MIN PENTA", "BLUES",
-                                         "WHOLE TONE", "HIRAJOSHI", "IN SEN"};
+                                         "WHOLE TONE", "HIRAJOSHI", "IN SEN",
+                                         /* v2 phase 3: 24 more (docs/PLAN-V2.md section 6.7) */
+                                         "HARM MAJOR", "DBL HARM", "HUNG MINOR", "HUNG MAJOR", "PHRYG DOM", "NEAP MINOR",
+                                         "NEAP MAJOR", "LYD DOM", "LYD AUG", "ALTERED", "DIM HW", "DIM WH",
+                                         "AUGMENTED", "BEBOP DOM", "BEBOP MAJ", "PROMETHEUS", "ENIGMATIC", "PERSIAN",
+                                         "KUMOI", "IWATO", "PELOG", "EGYPTIAN", "YO", "RYUKYU"};
 const char *const NOTE_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 
-static const uint8_t LEN[NSCALES] = {12, 7, 7, 7, 7, 7, 7, 7, 7, 7, 5, 5, 6, 6, 5, 5};
+static const uint8_t LEN[NSCALES] = {12, 7, 7, 7, 7, 7, 7, 7, 7, 7, 5, 5, 6, 6, 5, 5,
+                                     7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 8, 8, 6, 8, 8, 6, 7, 7, 5, 5, 5, 5, 5, 5};
 static const uint8_t IV[NSCALES][12] = {
     {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11},
     {0, 2, 4, 5, 7, 9, 11},
@@ -24,6 +30,30 @@ static const uint8_t IV[NSCALES][12] = {
     {0, 2, 4, 6, 8, 10},
     {0, 2, 3, 7, 8},
     {0, 1, 5, 7, 10},
+    {0, 2, 4, 5, 7, 8, 11},
+    {0, 1, 4, 5, 7, 8, 11},
+    {0, 2, 3, 6, 7, 8, 11},
+    {0, 3, 4, 6, 7, 9, 10},
+    {0, 1, 4, 5, 7, 8, 10},
+    {0, 1, 3, 5, 7, 8, 11},
+    {0, 1, 3, 5, 7, 9, 11},
+    {0, 2, 4, 6, 7, 9, 10},
+    {0, 2, 4, 6, 8, 9, 11},
+    {0, 1, 3, 4, 6, 8, 10},
+    {0, 1, 3, 4, 6, 7, 9, 10},
+    {0, 2, 3, 5, 6, 8, 9, 11},
+    {0, 3, 4, 7, 8, 11},
+    {0, 2, 4, 5, 7, 9, 10, 11},
+    {0, 2, 4, 5, 7, 8, 9, 11},
+    {0, 2, 4, 6, 9, 10},
+    {0, 1, 4, 6, 8, 10, 11},
+    {0, 1, 4, 5, 6, 8, 11},
+    {0, 2, 3, 7, 9},
+    {0, 1, 5, 6, 10},
+    {0, 1, 3, 7, 8},
+    {0, 2, 5, 7, 10},
+    {0, 2, 5, 7, 9},
+    {0, 4, 5, 7, 11},
 };
 
 static int sc(int s) { return s < 0 || s >= NSCALES ? 0 : s; }
