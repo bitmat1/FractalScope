@@ -1,6 +1,7 @@
 # FRACTAL v2: plan and specification
 
-Status: **planned, not started** (written 2026-12-05). v1 (the code in `app/` today) builds, has been installed on an
+Status: **planned, not started** (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
+smooth modulation of every waveform value, X and Y included). v1 (the code in `app/` today) builds, has been installed on an
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
 contains:
 
@@ -37,6 +38,8 @@ interrupt, and so on). Where this plan says "proposed", it is a default chosen f
 | 14 | ARP plays only the pressed notes. They are spread across the window's height, and the curve picks the nearest. | 6.9 |
 | 15 | REC records notes over the sequence | 6.10 |
 | 16 | Every page's header shows the preset name, with `*` when it has been edited | 3.3 |
+| 17 | **Finer waveform editing**: a slow turn of any waveform knob changes the waveform smoothly instead of jumping | 6.11 |
+| 18 | **Every waveform value of every window can be modulated, X and Y included**, and X/Y modulation sounds smooth | 7.4, 6.11 |
 
 ---
 
@@ -54,6 +57,7 @@ interrupt, and so on). Where this plan says "proposed", it is a default chosen f
 | One synth: `syn_par`, `syn_pat`, `syn_st` globals, 8 voices, one delay `fz_delay[16384]` (float, pool) | `synth.[ch]`, `app.c:1073` | 4 slots (`syn_slot_t[4]`), a shared voice pool, a delay per slot as int16 at 22.05 kHz (section 10) |
 | REC toggles the ARP | `button()` | REC = record page. A long press arms recording. ARP's on/off moves to a long press of ARP. |
 | HOME = the oscillator's fractal page | | HOME = preset and oscilloscope. The oscillator window is on the EDIT pages. |
+| Window steps per detent: ZOOM ¼ octave (×2 coarse), X 1/32 window (1/256 fine), Y 1/16 height, MORPH 1 of 100, DETAIL 1 of 10 (`turn()`, `app.c` ~line 560; `fr_view_t`) | `app.c`, `fractal.h` | 4–16× finer (section 6.11), a new 20-byte `fr_view_t` |
 
 ---
 
@@ -162,9 +166,11 @@ is not stored.
 
 ### 4.3 Fine control without SEL
 
-SEL is now the matrix page, so "hold SEL for fine steps" goes. Instead, **encoder acceleration**: detents under 40 ms
-apart count ×4, under 80 ms ×2, otherwise ×1. X on a window page moves 1/256 of the window per slow detent and up to
-1/32 when fast, which matches v1's fine and coarse. Each registry entry keeps a `coarse` field for the fast multiplier.
+SEL is now the matrix page, so "hold SEL for fine steps" goes. Instead, **encoder acceleration**: a detent less than
+30 ms after the previous one counts ×16, less than 70 ms ×4, otherwise ×1. A slow turn therefore moves by the
+finest step, and a fast spin still crosses the whole range in a turn or two. Each registry entry keeps a `coarse`
+field that caps the fast multiplier (lists and on/off values never accelerate). The waveform values' finest steps are
+in section 6.11.
 
 ### 4.4 ALGO and PRESET
 
@@ -193,14 +199,14 @@ typedef struct {                            /* the stored form: little-endian, p
                                                with defaults) */
     char name[PRE_NAME];
     int16_t val[PRE_MAXVALS];               /* by stable registry ID (section 9.1), never by enum position */
-    fr_view_t view[5];                      /* OSC, LFO1, LFO2, ARP, SEQ: 16 bytes each; rsv[0] holds MORPH2 */
+    fr_view_t view[5];                      /* OSC, LFO1, LFO2, ARP, SEQ: v2's 20-byte view (section 6.11) */
     struct { uint8_t src, dst_lo, dst_hi; int8_t depth; } mtx[8];   /* dst: registry ID */
     struct { uint8_t note, vel; } rec[32];  /* note 0 = GEN (use the fractal), 1 = REST, else MIDI note */
     uint32_t crc;
 } preset_t;
 ```
 
-Budget: ~200 registry values × 2 bytes + 80 (views) + 32 (matrix) + 64 (record) + name/header ≈ 600–700 bytes. **The
+Budget: ~200 registry values × 2 bytes + 100 (views) + 32 (matrix) + 64 (record) + name/header ≈ 600–700 bytes. **The
 limit is 900 bytes**, so 4 presets fit in one store object (`PLAT_STORE_MAX` = 3840 bytes).
 
 ### 5.2 Where presets live (fm1-base store)
@@ -364,8 +370,8 @@ On boot, if `banks_made` is not set (or no bank object loads):
 - EDIT1: **ZOOM, X, Y, DETAIL**. EDIT2: **MORPH, MORPH2, EDGE, FUNCTION**. These act on the window chosen by context
   (section 3.1).
 - The main area shows the window being edited, as v1's oscillator page did (ghost trace, minimap for 2-D).
-- **MORPH2** is new. It is stored in `fr_view_t.rsv[0]` (0–100, like `morph`), so the view struct keeps its 16 bytes. Its meaning per
-  function:
+- **MORPH2** is new. It is stored in v2's `fr_view_t` (section 6.11) at the same 0–1000 resolution as MORPH. Its
+  meaning per function:
 
 | Function | MORPH (v1) | MORPH2 (new) | Note |
 | --- | --- | --- | --- |
@@ -378,7 +384,10 @@ On boot, if `banks_made` is not set (or no bank object loads):
 | JULIA | angle θ | radius \|c\| 0.60–0.85 (v1 fixed 0.7885) | |
 | SHIP | contrast | tilt of the scanline (±45°) | |
 
-`fr_prep` gets the new parameter. The RMS height (`fr_measure`) keeps every setting at the same loudness.
+`fr_prep` gets the new parameter. The RMS height (`fr_measure`) keeps every setting at the same loudness. MORPH2 must
+change the sound gradually too (section 6.11): the integer choices (the Weierstrass base, the Riemann power) blend
+between neighbouring integers. For example, MORPH2 between base 3 and base 4 sums both series, weighted by the
+fraction. Each series keeps its exact Q32 phase.
 
 ### 6.7 GLO1 / GLO2
 
@@ -469,6 +478,75 @@ scales in `host/tests`.
   scale moves to `scale_note(scale, root, scale_degree(note) + t)`. A note outside the scale moves by the semitones
   that the shift moves the root degree. This stays in key where the note was in key.
 
+### 6.11 Finer waveform editing and smooth X/Y (Appendix B)
+
+**The aim:** a slow turn of any waveform knob changes the waveform (and the sound) by a small step, never a jump,
+and X and Y can be swept smoothly by hand or by the matrix. There are three parts: finer stored values, finer
+steps per detent, and tables that follow quickly.
+
+**1. Finer stored values: v2's view struct.** v1's `fr_view_t` holds `morph` 0–100, `detail` 0–10 and `zoom` in
+quarter-octaves. v2 replaces it (the preset stores the new form; the v1 migration converts):
+
+```c
+typedef struct {                   /* 20 bytes */
+    uint32_t x;                    /* window centre, Q32 of the period (1-D) or of 4.0 on the real axis (2-D), as v1 */
+    float y;                       /* as v1 */
+    int16_t zoom;                  /* 1/16 octave (v1: 1/4): FR_ZOOM_PER_OCT 16; width = 2^(-zoom/16) */
+    uint16_t morph, morph2;        /* 0..1000 (v1 morph: 0..100) */
+    uint8_t func, edge;
+    uint8_t detail;                /* 0..100 = tenths of v1's 0..10 (FR_DETAIL_DEFAULT 60) */
+    uint8_t rsv;
+} fr_view_t;
+```
+
+Migration from v1: `zoom × 4`, `morph × 10`, `detail × 10`, `morph2` = the function's default.
+
+**2. Steps per detent** (slow turn = the finest step; acceleration ×4 / ×16, section 4.3):
+
+| Value | v1 per detent | v2 slowest detent | v2 fastest (×16) |
+| --- | --- | --- | --- |
+| ZOOM | ¼ octave (½ coarse) | 1/16 octave | 1 octave |
+| X | 1/32 window (1/256 with SEL) | **1/1024 window = one table sample** | 1/64 window |
+| Y (1-D) | 1/16 window height (1/64) | 1/256 height | 1/16 height |
+| Y (2-D scanline) | 1/32 window width (1/256) | 1/1024 width | 1/64 width |
+| MORPH, MORPH2 | 1 % (2 % coarse) | 0.1 % | 1.6 % |
+| DETAIL | 1 octave / 24 iterations | 0.1 octave / ~2.4 iterations | 1.6 octaves |
+| FUNCTION, EDGE | one item | one item (no acceleration) | |
+
+- **Fractional DETAIL** (1-D): the octave count becomes `oct + frac`. The last octave's amplitude is multiplied by
+  `frac`, so detail fades in and out instead of switching a whole octave on or off. For 2-D, `maxit` follows DETAIL in
+  ~2.4-iteration steps. The smooth escape time keeps those steps small.
+- **Fractional ZOOM** needs no new maths: the width is `2^(-zoom/16)`, and `fr_prep` already works from the width.
+  `fr_zoom_max` is multiplied by 4.
+- **FUNCTION and EDGE** are inherently steps. The per-voice table crossfade (section 7.4) stops them clicking.
+- The footer shows the finer values: ZOOM as ×2^n with two decimals (×2^3.25), X as the window's position in
+  periods (0.4183), Y as a percentage of the height, MORPH/MORPH2 with one decimal (47.3 %).
+
+**3. Tables that follow quickly: three rebuild paths.** v1 rebuilds the whole window for any change, 32 points per
+slice (`jobs_run`). That is too slow to follow a smooth turn or an LFO on X. The new window job (`app.c` jobs, used
+both for knob edits and for matrix modulation) chooses the cheapest path that gives an exact result:
+
+| What changed | Path | Cost (OSC, 1024 points) |
+| --- | --- | --- |
+| Only **Y**, 1-D function | **Re-finish**: run `fr_finish` (offset + EDGE fold) again on the window's cached unfolded values, then the mip build | O(N) + the mip: no fractal evaluation. Every frame is affordable. |
+| Only **X**, 1-D, or 2-D with tilt 0, and the shift is a whole number *k* of sample spacings | **Slide**: move the cached values by *k* and evaluate only the *k* new points, then finish and the mip build | *k* evaluations instead of 1024 (a slow detent: *k* = 1) |
+| Anything else, or \|k\| ≥ N, or a non-whole shift | **Full rebuild**, sliced as in v1 | 1024 evaluations |
+
+- The slide path needs X to change in whole sample spacings: `width / 1024` in Q32 units, rounded. When X is being
+  turned or modulated, the view's X is snapped to that grid relative to the last full build. A full rebuild at the
+  exact X follows within half a second of the movement stopping.
+- **Normalisation during movement:** while X or Y is moving (by hand or by modulation), the paths keep the window's
+  mean and height from the last full build instead of measuring again. Moving then never makes the level pump. The
+  next full rebuild measures again.
+- Each window keeps its **cached unfolded values** (before `fr_finish`). The memory is in section 10.
+- **Rebuild policy:** if the view changes while a full rebuild is running, the rebuild is restarted from the newest
+  view only if it is less than half done. Otherwise it finishes and a new one starts. A continuous turn therefore
+  still shows intermediate results.
+- The edited slot's windows have priority over the others' in the job time, so what is on screen keeps up with the
+  knob.
+- The LFO, ARP and SEQ windows (256 points) use the same three paths. An ARP or SEQ window that moves recomputes its
+  step values (`fz_arp_v`, `mus_seq_build`) from the new window, so modulating them changes the patterns live.
+
 ---
 
 ## 7. The modulation matrix (SEL)
@@ -533,20 +611,30 @@ Each destination has a **class**, and the class sets how often it is evaluated:
 | --- | --- | --- | --- |
 | **V** (voice) | each voice, every 32-sample chunk (`SYN_CHUNK`) | PITCH, AMP, PAN, WARP, LEVEL, CUTOFF, RESO, DRIVE, ENV1/ENV2 A/D/S/R, GLIDE | all |
 | **S** (slot) | each slot, every chunk | delay and chorus values, LFO rate/phase, ARP/SEQ rate/gate/steps/density/range, filter TYPE, SCALE, ROOT, matrix depths | per-slot sources directly. A per-voice source (ENV, VEL, KEY, PRESS, RAND) uses the slot's **newest voice**. |
-| **T** (table) | main loop, when it changes | the window values: ZOOM X Y DETAIL MORPH MORPH2 EDGE FUNCTION of OSC, LFO1, LFO2, ARP, SEQ | as S |
+| **T** (table) | main loop, every frame, when it changes | **every waveform value of every window**: ZOOM, X, Y, DETAIL, MORPH, MORPH2, EDGE, FUNCTION of OSC, LFO1, LFO2, ARP, SEQ (40 destinations) | as S |
 
-For class T, a window is rebuilt from its modulated view. The view is worked out in the main loop each frame. If the
-quantised view (zoom quarter-octaves, X in 1/256 windows, Y in 1/64, MORPH/MORPH2 in 1/64) differs from what was last
-built, the window is marked dirty:
+For class T, the modulated view is worked out in the main loop each frame, at the editing resolution of section 6.11
+(X in table samples, Y in 1/256 heights, zoom in 1/16 octaves, MORPH/MORPH2 in 0.1 %). When it differs from what was
+last built, the window takes the cheapest rebuild path of section 6.11:
 
-- **LFO/ARP/SEQ windows** are 256 points and cheap: one per frame, as v1's `jobs_run`.
-- **OSC tables** (1024 points + mip) go through a round-robin over the slots with at most one in flight, in the time
-  slice `jobs_run` already has.
-
-So a table follows a modulation at roughly 10–30 updates a second, depending on the function and DETAIL. This is a
-"stepped" modulation by design, and fast routings to table values sound grainy. To avoid clicks when a table is
-replaced, each voice **crossfades** from the old table to the new one over one chunk. Both tables are read during the
-fade. The old table is kept until every voice has finished its fade (a generation counter per slot).
+- **X and Y modulation use the slide and re-finish paths**, so they update **every frame (60 times a second)** in
+  every slot. An LFO on X sounds like a smooth wavetable scan, and an LFO on Y like a smooth wavefolder sweep. This
+  is the owner's main case (Appendix B) and the reason for those paths.
+  - X modulation moves at most 1024 samples a frame on the slide path. Beyond that (a deep, fast X sweep at a high
+    zoom) it falls back to full rebuilds and becomes stepped. The footer cell shows a small `~` while a window is
+    stepping.
+- **ZOOM, DETAIL, MORPH, MORPH2, FUNCTION, EDGE** (and Y of 2-D functions, whose scanline must be evaluated again)
+  need full rebuilds:
+  - The OSC tables (1024 points + mip) go round-robin over the slots with at most one in flight, in `jobs_run`'s time
+    slice, the edited slot first. They follow a modulation at roughly 10–30 updates a second, depending on the
+    function and DETAIL: stepped, but small steps at the new resolution.
+  - The LFO/ARP/SEQ windows (256 points) are 4× cheaper.
+- **Every table swap is crossfaded per voice** over one chunk (32 samples), so neither path clicks. Both tables are
+  read during the fade. The old table is kept until every voice has finished its fade (a generation counter per
+  slot).
+- **The limit:** windows are per slot, not per voice. A per-voice source routed to a waveform value (ENV1/ENV2, VEL,
+  KEY, PRESS, RAND → X, for example) follows the slot's newest voice, so it acts per note for one note at a time.
+  True per-voice waveforms would need a table per voice, which neither memory nor CPU allows.
 
 ### 7.5 Default rows when converting v1 sounds and in INIT
 
@@ -642,12 +730,14 @@ pool today = canvas 78,720 (240×164×2) + delay 65,536 + `fz_raw` 4,096 + `fz_m
 | canvas (unchanged) | 78,720 |
 | OSC tables: one live per slot + **one shared spare** (build into the spare, swap it with the slot's live table; the old live table becomes the spare once its crossfade is done) = 5 × 8,168 | 40,840 |
 | a second spare, so a crossfade's old table is never overwritten mid-fade | 8,168 |
-| `fz_raw` (shared: one table built at a time) | 4,096 |
+| `fz_raw` (shared: the full rebuild's build buffer) | 4,096 |
+| cached unfolded OSC values for the slide and re-finish paths (section 6.11): 4 slots × 1024 floats | 16,384 |
+| cached unfolded values of the small windows: 4 slots × 4 windows × 256 floats | 16,384 |
 | LFO tables: 4 slots × 2 LFOs × 2 (double buffered) × 256 floats | 16,384 |
 | delays: 4 × 16,384 int16 at 22.05 kHz | 131,072 |
 | chorus: 4 × 1,024 floats | 16,384 |
 | scope ring 1,024 int16 | 2,048 |
-| **total** | **297,712 of 344,064** (~46 KB spare) |
+| **total** | **330,480 of 344,064** (~13 KB spare: tight) |
 
 RAM (`.data+.bss`) grows by about:
 
@@ -662,7 +752,8 @@ RAM (`.data+.bss`) grows by about:
 
 After every phase, record the build's reported numbers in section 13's log. If the pool is short:
 
-1. shorten the delay (12,288 samples = 557 ms)
+1. shorten the delay (12,288 samples = 557 ms, saving 32 KB), or keep the small windows' caches as int16 scaled by
+   their height (saving 8 KB)
 2. use int16 for the chorus
 3. share one delay among the slots as a send (this changes what a preset holds, so ask the owner first)
 
@@ -688,7 +779,10 @@ There is **no device measurement yet**. The host's "0.005 ms a block" means noth
    true`, `docs/SECOND-CORE.md` in fm1-base: each block hands one job to core 2, as LOOM-8 renders half its voices
    there). The natural split is slots 1–2 on core 1 and slots 3–4 on core 2. `app_overload` (v1: `synth_shed`) stays
    as the last resort.
-5. **If the screen gets slow** (table builds starve the UI): cap the job slice at 4 ms a frame and prioritise the
+5. **The X/Y fast paths** cost a finish plus a mip build per window per frame: roughly 50–100 k cycles for an OSC
+   table. At 60 frames × 4 slots that is up to ~7 % of the core. If the measurement says it's too much, run the fast
+   paths at 30 Hz. The crossfade keeps that smooth.
+6. **If the screen gets slow** (table builds starve the UI): cap the job slice at 4 ms a frame and prioritise the
    edited slot's tables.
 
 ---
@@ -740,11 +834,16 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P3 Sound pages**
   - [ ] FX1 filter types (+ bypass), FX2 delay int16 at 22 kHz + SYNC, FX3 chorus/flanger (stereo output)
   - [ ] ENV2, LFO2, LFO SET (RATE, SYNC, RETRIG, PHASE)
-  - [ ] EDIT1/EDIT2 with context, MORPH2 for all 8 functions
+  - [ ] EDIT1/EDIT2 with context, MORPH2 for all 8 functions (blended integer choices)
+  - [ ] **finer waveform editing** (section 6.11): v2's 20-byte `fr_view_t`, zoom 1/16 octave, MORPH/MORPH2 0–1000,
+    fractional DETAIL, the finest steps per detent, the footer's finer readouts, the v1 migration
+  - [ ] the **re-finish and slide rebuild paths** with cached unfolded values, the normalisation held while moving, the
+    rebuild policy, the edited slot first
   - [ ] GLO1/GLO2, 40 scales, LATCH, scale on/off, HOME LEVEL/PAN/OCTAVE/GLIDE
 - [ ] **P4 Matrix**
   - [ ] sources, destinations (registry `cls`), V and S evaluation in the render, T evaluation in the main loop with
-    table crossfades
+    table crossfades. All 40 waveform values (8 per window × 5 windows) are destinations. X and Y go through the
+    fast paths at 60 Hz.
   - [ ] the MATRIX page, the default rows (section 7.5)
 - [ ] **P5 ARP and REC**
   - [ ] nearest-note ARP from pressed notes, note lines and labels, TRIGGER
@@ -776,6 +875,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `9_matrix.txt` | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
 | `10_arp_rec.txt` | Hold C, E, G: every ARP note is C, E or G (MIDI out log). CHANGE mode never repeats a note twice in a row. Real-time record overwrites steps. Step record. GEN restores a step. Clear all. |
 | `11_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
+| `12_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB) |
 
 ---
@@ -821,3 +921,9 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 > all control pages should show the current preset name at the top with an extra asterisk if it has been edited.
 > Please make a plan for how to include all these additions and add any necessary information to the repository and
 > local files so that a future ai model can read what needs to be done
+
+## Appendix B: the owner's follow-up (2026-12-05), as written
+
+> Also add a note that the resolution of waveform editing should be higher so that when you turn an encoder it
+> doesn't jump so much at changes more smoothly. Each of the waveform parameters should be able to be modulated
+> including x and y positions
