@@ -1,0 +1,108 @@
+# v2 phase 1: long presses (docs/PLAN-V2.md section 4.1). A button held 500 ms turns its function on or off, once,
+# while it is still held; a short press only changes the page. The LEDs follow (4.2): the current page's button lit
+# (which wins over dim), the others dim while their function is on.
+frames 10
+expect p35 0
+expect dim_ARP 0
+press ARP
+expect page 2
+expect p35 0
+long ARP
+expect p35 1
+expect page 2
+expect lit_ARP 1
+press HOME
+expect dim_ARP 1
+press ARP
+long ARP
+expect p35 0
+long SEQ
+expect p36 1
+expect dim_SEQ 1
+# FX: the effect of the FX page shown; away from the FX pages, all three
+press FX
+expect p37 1
+long FX
+expect p37 0
+frames 5
+shot fx1_bypassed
+long FX
+expect p37 1
+press FX
+long FX
+expect p38 1
+press FX
+long FX
+expect p39 1
+press HOME
+long FX
+expect p37 0
+expect p38 0
+expect p39 0
+expect dim_FX 0
+long FX
+expect p37 1
+expect p38 1
+expect p39 1
+expect dim_FX 1
+# the matrix, ENV2, the LFOs (the one of the LFO page shown), the scale
+expect dim_SEL 1
+long SEL
+expect p40 0
+expect dim_SEL 0
+long ENV
+expect p41 0
+expect dim_ENV 0
+press LFO
+long LFO
+expect p42 0
+press HOME
+expect dim_LFO 1
+press LFO
+press LFO
+press LFO
+long LFO
+expect p43 0
+press HOME
+expect dim_LFO 0
+long GLO
+expect p44 0
+expect dim_GLO 0
+press GLO
+frames 5
+shot glo_scale_off
+long GLO
+expect p44 1
+# record arm: PLAY red
+long REC
+expect armed 1
+expect red 0
+expect lit_PLAY 1
+long REC
+expect armed 0
+expect lit_PLAY 0
+# PLAY: green while the transport runs; HOME held: every note off and the transport stopped
+press PLAY
+expect seq 1
+expect lit_PLAYG 1
+long HOME
+expect seq 0
+expect lit_PLAYG 0
+# SAVE: lit while edited; held: a quick save
+expect dirty 1
+expect lit_SAVE 1
+long SAVE
+expect saves_0 1
+expect dirty 0
+expect lit_SAVE 0
+# v1's sound in the store: its ARP mode LATCH becomes ARP on + LATCH; SEQ and the delay on, as v1 had them
+v1store
+reboot
+frames 5
+expect name_v1 1
+expect p35 1
+expect p45 1
+expect p36 1
+expect p38 1
+expect theme 3
+shot v1_sound

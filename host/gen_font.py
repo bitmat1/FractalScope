@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Rasterise the FM-1's UI fonts for the host harness: host_font.h with FONT_T/XS/S/B/M.
+"""Rasterise the FM-1's UI fonts for the host harness: host_font.h with FONT_T/XS/S/B/M/L.
 
 Same faces, sizes and cell metrics as fm1-base's default ("barlow") set, so the host screenshots have the device's
 text widths. Usage: gen_font.py FONT_DIR OUT.h   (FONT_DIR: fm1-base/assets/fonts)
@@ -13,7 +13,8 @@ SET = [("T", "BarlowSemiCondensed-SemiBold.ttf", 10, 32, 95),
        ("XS", "BarlowSemiCondensed-SemiBold.ttf", 12, 32, 126),
        ("S", "BarlowSemiCondensed-Medium.ttf", 15, 32, 126),
        ("B", "BarlowSemiCondensed-Bold.ttf", 15, 32, 126),
-       ("M", "BarlowSemiCondensed-SemiBold.ttf", 23, 32, 95)]
+       ("M", "BarlowSemiCondensed-SemiBold.ttf", 23, 32, 95),
+       ("L", "BarlowSemiCondensed-Bold.ttf", 31, 32, 95)]
 PAD = 1
 
 

@@ -7,9 +7,10 @@ onto a fractal function is the oscillator's waveform. It is an app for
 
 ## Current state
 
-- **v1 is done**. It builds and **runs on the owner's FM-1**, installed with M-Flasher. `README.md` is v1's manual.
-- **v2 phase 0 is written** (the parameter registry, slots with `NSLOTS 1`, the CPU meter); the owner has not tried it
-  on the FM-1 yet. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+- **v1 is done**. It builds and **runs on the owner's FM-1**, installed with M-Flasher. `README.md` is v1's manual; from v2 phase 1 the controls differ (see the note at its top and `docs/PLAN-V2.md` sections 3–4).
+- **v2 is under way.** Phase 0 is done and was tried on the owner's FM-1: CPU peak 30 %, no xruns. Phase 1 (the
+  21-page ring, long presses, LEDs, acceleration, the new header) is done and tried: "all working well". Phase 2
+  (presets) is next. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions

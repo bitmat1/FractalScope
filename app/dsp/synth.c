@@ -256,7 +256,7 @@ static void seq_fire(int s)
     float len;
     t->seq_step = (t->seq_step + 1) % steps;
     len = step_len(p->seq_div, t->seq_step);
-    if (pt->seq_gate[t->seq_step]) {
+    if (pt->seq_gate[t->seq_step] && p->seq_on) {
         int note = 60 + p->root + scale_note(p->scale, pt->seq_deg[t->seq_step] + t->transpose);
         while (note > 108)
             note -= 12;
@@ -314,7 +314,7 @@ static void handle(uint32_t e)
             if (p->arp_mode == ARP_LATCH && t->keys_down == 0)
                 t->n_held = 0;         /* a new chord replaces the latched one */
             held_add(t, a);
-        } else if (t->seq_playing && p->seq_keys == KEYS_TRANSPOSE && a >= 0) {
+        } else if (t->seq_playing && p->seq_on && p->seq_keys == KEYS_TRANSPOSE && a >= 0) {
             t->transpose = scale_degree(p->scale, p->root, 60 + p->root, a);
         } else {
             voice_on(s, a, (b & 0x7F) ? (b & 0x7F) : 100, SRC_KEY, 0, !(b & SYN_NO_ECHO));
@@ -406,6 +406,9 @@ void synth_defaults(syn_params_t *p)
     p->root = 0;
     p->voices = SYN_VOICES;
     p->bend_range = 2.0f;
+    p->seq_on = 1;
+    p->flt_on = 1;
+    p->dly_on = 1;
 }
 
 void syn_set_osc(int slot, const float *mip) { ss[slot].osc_tab = mip; }
@@ -442,7 +445,8 @@ static inline float fund(const float *t, float ph)   /* the table's fundamental:
 
 typedef struct {                       /* a slot's values for one block (k_*) and one chunk (the modulation) */
     const float *tab;
-    float atk_inc, dcoef, rcoef, sus, drive, drive_norm, dmix, dfb, dtime, kk;
+    float atk_inc, dcoef, rcoef, sus, drive, drive_norm, dmix, dfb, dtime, dfeed, kk;
+    int flt_on;
     float pmod, cmod, amod, wk, w1, w2;
     float mixl[SYN_CHUNK], mixr[SYN_CHUNK];
 } slot_run_t;
@@ -457,7 +461,9 @@ static void slot_block(int s, slot_run_t *r)   /* the slot's coefficients for th
     r->sus = f_clamp(p->sus, 0.0f, 1.0f);
     r->drive = f_clamp(p->drive, 1.0f, 8.0f);
     r->drive_norm = 1.0f / f_soft(r->drive * 0.5f) * 0.5f;   /* about unity gain for a signal at half scale */
-    r->dmix = f_clamp(p->dly_mix, 0.0f, 1.0f);
+    r->dmix = p->dly_on ? f_clamp(p->dly_mix, 0.0f, 1.0f) : 0.0f;
+    r->dfeed = p->dly_on ? 0.5f : 0.0f;   /* off: nothing new goes in (what is in dies away unheard) */
+    r->flt_on = p->flt_on;
     r->dfb = f_clamp(p->dly_fb, 0.0f, 0.95f);
     r->dtime = f_clamp(p->dly_time * SYN_SR, 1.0f, (float)(dly_len ? dly_len - 2u : 1u));
     r->kk = 2.0f - 1.9f * f_clamp(p->reso, 0.0f, 1.0f);
@@ -563,7 +569,7 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
         v2 = v->ic2 + a2 * v->ic1 + a3 * v3;
         v->ic1 = 2.0f * v1 - v->ic1;
         v->ic2 = 2.0f * v2 - v->ic2;
-        out = v2 * v->env * (0.3f + 0.7f * v->vel) * r->amod * 0.22f;
+        out = (r->flt_on ? v2 : s) * v->env * (0.3f + 0.7f * v->vel) * r->amod * 0.22f;
         r->mixl[i] += out * (1.0f - pan);
         r->mixr[i] += out * (1.0f + pan);
     }
@@ -593,7 +599,7 @@ static void slot_out(int s, slot_run_t *r, float *outl, float *outr, uint32_t m)
             i1 = i0 + 1u >= dly_len ? 0u : i0 + 1u;
             wet = dly[i0] + (dly[i1] - dly[i0]) * fr;
             t->dly_lp += (wet - t->dly_lp) * 0.45f;   /* each repeat a little darker */
-            dly[t->dly_w] = 0.5f * (l + rr) + t->dly_lp * r->dfb;
+            dly[t->dly_w] = r->dfeed * (l + rr) + t->dly_lp * r->dfb;
             if (f_abs(dly[t->dly_w]) < 1e-20f)
                 dly[t->dly_w] = 0.0f;
             t->dly_w = t->dly_w + 1u >= dly_len ? 0u : t->dly_w + 1u;

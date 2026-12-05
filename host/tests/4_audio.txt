@@ -1,18 +1,17 @@
 # A clean oscillator (filter open, no envelope on it, no drive, LFO or delay) for the pitch and aliasing checks
-# (host/audio_check.py reads the recordings).
+# (host/audio_check.py reads the recordings). The delay is off already (INIT).
 frames 5
 press FX
 enc K1 60
 enc K2 -60
 enc K3 -60
 enc K4 -60
-enc PRESET -60
 press ENV
 enc K1 -60
 enc K3 60
 press LFO
 press LFO
-enc K2 -60
+enc K3 -60
 press HOME
 frames 10
 # C4 and A4
@@ -44,13 +43,17 @@ frames 60
 key 26 up
 frames 30
 recstop 0.005
-# the same on the roughest window: Takagi at full detail, wrapped
+# the same on the roughest window: Takagi (EDIT2 K4) at full detail (EDIT1 K4), wrapped (EDIT2 K3)
 press OCT-
 press OCT-
 press OCT-
+press EDIT
+press EDIT
 enc K4 1
-enc ALGO 10
-enc PRESET 2
+press EDIT
+enc K4 10
+press EDIT
+enc K3 2
 frames 20
 press OCT+
 press OCT+

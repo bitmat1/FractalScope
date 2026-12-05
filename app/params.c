@@ -7,48 +7,63 @@
 #include "dsp/synth.h"
 
 static const char *const OFF_ON[] = {"OFF", "ON"};
-static const char *const THEME_NAME[] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
+#define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
+static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
 
 /* An entry: R(id, name, page, lo, hi, def, rlo, rhi, coarse, fmt, cls, scope, list). The random ranges are a first
  * guess, for phase 2 (factory presets) to tune; NR = no random range (always the default). */
 #define R(id, ...) [id] = {id, __VA_ARGS__}
 #define NR 1, 0
 const param_t REG[NPARAM] = {
-    R(P_ATK, "ATTACK", "ENV1", 0, 127, 24, 0, 60, 4, F_TIME, MOD_V, SC_PRESET, 0),
-    R(P_DEC, "DECAY", "ENV1", 0, 127, 85, 30, 110, 4, F_TIME, MOD_V, SC_PRESET, 0),
-    R(P_SUS, "SUSTAIN", "ENV1", 0, 100, 60, 30, 100, 4, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_REL, "RELEASE", "ENV1", 0, 127, 82, 20, 100, 4, F_TIME, MOD_V, SC_PRESET, 0),
-    R(P_CUT, "CUTOFF", "FX1", 0, 127, 100, 55, 127, 3, F_CUT, MOD_V, SC_PRESET, 0),
-    R(P_RES, "RESO", "FX1", 0, 100, 20, 0, 70, 4, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_FENV, "FLT ENV", "FX1", 0, 100, 30, 0, 60, 4, F_PCT, MOD_NONE, SC_PRESET, 0),   /* v2: a matrix row */
-    R(P_DRIVE, "DRIVE", "FX1", 0, 100, 10, 0, 40, 4, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_DTIME, "DELAY", "FX2", 0, 100, 60, 0, 100, 3, F_MS, MOD_S, SC_PRESET, 0),
-    R(P_DFB, "REPEAT", "FX2", 0, 95, 35, 0, 70, 4, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_DMIX, "MIX", "FX2", 0, 100, 20, 0, 35, 4, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_LRATE, "RATE", "LFO1", 0, 127, 64, 20, 100, 3, F_LFOHZ, MOD_S, SC_PRESET, 0),
-    R(P_LDEPTH, "DEPTH", "LFO1", 0, 100, 25, NR, 4, F_PCT, MOD_NONE, SC_PRESET, 0),   /* v2: the matrix */
+    R(P_ATK, "ATTACK", "ENV1", 0, 127, 24, 0, 60, 8, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_DEC, "DECAY", "ENV1", 0, 127, 85, 30, 110, 8, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_SUS, "SUSTAIN", "ENV1", 0, 100, 60, 30, 100, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_REL, "RELEASE", "ENV1", 0, 127, 82, 20, 100, 8, F_TIME, MOD_V, SC_PRESET, 0),
+    R(P_CUT, "CUTOFF", "FX1", 0, 127, 100, 55, 127, 8, F_CUT, MOD_V, SC_PRESET, 0),
+    R(P_RES, "RESO", "FX1", 0, 100, 20, 0, 70, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_FENV, "FLT ENV", "FX1", 0, 100, 30, 0, 60, 8, F_PCT, MOD_NONE, SC_PRESET, 0), /* v2: a matrix row */
+    R(P_DRIVE, "DRIVE", "FX1", 0, 100, 10, 0, 40, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_DTIME, "DELAY", "FX2", 0, 100, 60, 0, 100, 8, F_MS, MOD_S, SC_PRESET, 0),
+    R(P_DFB, "REPEAT", "FX2", 0, 95, 35, 0, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DMIX, "MIX", "FX2", 0, 100, 20, 0, 35, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_LRATE, "RATE", "LFO1", 0, 127, 64, 20, 100, 8, F_LFOHZ, MOD_S, SC_PRESET, 0),
+    R(P_LDEPTH, "DEPTH", "LFO1", 0, 100, 25, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0), /* v2: the matrix */
     R(P_LDEST, "DEST", "LFO1", 0, LFO_NDEST - 1, LFO_FILTER, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_LFO_DEST_NAME),
     R(P_LSYNC, "SYNC", "LFO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_LDIV, "RATE", "LFO1", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
-    R(P_AMODE, "ARP", "ARP", 0, ARP_NMODE - 1, ARP_OFF, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ARP_MODE_NAME),
+    /* v1's ARP mode: read only when a v1 sound loads (it becomes ARP_ON and LATCH) */
+    R(P_AMODE, "ARP MODE", "V1", 0, ARP_NMODE - 1, ARP_OFF, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ARP_MODE_NAME),
     R(P_ADIV, "RATE", "ARP", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
     R(P_AOCT, "OCTAVES", "ARP", 1, 4, 2, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* v2: gone */
-    R(P_AGATE, "GATE", "ARP", 5, 100, 60, 20, 90, 5, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_ASTEPS, "STEPS", "ARP", 2, SYN_MAX_STEPS, 8, 4, 16, 1, F_NUM, MOD_S, SC_PRESET, 0),
-    R(P_SSTEPS, "STEPS", "SEQ", 2, SYN_MAX_STEPS, 16, 8, 16, 1, F_NUM, MOD_S, SC_PRESET, 0),
+    R(P_AGATE, "GATE", "ARP", 5, 100, 60, 20, 90, 4, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_ASTEPS, "STEPS", "ARP", 2, SYN_MAX_STEPS, 8, 4, 16, 4, F_NUM, MOD_S, SC_PRESET, 0),
+    R(P_SSTEPS, "STEPS", "SEQ", 2, SYN_MAX_STEPS, 16, 8, 16, 4, F_NUM, MOD_S, SC_PRESET, 0),
     R(P_SDIV, "RATE", "SEQ", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
     R(P_SRANGE, "RANGE", "SEQ", 1, 4, 2, 1, 3, 1, F_OCT, MOD_S, SC_PRESET, 0),
-    R(P_SDENS, "DENSITY", "SEQ", 0, 100, 75, 40, 100, 5, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_SGATE, "GATE", "REC", 5, 100, 50, 20, 90, 5, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SDENS, "DENSITY", "SEQ", 0, 100, 75, 40, 100, 4, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SGATE, "GATE", "REC", 5, 100, 50, 20, 90, 4, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_SKEYS, "KEYS", "REC", 0, KEYS_NMODE - 1, KEYS_TRANSPOSE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_KEYS_NAME),
     R(P_SCALE, "SCALE", "GLO1", 0, NSCALES - 1, 1, NR, 1, F_LIST, MOD_S, SC_PRESET, SCALE_NAME),
     R(P_ROOT, "ROOT", "GLO1", 0, 11, 0, 0, 11, 1, F_LIST, MOD_S, SC_PRESET, NOTE_NAME),
-    R(P_TEMPO, "TEMPO", "GLO1", 30, 300, 120, NR, 4, F_BPM, MOD_NONE, SC_GLOBAL, 0),
+    R(P_TEMPO, "TEMPO", "GLO1", 30, 300, 120, NR, 16, F_BPM, MOD_NONE, SC_GLOBAL, 0),
     R(P_KLOCK, "KEY LOCK", "GLO2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    R(P_SWING, "SWING", "GLO2", 0, 100, 0, NR, 5, F_PCT, MOD_NONE, SC_GLOBAL, 0),
+    R(P_SWING, "SWING", "GLO2", 0, 100, 0, NR, 4, F_PCT, MOD_NONE, SC_GLOBAL, 0),
     R(P_VOICES, "VOICES", "GLO2", 1, SYN_VOICES, SYN_VOICES, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
-    R(P_THEME, "THEME", "GLO2", 0, 4, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, THEME_NAME),
+    R(P_THEME, "THEME", "GLO2", 0, NTHEME - 1, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, THEME_NAME),
     R(P_OCT, "OCTAVE", "HOME", -3, 3, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    /* the on/off states (section 4.1). Defaults: INIT's (ARP, SEQ, delay, chorus off); a v1 sound turns SEQ and
+     * the delay on when it loads, as v1 had them */
+    R(P_ARP_ON, "ARP", "ARP", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_SEQ_ON, "SEQ", "SEQ", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_FLT_ON, "FILTER", "FX1", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_DLY_ON, "DELAY", "FX2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_CHO_ON, "CHORUS", "FX3", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_MTX_ON, "MATRIX", "MATRIX", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_ENV2_ON, "ENV2", "ENV2", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_LFO1_ON, "LFO1", "LFO1", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_LFO2_ON, "LFO2", "LFO2", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_SCALE_ON, "SCALE", "GLO1", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_LATCH, "LATCH", "GLO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
 };
 #undef R
 #undef NR
@@ -84,6 +99,13 @@ static void t_int(char *b, int32_t v)
     *b = 0;
 }
 
+static int t_eq(const char *a, const char *b)
+{
+    while (*a && *a == *b)
+        a++, b++;
+    return *a == *b;
+}
+
 static void t_fix(char *b, float v, int dec, int sign)   /* fixed point, dec decimals */
 {
     int32_t scale = 1, ip, fp, i;
@@ -117,9 +139,9 @@ int par_clamp(int id, int v)
     return v < d->lo ? d->lo : v > d->hi ? d->hi : v;
 }
 
-int par_step(int id, int v, int d, int fine)
+int par_step(int id, int v, int d, int mult)
 {
-    return par_clamp(id, v + d * (fine ? 1 : REG[id].coarse));
+    return par_clamp(id, v + d * (mult < REG[id].coarse ? mult : REG[id].coarse));
 }
 
 void par_fmt(int id, int v, char *o)

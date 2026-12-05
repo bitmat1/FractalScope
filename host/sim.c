@@ -7,14 +7,14 @@
  *
  * Script lines: frames N | key K down [VEL] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V | midi off N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   reboot | # comment
+ *   reboot | v1store | # comment
  *
  * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
  * enc NAME D: D detents read at once, in one frame. fast: one detent a frame (17 ms apart: an encoder spun quickly);
  * slow: one detent every 5 frames (83 ms apart: turned slowly).
  * expect: the app's checks (app_expect), and the harness's own: lit_NAME, dim_NAME, mid_NAME (a button's light; NAME as
  * for press, or PLAYG for PLAY's green LED), red (PLAY's red), store_N (bytes in store object N, -1 none),
- * saves_N (times object N was written). */
+ * saves_N (times object N was written). v1store: the settings object as v1 saved it (app_host_v1store). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -129,20 +129,25 @@ static void ann_tick(uint32_t now) { (void)now; }
 #define C_BLACK 0x0000u
 #define C_WHITE 0xFFFFu
 #define NEUTRALS RGB(34, 34, 40), RGB(74, 74, 82), RGB(150, 150, 158)
-static const uint16_t PALETTES[5][5] = {
-    {NEUTRALS, RGB(80, 220, 120), RGB(150, 255, 175)},
-    {NEUTRALS, RGB(232, 136, 30), RGB(255, 184, 70)},
-    {NEUTRALS, RGB(60, 180, 235), RGB(150, 225, 255)},
-    {NEUTRALS, RGB(232, 76, 60), RGB(255, 132, 112)},
-    {NEUTRALS, RGB(196, 196, 202), RGB(236, 236, 240)},
+typedef struct {                         /* as gfx.c has it */
+    const char *name;
+    uint16_t c[5];
+} palette_t;
+static const palette_t PALETTES[] = {
+    {"GREEN", {NEUTRALS, RGB(80, 220, 120), RGB(150, 255, 175)}},
+    {"AMBER", {NEUTRALS, RGB(232, 136, 30), RGB(255, 184, 70)}},
+    {"CYAN", {NEUTRALS, RGB(60, 180, 235), RGB(150, 225, 255)}},
+    {"RED", {NEUTRALS, RGB(232, 76, 60), RGB(255, 132, 112)}},
+    {"MONO", {NEUTRALS, RGB(196, 196, 202), RGB(236, 236, 240)}},
 };
+#define NPALETTES (sizeof(PALETTES) / sizeof(PALETTES[0]))
 static uint16_t pal[5];
 #define C_LINE pal[0]
 #define C_DIM pal[1]
 #define C_GRAY pal[2]
 #define C_AMB pal[3]
 #define C_HI pal[4]
-static void palette_set(uint32_t i) { memcpy(pal, PALETTES[i % 5u], sizeof pal); }
+static void palette_set(uint32_t i) { memcpy(pal, PALETTES[i % NPALETTES].c, sizeof pal); }
 
 static uint16_t fb[240 * 240];
 #define CV_MAX (240u * 164u)
@@ -505,6 +510,8 @@ int main(int argc, char **argv)
                 printf("FAIL line %d: %s is %d, expected %d\n", ln, a, got, want);
                 failures++;
             }
+        } else if (!strcmp(cmd, "v1store")) {
+            app_host_v1store();
         } else if (!strcmp(cmd, "reboot")) {
             app_panic();
             memset(&fu, 0, sizeof fu);

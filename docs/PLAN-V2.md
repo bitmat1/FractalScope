@@ -1,6 +1,6 @@
 # FRACTAL v2: plan and specification
 
-Status: **phase 0 in progress** (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
+Status: **phase 2 in progress** (phases 0 and 1 done and tried on the owner's FM-1) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
 smooth modulation of every waveform value, X and Y included; amended again with Appendix C: a randomize function on the
 EDIT pages, and a text colour of its own for each of the four slots). v1 (the code in `app/` today) builds, has been installed on an
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
@@ -570,7 +570,7 @@ both for knob edits and for matrix modulation) chooses the cheapest path that gi
   reloading it with PRESET is also an undo.
 - The slot becomes dirty (`*`). Notes sounding in the slot keep playing; the windows rebuild through the normal jobs,
   and the table crossfade (section 7.4) stops the swap clicking.
-- Host test: `7_presets.txt` (or its own `13_random.txt`): long EDIT on EDIT2 changes values, every value inside its
+- Host test: `8_presets.txt` (or its own `14_random.txt`): long EDIT on EDIT2 changes values, every value inside its
   random range, LEVEL and the globals unchanged, `*` shown, and long EDIT again within 3 s gives the old values back.
 
 ---
@@ -716,7 +716,7 @@ set): only the colour changes.
   the HOME oscilloscope trace uses the edited slot's colour. That needs each theme's two accent colours readable
   directly (a small table `slot_rgb(slot)`), not only through the current palette.
 - **Built in:** phase 1 adds the per-slot theme table with `NSLOTS 1`; phase 7 makes ALGO switch it. Host test
-  `11_slots.txt` takes a screenshot of the same page in each slot and checks the colours differ.
+  `12_slots.txt` takes a screenshot of the same page in each slot and checks the colours differ.
 
 ---
 
@@ -865,8 +865,8 @@ Each phase ends with:
 **Don't call anything tested on the device until the owner says so.** From phase 0 on, all new code is written per
 slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a switch rather than a rewrite.
 
-- [ ] **P0 Foundations** (no visible change apart from the CPU meter): code done 2026-12-05, waiting for the owner's
-  CPU number
+- [x] **P0 Foundations** (no visible change apart from the CPU meter): done 2026-12-05. The owner installed it:
+  **maximum CPU 30 %, XRUNS 0, SHED 0** on the FM-1
   - [x] the parameter registry (`app/params.[ch]`, included by `app.c`: the unity build compiles `app.c` alone)
     replacing `P_*`/`PD[]`. IDs 0..34 = v1's enum, so the stored "FRC1" object loads unchanged. Each entry has its
     page, random range, modulation class and scope (TEMPO, SWING, THEME are `SC_GLOBAL`, kept in `glob[]`).
@@ -875,7 +875,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     Voices are a shared pool, each with a slot, a per-slot VOICES limit. Events carry a slot (bits 24–25). MIDI
     channel n → slot n, other channels → the edited slot; MIDI out on the slot's channel. Every v1 recording and
     screenshot is byte-identical (only the GLO page gains the meter line).
-  - [ ] the CPU meter (section 11): built. For now it is on the **GLO page**, under the keyboard: `CPU 23% (31)
+  - [x] the CPU meter (section 11): built; the owner reported a peak of 30 %, no xruns, no shed voices. For now it is on the **GLO page**, under the keyboard: `CPU 23% (31)
     XRUNS 0 SHED 0` (average, the peak of the last second, missed audio blocks, voices the render shed). It moves to
     GLO2's header in phase 1. **The owner reports a number.** (fm1-base also has `plat_cpu_pct()`, its own load
     figure, if a cross-check is wanted.)
@@ -884,11 +884,33 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     bytes. Script commands `long NAME` (600 ms), `enc NAME D fast|slow`; checks `lit_/dim_/mid_NAME`, `red`,
     `store_N`, `saves_N`, `pN` (registry value N), `registry`, `nslots`, `slot`, `cpu_meter`. Test
     `host/tests/5_foundations.txt`.
-- [ ] **P1 Navigation**
-  - [ ] the 21-page ring (pages not built yet show "COMING IN V2"), SELECT = ring, K1–K4 = footer
-  - [ ] short/long press, LED states (section 4.2), encoder acceleration (SEL-fine removed)
-  - [ ] the header with preset name and `*`
-  - [ ] a theme per slot (section 8.1), with `NSLOTS 1`
+- [x] **P1 Navigation**: done 2026-12-05. The owner installed it: "all working well"
+  - [x] the 21-page ring (pages not built yet show "COMING IN V2" and their phase), SELECT = ring, K1–K4 = footer.
+    Controls not built yet show "--" and say "COMING IN V2" when turned. Until their v2 controls exist, some v1
+    controls keep a place: **FX1 K4 = FLT ENV** (TYPE in P3), **ARP SET K4 = OCTAVES** (TRIGGER in P5), **LFO1 SET
+    K3/K4 = DEPTH/DEST** (RETRIG/PHASE in P3; routing moves to the matrix in P4). HOME shows the preset number and
+    name and the oscillator's waveform (the scope replaces it in P6). EDIT follows the window from the window pages
+    **and** their SET pages; from anywhere else (and through the ring) it edits the oscillator.
+  - [x] short/long press (`LONG_MS` 500, fires once while held; PLAY/OCT act on press; EDIT has no long press until
+    P2's RANDOMIZE), LED states (section 4.2: lit page button, PLAY green while running / red while armed, SAVE while
+    dirty, dim = function on, keys lit for the edited slot and mid for the others), encoder acceleration (×1/×4/×16 at
+    ≥70/<70/<30 ms per detent; several detents in one read count as fast; the registry's `coarse` is now the cap on
+    the multiplier). SEL-fine removed. Window fields per slow detent: ZOOM ¼ octave (cap ×4), X 1/256 window (×16),
+    Y 1/64 height or 1/256 width (×16), MORPH 1 (×4), DETAIL/FUNCTION/EDGE one step. P3's finer view refines these.
+  - [x] the header (section 3.3): slot·preset name `*`, key and tempo (dim with the scale off), ▶ while the transport
+    runs, a dot per slot in its colour (lit while it sounds); the second row shows a message, the value just turned
+    (1.5 s, large), or the page. The CPU meter moved to GLO2 (header and main area).
+  - [x] a theme per slot (section 8.1), with `NSLOTS 1`: slot 1's colour is THEME; THEME on GLO2 skips colours other
+    slots use.
+  - New registry values (IDs 35–45): the 10 on/off states of section 4.1 and LATCH. With LATCH on, the ARP latches
+    (v1's ARP LATCH); P3 extends LATCH to plain keys. ARP on/off replaces v1's ARP MODE (ID 16, now read only when a
+    v1 sound loads). Built effects: ARP, SEQ (the transport runs for every slot; a slot's SEQ plays only when on),
+    filter bypass, delay on/off, LFO1 on/off (depth 0), scale on/off (CHROMATIC). Stored but no effect yet: chorus,
+    matrix, ENV2, LFO2.
+  - The settings object grew: "FRC1" now stores `nparam` values (v1: 35), so v1's object loads (its ARP mode becomes
+    ARP on + LATCH; SEQ and delay on, as v1 always had them; the header names it "V1 SOUND"). Until P2's presets the
+    name is "INIT" (nothing stored) or "SAVED SOUND", and the preset number is 01. Record arm is a state and a red
+    PLAY LED only; recording is P5.
 - [ ] **P2 Presets**
   - [ ] `preset_t`, banks, the name table, PRESET with its 300 ms load, the unsaved warning
   - [ ] first-run generation (32 names, random ranges, curated matrix rows, 32 INITs), the v1 migration
@@ -925,7 +947,8 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
 | --- | --- | --- | --- | --- | --- |
 | v1 | 128,112 | 43,576 | 164,952 | not measured | installed with M-Flasher, works |
-| P0 | 131,392 | 44,284 | 164,952 | waiting for the owner | registry, slots (`NSLOTS 1`), voice pool, CPU meter on GLO. Not yet tried on the FM-1. |
+| P1 | 137,344 | 44,544 | 164,952 | not measured | 21-page ring, long presses, LEDs, acceleration, header. Owner: all working well. |
+| P0 | 131,392 | 44,284 | 164,952 | 30 (peak) | registry, slots (`NSLOTS 1`), voice pool, CPU meter on GLO. Owner's FM-1: peak 30 %, XRUNS 0, SHED 0. |
 
 ---
 
@@ -933,15 +956,16 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 
 | Test | Checks |
 | --- | --- |
-| `5_ring.txt` | SELECT through all 21 pages forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
-| `6_long.txt` | A long press of each button toggles its state (`expect`), the LEDs, and that a short press doesn't toggle |
-| `7_presets.txt` | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
-| `8_fx.txt` | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
-| `9_matrix.txt` | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
-| `10_arp_rec.txt` | Hold C, E, G: every ARP note is C, E or G (MIDI out log). CHANGE mode never repeats a note twice in a row. Real-time record overwrites steps. Step record. GEN restores a step. Clear all. |
-| `11_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
-| `12_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
-| existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB) |
+| `6_ring.txt` (done, P1) | SELECT through all 21 pages forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
+| `7_long.txt` (done, P1) | A long press of each button toggles its state (`expect`), the LEDs, and that a short press doesn't toggle |
+| `8_presets.txt` | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
+| `9_fx.txt` | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
+| `10_matrix.txt` | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
+| `11_arp_rec.txt` | Hold C, E, G: every ARP note is C, E or G (MIDI out log). CHANGE mode never repeats a note twice in a row. Real-time record overwrites steps. Step record. GEN restores a step. Clear all. |
+| `12_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
+| `13_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
+| `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
+| existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
 
 ---
 

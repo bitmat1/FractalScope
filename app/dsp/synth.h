@@ -47,6 +47,8 @@ typedef struct {                       /* one slot's sound: written by the main 
     float arp_gate;                    /* 0.05..1 of a step */
     int32_t seq_steps, seq_div, seq_keys;
     float seq_gate;
+    int32_t seq_on;                    /* the sequencer plays while the transport runs (off: it steps silently) */
+    int32_t flt_on, dly_on;            /* the filter (off: bypassed), the delay (off: no new input, no output) */
     int32_t scale, root;               /* root 0..11 (C..B) */
     int32_t voices;                    /* 1..SYN_VOICES */
     float bend_range;                  /* semitones */

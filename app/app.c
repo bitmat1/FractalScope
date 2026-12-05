@@ -17,11 +17,14 @@
 
 /* =================================================================== slots */
 enum { V_OSC, V_LFO, V_ARP, V_SEQ, NVIEW };
+#define PRE_NAME 18                      /* a preset name's characters */
 
 typedef struct {
     int16_t val[NPARAM];                 /* the preset's values by registry ID (SC_GLOBAL ones: glob[] instead) */
     fr_view_t view[NVIEW];               /* its fractal windows */
-    uint8_t dirty;                       /* changed since the last save: SAVE is lit */
+    uint8_t dirty;                       /* changed since the last save: SAVE is lit, the header shows "*" */
+    uint8_t preset;                      /* 1..64: the preset it holds (one until phase 2's presets) */
+    char name[PRE_NAME + 1];
     /* the windows as evaluated */
     fr_ctx_t ctx[NVIEW];                 /* each window as last prepared */
     fr_cols_t cols[NVIEW];               /* what each window shows */
@@ -47,6 +50,19 @@ static void pset(slot_t *s, int id, int v)
 
 static int slot_of(const slot_t *s) { return (int)(s - slot); }
 
+static int scale_eff(const slot_t *s)    /* the scale in use: with the scale off (GLO long press), CHROMATIC */
+{
+    return pv(s, P_SCALE_ON) ? pv(s, P_SCALE) : 0;
+}
+
+static void name_set(slot_t *s, const char *n)
+{
+    int i;
+    for (i = 0; i < PRE_NAME && n[i]; i++)
+        s->name[i] = n[i];
+    s->name[i] = 0;
+}
+
 /* The CPU meter (docs/PLAN-V2.md section 11): app_render's time as a share of the block's own length (256 frames =
  * 5.8 ms), from plat_ticks24 (24 ticks a microsecond). Written by the render, read by the screen: single words. */
 static volatile float cpu_avg;           /* 0..1+, smoothed over about 0.2 s */
@@ -55,15 +71,17 @@ static float cpu_win;                    /* (the render's: the most so far this 
 static uint32_t cpu_win_n;
 
 /* ================================================================ settings */
-/* v1's stored form, kept as it is so the sound saved on the FM-1 still loads: the edited slot's values and windows,
- * and the globals, in one object. Phase 2 replaces it with the preset banks and a "FRC2" settings object. */
+/* v1's stored form, grown: the edited slot's values and windows, and the globals, in one object. nparam says how many
+ * values follow (v1: 35), so v1's object still loads, and values a firmware doesn't store take their defaults. Phase 2
+ * replaces it with the preset banks and a "FRC2" settings object. */
 #define SET_MAGIC 0x31435246u            /* "FRC1" */
 typedef struct {
     uint32_t magic;
-    uint16_t size, nparam;
+    uint16_t size, nparam;               /* bytes stored; values stored */
     fr_view_t view[NVIEW];
-    int16_t p[NPARAM];                   /* by registry ID: IDs 0..34 are v1's enum */
+    int16_t p[NPARAM];                   /* by registry ID: the first nparam */
 } fz_settings_t;
+#define SET_HEAD ((uint32_t)__builtin_offsetof(fz_settings_t, p))
 
 static void view_default(slot_t *s, int v)
 {
@@ -111,16 +129,30 @@ static void slot_sanitise(slot_t *s)
 static void settings_load(void)
 {
     static fz_settings_t st;
-    int i, s;
+    int i, s, n;
     glob_defaults();
     for (s = 0; s < NSLOTS; s++)
         slot_defaults(&slot[s]);
-    if (plat_store_load(OBJ_SETTINGS, &st, sizeof st) == (int)sizeof st && st.magic == SET_MAGIC &&
-        st.size == sizeof st && st.nparam == NPARAM) {
+    for (s = 0; s < NSLOTS; s++) {
+        slot[s].preset = (uint8_t)(s + 1);
+        name_set(&slot[s], "INIT");
+    }
+    n = plat_store_load(OBJ_SETTINGS, &st, sizeof st);
+    if (n > (int)SET_HEAD && st.magic == SET_MAGIC && n == (int)st.size && st.nparam >= 1 && st.nparam <= NPARAM &&
+        st.size >= SET_HEAD + 2u * st.nparam) {
+        slot_t *sl = &slot[0];
         for (i = 0; i < NVIEW; i++)
-            slot[0].view[i] = st.view[i];
-        for (i = 0; i < NPARAM; i++)
-            pset(&slot[0], i, st.p[i]);
+            sl->view[i] = st.view[i];
+        for (i = 0; i < st.nparam; i++)
+            pset(sl, i, st.p[i]);
+        name_set(sl, "SAVED SOUND");
+        if (st.nparam <= V1_NPARAM) {    /* v1's sound: its ARP mode, and the sequencer and delay it always had */
+            pset(sl, P_ARP_ON, st.p[P_AMODE] != ARP_OFF);
+            pset(sl, P_LATCH, st.p[P_AMODE] == ARP_LATCH);
+            pset(sl, P_SEQ_ON, 1);
+            pset(sl, P_DLY_ON, 1);
+            name_set(sl, "V1 SOUND");
+        }
     }
     for (s = 0; s < NSLOTS; s++)
         slot_sanitise(&slot[s]);
@@ -131,13 +163,13 @@ static int settings_save(const slot_t *s)
     static fz_settings_t st;
     int i;
     st.magic = SET_MAGIC;
-    st.size = (uint16_t)sizeof st;
+    st.size = (uint16_t)(SET_HEAD + 2u * NPARAM);
     st.nparam = NPARAM;
     for (i = 0; i < NVIEW; i++)
         st.view[i] = s->view[i];
     for (i = 0; i < NPARAM; i++)
         st.p[i] = (int16_t)pv(s, i);
-    return plat_store_save(OBJ_SETTINGS, &st, sizeof st);
+    return plat_store_save(OBJ_SETTINGS, &st, st.size);
 }
 
 static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
@@ -157,11 +189,11 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->dly_fb = (float)P(P_DFB) * 0.01f;
     s->dly_mix = (float)P(P_DMIX) * 0.01f;
     s->lfo_hz = lfohz_of(P(P_LRATE));
-    s->lfo_depth = (float)P(P_LDEPTH) * 0.01f;
+    s->lfo_depth = P(P_LFO1_ON) ? (float)P(P_LDEPTH) * 0.01f : 0.0f;
     s->lfo_dest = P(P_LDEST);
     s->lfo_sync = P(P_LSYNC);
     s->lfo_div = P(P_LDIV);
-    s->arp_mode = P(P_AMODE);
+    s->arp_mode = !P(P_ARP_ON) ? ARP_OFF : P(P_LATCH) ? ARP_LATCH : ARP_ON;
     s->arp_div = P(P_ADIV);
     s->arp_oct = P(P_AOCT);
     s->arp_steps = P(P_ASTEPS);
@@ -170,7 +202,10 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->seq_div = P(P_SDIV);
     s->seq_keys = P(P_SKEYS);
     s->seq_gate = (float)P(P_SGATE) * 0.01f;
-    s->scale = P(P_SCALE);
+    s->seq_on = P(P_SEQ_ON);
+    s->flt_on = P(P_FLT_ON);
+    s->dly_on = P(P_DLY_ON);
+    s->scale = scale_eff(sl);
     s->root = P(P_ROOT);
     s->voices = P(P_VOICES);
     s->bend_range = 2.0f;
@@ -219,7 +254,7 @@ static void small_view(slot_t *s, int v)  /* a 256-point window, whole, with its
         for (j = 0; j < steps; j++)
             vals[j] = fr_value(c, ((float)j + 0.5f) / (float)steps - 0.5f, &nm);
         mus_roughness(fz_small, (int)SMALL_N, steps, rough);
-        mus_seq_build(vals, rough, steps, pv(s, P_SRANGE), pv(s, P_SCALE), pv(s, P_SDENS), pat->seq_deg,
+        mus_seq_build(vals, rough, steps, pv(s, P_SRANGE), scale_eff(s), pv(s, P_SDENS), pat->seq_deg,
                       pat->seq_gate, pat->seq_vel);
     }
 }
@@ -294,36 +329,85 @@ static int jobs_pending(void)
 }
 
 /* ================================================================== the UI */
-enum { PG_OSC, PG_LFO, PG_ARP, PG_SEQ, PG_LFO_SET, PG_ARP_SET, PG_SEQ_SET, PG_ENV, PG_FX, PG_GLO, NPAGE };
-/* a page's seven controls: K1..K4, SELECT, ALGO, PRESET. >= 0: a parameter; < 0: a window control */
-enum { S_NONE = -1, S_ZOOM = -2, S_X = -3, S_Y = -4, S_FUNC = -5, S_MORPH = -6, S_DETAIL = -7, S_EDGE = -8 };
-#define WAVE_CTLS {S_ZOOM, S_X, S_Y, S_FUNC, S_MORPH, S_DETAIL, S_EDGE}
-static const struct {
-    const char *title, *sub;
-    int8_t view;                         /* the window it shows (-1: none) */
-    int8_t ctl[7];
-} PG[NPAGE] = {
-    [PG_OSC] = {"OSC", 0, V_OSC, WAVE_CTLS},
-    [PG_LFO] = {"LFO", 0, V_LFO, WAVE_CTLS},
-    [PG_ARP] = {"ARP", 0, V_ARP, WAVE_CTLS},
-    [PG_SEQ] = {"SEQ", 0, V_SEQ, WAVE_CTLS},
-    [PG_LFO_SET] = {"LFO", "SETTINGS", V_LFO, {P_LRATE, P_LDEPTH, P_LDEST, P_LSYNC, S_NONE, S_NONE, S_NONE}},
-    [PG_ARP_SET] = {"ARP", "SETTINGS", V_ARP, {P_AMODE, P_ADIV, P_AOCT, P_AGATE, P_ASTEPS, S_NONE, S_NONE}},
-    [PG_SEQ_SET] = {"SEQ", "SETTINGS", V_SEQ, {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS, P_SGATE, P_SKEYS, S_NONE}},
-    [PG_ENV] = {"ENV", "AMP ENVELOPE", -1, {P_ATK, P_DEC, P_SUS, P_REL, S_NONE, S_NONE, S_NONE}},
-    [PG_FX] = {"FX", "FILTER  DELAY", -1, {P_CUT, P_RES, P_FENV, P_DRIVE, P_DTIME, P_DFB, P_DMIX}},
-    [PG_GLO] = {"GLO", "GLOBAL", -1, {P_SCALE, P_ROOT, P_TEMPO, P_KLOCK, P_SWING, P_VOICES, P_THEME}},
+/* The pages: a ring of 21 that SELECT steps through, forward or back (docs/PLAN-V2.md section 3.1); a page button
+ * jumps to its group's first page, and steps through the group when pressed again. K1..K4 always edit the page's
+ * four footer values. Controls that later phases build show "--" (C_SOON), and so do pages (draw_soon). */
+enum { PG_HOME, PG_SAVE, PG_ARP, PG_ARP_SET, PG_SEQ, PG_SEQ_SET, PG_REC, PG_FX1, PG_FX2, PG_FX3, PG_MTX, PG_ENV1,
+       PG_ENV2, PG_LFO1, PG_LFO1_SET, PG_LFO2, PG_LFO2_SET, PG_EDIT1, PG_EDIT2, PG_GLO1, PG_GLO2, NPAGE };
+/* a control: >= 0 a registry value; < 0 one of these */
+enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its name is the page's soon[] */
+       C_ZOOM = -3, C_X = -4, C_Y = -5, C_FUNC = -6, C_MORPH = -7, C_DETAIL = -8, C_EDGE = -9,
+       C_THEME = -10 };                  /* the edited slot's colour (section 8.1) */
+#define V_CTX (-2)                       /* a page's window: the one the EDIT pages were opened for */
+#define WAVE4 {C_ZOOM, C_X, C_Y, C_FUNC}
+#define SOON4 {C_SOON, C_SOON, C_SOON, C_SOON}
+typedef struct {
+    const char *title, *sub;             /* the header's second row; sub 0: the window's function */
+    uint8_t button;                      /* the button whose group it is in */
+    int8_t view;                         /* the window it shows: V_*, V_CTX, or -1 */
+    uint8_t phase;                       /* a page still to come: the plan's phase that builds it (0: built) */
+    int16_t ctl[4];                      /* K1..K4 */
+    const char *soon[4];                 /* the names of its C_SOON controls */
+} page_t;
+/* Until their v2 controls are built, some v1 controls keep a place: FLT ENV is FX1's K4 (TYPE in phase 3), OCTAVES
+ * ARP SET's K4 (TRIGGER in phase 5), DEPTH and DEST LFO1 SET's K3 and K4 (RETRIG and PHASE in phase 3; depth and
+ * destination move to the matrix in phase 4) */
+static const page_t PG[NPAGE] = {
+    [PG_HOME] = {"HOME", 0, B_HOME, -1, 0, {C_SOON, C_SOON, P_OCT, C_SOON}, {"LEVEL", "PAN", 0, "GLIDE"}},
+    [PG_SAVE] = {"SAVE", "PRESET", B_SAVE, -1, 0, SOON4, {"SLOT", "CURSOR", "LETTER", "SPC/DEL"}},
+    [PG_ARP] = {"ARP", 0, B_ARP, V_ARP, 0, WAVE4, {0}},
+    [PG_ARP_SET] = {"ARP", "SETTINGS", B_ARP, V_ARP, 0, {P_ADIV, P_AGATE, P_ASTEPS, P_AOCT}, {0}},
+    [PG_SEQ] = {"SEQ", 0, B_SEQ, V_SEQ, 0, WAVE4, {0}},
+    [PG_SEQ_SET] = {"SEQ", "SETTINGS", B_SEQ, V_SEQ, 0, {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS}, {0}},
+    [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, 0, {C_SOON, C_SOON, P_SGATE, P_SKEYS}, {"STEP", "NOTE"}},
+    [PG_FX1] = {"FX1", "FILTER", B_FX, -1, 0, {P_CUT, P_RES, P_DRIVE, P_FENV}, {0}},
+    [PG_FX2] = {"FX2", "DELAY", B_FX, -1, 0, {P_DTIME, P_DFB, P_DMIX, C_SOON}, {0, 0, 0, "SYNC"}},
+    [PG_FX3] = {"FX3", "CHORUS", B_FX, -1, 3, SOON4, {"TYPE", "RATE", "DEPTH", "MIX"}},
+    [PG_MTX] = {"MATRIX", "MODULATION", B_SEL, -1, 4, SOON4, {"ROW", "SOURCE", "DEST", "DEPTH"}},
+    [PG_ENV1] = {"ENV1", "AMP", B_ENV, -1, 0, {P_ATK, P_DEC, P_SUS, P_REL}, {0}},
+    [PG_ENV2] = {"ENV2", "MOD", B_ENV, -1, 3, SOON4, {"ATTACK", "DECAY", "SUSTAIN", "RELEASE"}},
+    [PG_LFO1] = {"LFO1", 0, B_LFO, V_LFO, 0, WAVE4, {0}},
+    [PG_LFO1_SET] = {"LFO1", "SETTINGS", B_LFO, V_LFO, 0, {P_LRATE, P_LSYNC, P_LDEPTH, P_LDEST}, {0}},
+    [PG_LFO2] = {"LFO2", "WINDOW", B_LFO, -1, 3, SOON4, {"ZOOM", "X", "Y", "FUNCTION"}},
+    [PG_LFO2_SET] = {"LFO2", "SETTINGS", B_LFO, -1, 3, SOON4, {"RATE", "SYNC", "RETRIG", "PHASE"}},
+    [PG_EDIT1] = {"EDIT1", 0, B_EDIT, V_CTX, 0, {C_ZOOM, C_X, C_Y, C_DETAIL}, {0}},
+    [PG_EDIT2] = {"EDIT2", 0, B_EDIT, V_CTX, 0, {C_MORPH, C_SOON, C_EDGE, C_FUNC}, {0, "MORPH2"}},
+    [PG_GLO1] = {"GLO1", "GLOBAL", B_GLO, -1, 0, {P_SCALE, P_ROOT, P_TEMPO, P_LATCH}, {0}},
+    [PG_GLO2] = {"GLO2", "GLOBAL", B_GLO, -1, 0, {P_SWING, P_VOICES, P_KLOCK, C_THEME}, {0}},
 };
-static const uint8_t PAGE_BUTTON[NPAGE] = {B_HOME, B_LFO, B_ARP, B_SEQ, B_LFO, B_ARP, B_SEQ, B_ENV, B_FX, B_GLO};
+/* the button groups, in ring order */
+static const struct { uint8_t button, first, n; } GROUP[] = {
+    {B_HOME, PG_HOME, 1}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 2}, {B_SEQ, PG_SEQ, 2}, {B_REC, PG_REC, 1},
+    {B_FX, PG_FX1, 3}, {B_SEL, PG_MTX, 1}, {B_ENV, PG_ENV1, 2}, {B_LFO, PG_LFO1, 4}, {B_EDIT, PG_EDIT1, 2},
+    {B_GLO, PG_GLO1, 2},
+};
+#define NGROUP ((int)(sizeof GROUP / sizeof GROUP[0]))
+static const char *const BTN_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
+                                       "PLAY", "REC", "OCT-", "OCT+"};
+static const char *const VIEW_NAME[NVIEW] = {"OSC", "LFO1", "ARP", "SEQ"};
+
+#define LONG_MS 500u                     /* a button held this long: its long press (fires once, while held) */
+#define SHOW_MS 1500u                    /* a turned value, large in the header */
+#define LIT_MS 400u                      /* a turned value's footer cell, bright */
 
 static struct {
     uint8_t page;
+    uint8_t edit_view;                   /* the window the EDIT pages edit: V_OSC, or the window EDIT came from */
     uint8_t redraw;                      /* bits: 1 top, 2 main, 4 footer */
     char msg[2][24];
     uint32_t msg_until;
     uint32_t keys, btn;
     uint8_t key_note[NKEYS];             /* the note each held key sent (its release sends the same) */
-    uint32_t turned_at[7];
+    uint8_t key_slot[NKEYS];             /* ... to the slot it went to */
+    uint32_t down_at[NB];                /* when each button went down */
+    uint8_t long_done[NB];               /* its long press has fired (no short press at the release) */
+    uint32_t enc_at[NE];                 /* each encoder's last detent (acceleration) */
+    uint32_t last_input;                 /* the last input() */
+    uint32_t turned_at[4];               /* each footer cell's last turn */
+    int8_t shown;                        /* the control the header shows large (-1: none) */
+    uint32_t shown_until;
+    uint8_t rec_armed;                   /* record armed (REC long press; not stored) */
+    uint8_t sounding;                    /* bit s: slot s has a note on (the header's dots) */
     uint32_t last_anim;
     int32_t last_arp, last_seq, last_play;
     uint8_t mini[64 * 40];               /* a 2-D function's overview, for the minimap */
@@ -334,35 +418,94 @@ static struct {
 #define RD_FOOT 4u
 #define RD_ALL 7u
 
-static int ctl_param(int s)             /* the parameter a slot edits now (LFO RATE follows SYNC) */
+/* the slots' colours (section 8.1): slot 1's is THEME (a global value, stored); the others' are kept here until
+ * phase 2's settings object stores them. No two slots share one. */
+static uint8_t theme_x[NSLOTS];
+
+static int slot_theme(int s) { return s == 0 ? glob[P_THEME] : theme_x[s]; }
+
+static int theme_used(int t, int but)    /* another slot than but has colour t */
 {
-    if (s == P_LRATE && pv(ES, P_LSYNC))
+    int s;
+    for (s = 0; s < NSLOTS; s++)
+        if (s != but && slot_theme(s) == t)
+            return 1;
+    return 0;
+}
+
+static void theme_step(int s, int d)     /* the next colour no other slot has */
+{
+    int t = slot_theme(s), step = d < 0 ? -1 : 1, n = d < 0 ? -d : d, tries;
+    while (n--)
+        for (tries = 0; tries < NTHEME; tries++) {
+            t = (t + step + NTHEME) % NTHEME;
+            if (!theme_used(t, s))
+                break;
+        }
+    if (s == 0)
+        glob[P_THEME] = (int16_t)t;
+    else
+        theme_x[s] = (uint8_t)t;
+}
+
+static void themes_init(void)            /* slots 2..: the first colours not taken */
+{
+    int s, t;
+    for (s = 1; s < NSLOTS; s++)
+        for (t = 0; t < NTHEME; t++)
+            if (!theme_used(t, s)) {
+                theme_x[s] = (uint8_t)t;
+                break;
+            }
+}
+
+/* ------------------------------------------------------------- controls */
+static int page_view(int p)              /* the window page p shows (-1: none) */
+{
+    int v = PG[p].view;
+    return v == V_CTX ? fu.edit_view : v;
+}
+
+static int in_group(int p, int b)        /* page p is in button b's group */
+{
+    return PG[p].button == b;
+}
+
+static int ctl_param(int c)              /* the parameter a control edits now (LFO RATE follows SYNC) */
+{
+    if (c == P_LRATE && pv(ES, P_LSYNC))
         return P_LDIV;
-    return s;
+    return c;
 }
 
-static const char *ctl_name(int s)
+static const char *ctl_name(int i)
 {
-    switch (s) {
-    case S_ZOOM: return "ZOOM";
-    case S_X: return "X";
-    case S_Y: return "Y";
-    case S_FUNC: return "FUNCTION";
-    case S_MORPH: return "MORPH";
-    case S_DETAIL: return "DETAIL";
-    case S_EDGE: return "EDGE";
-    case S_NONE: return "";
+    int c = PG[fu.page].ctl[i];
+    switch (c) {
+    case C_ZOOM: return "ZOOM";
+    case C_X: return "X";
+    case C_Y: return "Y";
+    case C_FUNC: return "FUNCTION";
+    case C_MORPH: return "MORPH";
+    case C_DETAIL: return "DETAIL";
+    case C_EDGE: return "EDGE";
+    case C_THEME: return "THEME";
+    case C_SOON: return PG[fu.page].soon[i] ? PG[fu.page].soon[i] : "";
+    case C_NONE: return "";
     }
-    return REG[ctl_param(s)].name;
+    return REG[ctl_param(c)].name;
 }
 
-static void ctl_value(int s, char *o)
+static void ctl_value(int i, char *o)
 {
-    const fr_view_t *w = PG[fu.page].view >= 0 ? &ES->view[PG[fu.page].view] : 0;
+    int c = PG[fu.page].ctl[i], v = page_view(fu.page);
+    const fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
     int is2d = w ? fr_is2d(w->func) : 0;
     o[0] = 0;
-    switch (s) {
-    case S_ZOOM: {
+    if (c < C_SOON && c != C_THEME && !w)
+        return;
+    switch (c) {
+    case C_ZOOM: {
         float mag = f_exp2((float)w->zoom / (float)FR_ZOOM_PER_OCT);
         t_cat(o, "x");
         if (mag < 10.0f)
@@ -378,13 +521,13 @@ static void ctl_value(int s, char *o)
         }
         break;
     }
-    case S_X:
+    case C_X:
         if (is2d)                        /* the window's centre on the real axis */
             t_fix(o, fr_re_centre(w), w->zoom > 24 ? 4 : 3, 0);
         else                             /* the centre's place in the period */
             t_fix(o, (float)(w->x >> 8) * (1.0f / 16777216.0f), 3, 0);
         break;
-    case S_Y:
+    case C_Y:
         if (is2d) {
             t_fix(o, w->y, w->zoom > 24 ? 4 : 3, 0);
             t_cat(o, "I");
@@ -392,22 +535,28 @@ static void ctl_value(int s, char *o)
             t_fix(o, w->y, 2, 1);
         }
         break;
-    case S_FUNC:
+    case C_FUNC:
         t_cat(o, FR_SHORT[w->func]);
         break;
-    case S_MORPH:
+    case C_MORPH:
         t_int(o, w->morph);
         break;
-    case S_DETAIL:
+    case C_DETAIL:
         t_int(o, w->detail);
         break;
-    case S_EDGE:
+    case C_EDGE:
         t_cat(o, is2d ? "--" : FR_EDGE_NAME[w->edge]);
         break;
-    case S_NONE:
+    case C_THEME:
+        t_cat(o, THEME_NAME[slot_theme(ed_slot) % NTHEME]);
+        break;
+    case C_SOON:
+        t_cat(o, "--");
+        break;
+    case C_NONE:
         break;
     default:
-        par_fmt(ctl_param(s), pv(ES, ctl_param(s)), o);
+        par_fmt(ctl_param(c), pv(ES, ctl_param(c)), o);
     }
 }
 
@@ -423,6 +572,7 @@ void app_say(const char *a, const char *b)
         fu.msg[1][i] = b[i];
     fu.msg[1][i] = 0;
     fu.msg_until = plat_ms() + 1300u;
+    fu.shown = -1;
     fu.redraw |= RD_TOP;
     if (ann_on()) {
         t[0] = 0;
@@ -450,22 +600,32 @@ static void param_changed(int id)
     fu.redraw |= RD_ALL;
     if (id == P_ASTEPS)
         ES->vdirty[V_ARP] = 1;
-    if (id == P_SSTEPS || id == P_SRANGE || id == P_SDENS || id == P_SCALE)
+    if (id == P_SSTEPS || id == P_SRANGE || id == P_SDENS || id == P_SCALE || id == P_SCALE_ON)
         ES->vdirty[V_SEQ] = 1;
-    if (id == P_THEME)
-        palette_set((uint32_t)pv(ES, P_THEME));
-    if (id == P_AMODE && pv(ES, P_AMODE) == ARP_OFF)
+    if ((id == P_ARP_ON || id == P_LATCH) && !pv(ES, id))   /* the arpeggiator's held (or latched) notes go */
         synth_event(ed_slot, EV_ARP_CLEAR, 0, 0);
 }
 
-static void turn(int s, int32_t d, int fine)
+static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mult (1, 4 or 16) */
 {
-    int v = PG[fu.page].view;
+    int c = PG[fu.page].ctl[i], v = page_view(fu.page);
+    int m4 = mult < 4 ? mult : 4, m16 = mult;
     fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
-    if (s == S_NONE)
+    if (c == C_NONE)
         return;
-    if (s >= 0) {                        /* a parameter */
-        int id = ctl_param(s), x = par_step(id, pv(ES, id), d, fine);
+    if (c == C_SOON) {
+        app_say(ctl_name(i), "COMING IN V2");
+        return;
+    }
+    if (c == C_THEME) {
+        theme_step(ed_slot, d);
+        palette_set((uint32_t)slot_theme(ed_slot));
+        ES->dirty = 1;
+        fu.redraw |= RD_ALL;
+        return;
+    }
+    if (c >= 0) {                        /* a parameter */
+        int id = ctl_param(c), x = par_step(id, pv(ES, id), d, mult);
         if (x != pv(ES, id)) {
             pset(ES, id, x);
             param_changed(id);
@@ -474,54 +634,81 @@ static void turn(int s, int32_t d, int fine)
     }
     if (!w)
         return;
-    switch (s) {
-    case S_ZOOM: {
-        int z = w->zoom + d * (fine ? 1 : 2), zm = fr_zoom_max(w->func);
+    switch (c) {                         /* a window: a slow detent is the finest step, a fast spin up to 4 or 16 */
+    case C_ZOOM: {                       /* a quarter octave a detent */
+        int z = w->zoom + d * m4, zm = fr_zoom_max(w->func);
         w->zoom = (int16_t)(z < 0 ? 0 : z > zm ? zm : z);
         break;
     }
-    case S_X: {                          /* a 32nd of the window (fine: a 256th) */
+    case C_X: {                          /* a 256th of the window a detent */
         float width = f_exp2(-(float)w->zoom / (float)FR_ZOOM_PER_OCT);
-        w->x += (uint32_t)(int32_t)((float)d * width * (fine ? 1.0f / 256.0f : 1.0f / 32.0f) * F_Q32);
+        w->x += (uint32_t)(int32_t)((float)(d * m16) * width * (1.0f / 256.0f) * F_Q32);
         break;
     }
-    case S_Y:
-        if (fr_is2d(w->func)) {          /* the scanline: a 32nd of the window's width */
+    case C_Y:
+        if (fr_is2d(w->func)) {          /* the scanline: a 256th of the window's width */
             float width = 4.0f * f_exp2(-(float)w->zoom / (float)FR_ZOOM_PER_OCT);
-            w->y = f_clamp(w->y + (float)d * width * (fine ? 1.0f / 256.0f : 1.0f / 32.0f), -2.0f, 2.0f);
-        } else {                         /* a 16th of the window's height (fine: a 64th) */
-            w->y = f_clamp(w->y + (float)d * (fine ? 1.0f / 64.0f : 1.0f / 16.0f), -8.0f, 8.0f);
+            w->y = f_clamp(w->y + (float)(d * m16) * width * (1.0f / 256.0f), -2.0f, 2.0f);
+        } else {                         /* a 64th of the window's height */
+            w->y = f_clamp(w->y + (float)(d * m16) * (1.0f / 64.0f), -8.0f, 8.0f);
         }
         break;
-    case S_FUNC:
+    case C_FUNC:
         fr_defaults(w, (int)((w->func + (uint32_t)(d % FR_NFUNC + FR_NFUNC)) % FR_NFUNC));
         break;
-    case S_MORPH: {
-        int m = w->morph + d * (fine ? 1 : 2);
+    case C_MORPH: {
+        int m = w->morph + d * m4;
         w->morph = (uint8_t)(m < 0 ? 0 : m > 100 ? 100 : m);
         break;
     }
-    case S_DETAIL: {
+    case C_DETAIL: {
         int m = w->detail + d;
         w->detail = (uint8_t)(m < 0 ? 0 : m > FR_DETAIL_MAX ? FR_DETAIL_MAX : m);
         break;
     }
-    case S_EDGE:
+    case C_EDGE:
         w->edge = (uint8_t)((w->edge + (uint32_t)(d % FR_NEDGE + FR_NEDGE)) % FR_NEDGE);
         break;
     }
     view_changed(v);
 }
 
+static int is_edit(int p) { return p == PG_EDIT1 || p == PG_EDIT2; }
+
 static void go_page(int p)
 {
+    if (is_edit(p) && !is_edit(fu.page))   /* the EDIT pages reached any way but EDIT on a window: the oscillator */
+        fu.edit_view = V_OSC;
     fu.page = (uint8_t)p;
+    fu.shown = -1;
     fu.redraw |= RD_ALL;
 }
 
-static void page_button(int wave, int set)   /* a section's button: its window, then its settings */
+static void group_button(int b)          /* the group's first page; pressed again in the group, its next */
 {
-    go_page(fu.page == wave ? set : wave);
+    int g;
+    for (g = 0; g < NGROUP; g++)
+        if (GROUP[g].button == b) {
+            int p = fu.page;
+            if (p >= GROUP[g].first && p < GROUP[g].first + GROUP[g].n)
+                go_page(GROUP[g].first + (p - GROUP[g].first + 1) % GROUP[g].n);
+            else
+                go_page(GROUP[g].first);
+            return;
+        }
+}
+
+static void edit_button(void)            /* EDIT follows the window on screen (section 3.1) */
+{
+    int v = page_view(fu.page);
+    if (is_edit(fu.page)) {
+        go_page(fu.page == PG_EDIT1 ? PG_EDIT2 : PG_EDIT1);
+        return;
+    }
+    fu.page = PG_EDIT1;                  /* (go_page would reset the window) */
+    fu.edit_view = (uint8_t)(v >= 0 ? v : V_OSC);
+    fu.shown = -1;
+    fu.redraw |= RD_ALL;
 }
 
 static void octave_step(int d)
@@ -532,6 +719,7 @@ static void octave_step(int d)
         return;
     pset(ES, P_OCT, o);
     ES->dirty = 1;
+    fu.redraw |= RD_ALL;
     t_int(t, o);
     if (o > 0) {
         char u[8] = "+";
@@ -544,56 +732,128 @@ static void octave_step(int d)
 
 static void save(void)
 {
-    synth_event(ed_slot, EV_ALL_OFF, 0, 0);
+    int s;
+    for (s = 0; s < NSLOTS; s++)
+        synth_event(s, EV_ALL_OFF, 0, 0);
     if (settings_save(ES) == 0) {
         ES->dirty = 0;
+        if (t_eq(ES->name, "INIT"))
+            name_set(ES, "SAVED SOUND");
+        fu.redraw |= RD_ALL;
         app_say("SAVED", "");
     } else {
         app_say("SAVE", "FAILED");
     }
 }
 
-static void button(int b)
+static void transport(void)              /* PLAY: the one transport, every slot */
 {
+    int s, run = !syn_st[ed_slot].seq_playing;
+    for (s = 0; s < NSLOTS; s++)
+        synth_event(s, run ? EV_SEQ_PLAY : EV_SEQ_STOP, 0, 0);
+    if (!run)
+        app_say("STOP", "");
+    else
+        app_say("PLAY", pv(ES, P_SEQ_ON) ? "" : "SEQ IS OFF: HOLD SEQ");
+}
+
+static void toggle(int id)               /* a long press: an on/off value */
+{
+    static const uint8_t SOON_ON[] = {P_CHO_ON, P_MTX_ON, P_ENV2_ON, P_LFO2_ON};
+    int on = !pv(ES, id), k;
+    const char *what = on ? "ON" : id == P_FLT_ON ? "BYPASS" : "OFF";
+    pset(ES, id, on);
+    param_changed(id);
+    for (k = 0; k < (int)sizeof SOON_ON; k++)
+        if (SOON_ON[k] == id)
+            what = on ? "ON - COMING IN V2" : "OFF - COMING IN V2";
+    app_say(REG[id].name, what);
+}
+
+static void long_press(int b)
+{
+    int s, p = fu.page;
     switch (b) {
-    case B_HOME: go_page(PG_OSC); break;
-    case B_LFO: page_button(PG_LFO, PG_LFO_SET); break;
-    case B_ARP: page_button(PG_ARP, PG_ARP_SET); break;
-    case B_SEQ: page_button(PG_SEQ, PG_SEQ_SET); break;
-    case B_ENV: go_page(PG_ENV); break;
-    case B_FX: go_page(PG_FX); break;
-    case B_GLO: go_page(PG_GLO); break;
-    case B_EDIT:                         /* the section's other page */
-        if (fu.page >= PG_LFO && fu.page <= PG_SEQ)
-            go_page(fu.page + 3);
-        else if (fu.page >= PG_LFO_SET && fu.page <= PG_SEQ_SET)
-            go_page(fu.page - 3);
+    case B_HOME:                         /* everything quiet: every slot's notes off, the transport stopped */
+        for (s = 0; s < NSLOTS; s++) {
+            synth_event(s, EV_ALL_OFF, 0, 0);
+            synth_event(s, EV_SEQ_STOP, 0, 0);
+        }
+        app_say("ALL NOTES OFF", "");
         break;
-    case B_PLAY:
-        if (syn_st[ed_slot].seq_playing) {
-            synth_event(ed_slot, EV_SEQ_STOP, 0, 0);
-            app_say("SEQ", "STOP");
-        } else {
-            synth_event(ed_slot, EV_SEQ_PLAY, 0, 0);
-            app_say("SEQ", "PLAY");
+    case B_SAVE: save(); break;          /* quick save */
+    case B_ARP: toggle(P_ARP_ON); break;
+    case B_SEQ: toggle(P_SEQ_ON); break;
+    case B_REC:
+        fu.rec_armed ^= 1u;
+        app_say(fu.rec_armed ? "RECORD ARMED" : "RECORD OFF", fu.rec_armed ? "RECORDING COMES IN V2" : "");
+        break;
+    case B_FX:                           /* the current FX page's effect; elsewhere all three */
+        if (p == PG_FX1)
+            toggle(P_FLT_ON);
+        else if (p == PG_FX2)
+            toggle(P_DLY_ON);
+        else if (p == PG_FX3)
+            toggle(P_CHO_ON);
+        else {
+            int on = !(pv(ES, P_FLT_ON) || pv(ES, P_DLY_ON) || pv(ES, P_CHO_ON));
+            pset(ES, P_FLT_ON, on);
+            pset(ES, P_DLY_ON, on);
+            pset(ES, P_CHO_ON, on);
+            param_changed(P_FLT_ON);
+            app_say("ALL FX", on ? "ON" : "OFF");
         }
         break;
-    case B_REC:                          /* the arpeggiator on and off */
-        pset(ES, P_AMODE, pv(ES, P_AMODE) == ARP_OFF ? ARP_ON : ARP_OFF);
-        param_changed(P_AMODE);
-        app_say("ARP", SYN_ARP_MODE_NAME[pv(ES, P_AMODE)]);
-        break;
-    case B_OCTDN: octave_step(-1); break;
-    case B_OCTUP: octave_step(1); break;
-    case B_SAVE: save(); break;
+    case B_SEL: toggle(P_MTX_ON); break;
+    case B_ENV: toggle(P_ENV2_ON); break;
+    case B_LFO: toggle(p == PG_LFO2 || p == PG_LFO2_SET ? P_LFO2_ON : P_LFO1_ON); break;
+    case B_GLO: toggle(P_SCALE_ON); break;
     }
+}
+
+static void short_press(int b)           /* at the release (PLAY and OCT: at the press, below) */
+{
+    switch (b) {
+    case B_SAVE:                         /* on the SAVE page: write */
+        if (fu.page == PG_SAVE)
+            save();
+        else
+            go_page(PG_SAVE);
+        break;
+    case B_REC:
+        if (fu.page == PG_REC)
+            app_say("REC", "NOTHING RECORDED YET");
+        else
+            go_page(PG_REC);
+        break;
+    case B_EDIT: edit_button(); break;
+    default: group_button(b); break;
+    }
+}
+
+static int acts_on_press(int b) { return b == B_PLAY || b == B_OCTDN || b == B_OCTUP; }
+static int has_long(int b) { return !acts_on_press(b) && b != B_EDIT; }
+
+static void press_now(int b)
+{
+    if (b == B_PLAY)
+        transport();
+    else
+        octave_step(b == B_OCTUP ? 1 : -1);
+}
+
+static int enc_speed(int k, int32_t d, uint32_t now)   /* 16 for detents < 30 ms apart, 4 for < 70 ms, else 1 */
+{
+    uint32_t n = (uint32_t)(d < 0 ? -d : d), since = now - fu.enc_at[k], frame = now - fu.last_input, iv;
+    /* one detent: the time since the last one. Several in one read: they came since the last read */
+    iv = (n > 1u && frame < since ? frame : since) / n;
+    fu.enc_at[k] = now;
+    return iv < 30u ? 16 : iv < 70u ? 4 : 1;
 }
 
 static void input(void)
 {
-    static const uint8_t ENC_CTL[NE] = {4, 5, 6, 0, 1, 2, 3};   /* SELECT ALGO PRESET K1..K4 -> the page's slots */
-    uint32_t btn = plat_buttons(), keys, k;
-    int fine = (int)((btn >> B_SEL) & 1u);
+    uint32_t btn = plat_buttons(), keys, k, now = plat_ms();
     touch_poll();
     keys = touch_keys();
     for (k = 0; k < NKEYS; k++) {
@@ -601,46 +861,107 @@ static void input(void)
         if ((keys & bit) && !(fu.keys & bit)) {
             int note = 53 + (int)k + 12 * pv(ES, P_OCT);
             if (pv(ES, P_KLOCK))
-                note = scale_quantize(pv(ES, P_SCALE), pv(ES, P_ROOT), note);
+                note = scale_quantize(scale_eff(ES), pv(ES, P_ROOT), note);
             note = note < 0 ? 0 : note > 127 ? 127 : note;
             fu.key_note[k] = (uint8_t)note;
+            fu.key_slot[k] = ed_slot;
             synth_event(ed_slot, EV_NOTE_ON, note, touch_vel(k));
         } else if (!(keys & bit) && (fu.keys & bit)) {
-            synth_event(ed_slot, EV_NOTE_OFF, fu.key_note[k], 0);
+            synth_event(fu.key_slot[k], EV_NOTE_OFF, fu.key_note[k], 0);
         }
     }
-    for (k = 0; k < NB; k++)
-        if ((btn >> k & 1u) && !(fu.btn >> k & 1u))
-            button((int)k);
+    for (k = 0; k < NB; k++) {
+        uint32_t on = btn >> k & 1u, was = fu.btn >> k & 1u;
+        if (on && !was) {
+            fu.down_at[k] = now;
+            fu.long_done[k] = 0;
+            if (acts_on_press((int)k))
+                press_now((int)k);
+        } else if (on && was) {
+            if (has_long((int)k) && !fu.long_done[k] && now - fu.down_at[k] >= LONG_MS) {
+                fu.long_done[k] = 1;
+                long_press((int)k);
+            }
+        } else if (!on && was && !acts_on_press((int)k) && !fu.long_done[k]) {
+            short_press((int)k);
+        }
+    }
     for (k = 0; k < NE; k++) {
         int32_t d = plat_enc((int)k);
-        if (d) {
-            turn(PG[fu.page].ctl[ENC_CTL[k]], d, fine);
-            fu.turned_at[ENC_CTL[k]] = plat_ms();
+        int mult;
+        if (!d)
+            continue;
+        mult = enc_speed((int)k, d, now);
+        if (k == EN_SELECT) {            /* the ring, one page a detent */
+            go_page((int)((fu.page + (d % NPAGE) + NPAGE) % NPAGE));
+        } else if (k == EN_ALGO) {       /* the edited slot */
+            char t[24] = "SLOT ", u[8];
+            ed_slot = (uint8_t)((ed_slot + (d % NSLOTS) + NSLOTS) % NSLOTS);
+            palette_set((uint32_t)slot_theme(ed_slot));
+            t_int(u, ed_slot + 1);
+            t_cat(t, u);
+            app_say(t, NSLOTS > 1 ? "" : "4 SLOTS COME IN V2");
+            fu.redraw |= RD_ALL;
+        } else if (k == EN_PRESET) {
+            app_say("PRESETS", "COMING IN V2");
+        } else {
+            int i = (int)(k - EN_K1);
+            turn(i, d, mult);
+            fu.turned_at[i] = now;
+            if (PG[fu.page].ctl[i] != C_SOON) {
+                fu.shown = (int8_t)i;
+                fu.shown_until = now + SHOW_MS;
+                fu.msg_until = 0;
+            }
+            fu.redraw |= RD_TOP | RD_FOOT;
         }
     }
     fu.keys = keys;
     fu.btn = btn;
+    fu.last_input = now;
 }
 
 void app_input_only(void) { input(); }
 
 static void lights(void)
 {
-    uint32_t b = 1u << PAGE_BUTTON[fu.page], keys = fu.keys, k;
-    if (syn_st[ed_slot].seq_playing)
+    uint32_t b = 1u << PG[fu.page].button, dim = 0, keys = fu.keys, mid = 0, k;
+    int s;
+    if (fu.rec_armed)                    /* PLAY: red while record is armed, green while the transport runs */
         b |= 1u << B_PLAY;
-    if (pv(ES, P_AMODE) != ARP_OFF)
-        b |= 1u << B_REC;
+    else if (syn_st[ed_slot].seq_playing)
+        b |= LED_PLAY_GREEN;
     if (ES->dirty)
         b |= 1u << B_SAVE;
-    for (k = 0; k < NKEYS; k++) {        /* the keys light with the notes that sound */
+    /* dim: the buttons whose function is on in the edited slot */
+    if (pv(ES, P_ARP_ON))
+        dim |= 1u << B_ARP;
+    if (pv(ES, P_SEQ_ON))
+        dim |= 1u << B_SEQ;
+    if (pv(ES, P_FLT_ON) || pv(ES, P_DLY_ON) || pv(ES, P_CHO_ON))
+        dim |= 1u << B_FX;
+    if (pv(ES, P_MTX_ON))
+        dim |= 1u << B_SEL;
+    if (pv(ES, P_LFO1_ON) || pv(ES, P_LFO2_ON))
+        dim |= 1u << B_LFO;
+    if (pv(ES, P_SCALE_ON))
+        dim |= 1u << B_GLO;
+    if (pv(ES, P_ENV2_ON))
+        dim |= 1u << B_ENV;
+    for (k = 0; k < NKEYS; k++) {        /* the keys: lit with the edited slot's notes, half with the others' */
         int note = 53 + (int)k + 12 * pv(ES, P_OCT);
-        if (note >= 0 && note < 128 && (syn_st[ed_slot].notes[note >> 5] >> (note & 31) & 1u))
-            keys |= 1u << k;
+        if (note < 0 || note > 127)
+            continue;
+        for (s = 0; s < NSLOTS; s++)
+            if (syn_st[s].notes[note >> 5] >> (note & 31) & 1u) {
+                if (s == ed_slot)
+                    keys |= 1u << k;
+                else
+                    mid |= 1u << k;
+            }
     }
-    plat_glow(1);
-    plat_leds(b, keys);
+    plat_lights(b, keys, dim, 0, 1);
+    plat_lights_mid(0, mid);
 }
 
 /* ================================================================== drawing */
@@ -747,7 +1068,7 @@ static void draw_steps_arp(int32_t mid, int32_t amp, int dim)
 
 static void draw_steps_seq(int32_t mid, int32_t amp, int dim)
 {
-    int steps = pv(ES, P_SSTEPS), half = pv(ES, P_SRANGE) * scale_len(pv(ES, P_SCALE)) / 2, j;
+    int steps = pv(ES, P_SSTEPS), half = pv(ES, P_SRANGE) * scale_len(scale_eff(ES)) / 2, j;
     int cur = syn_st[ed_slot].seq_step;
     if (half < 1)
         half = 1;
@@ -832,49 +1153,11 @@ static void draw_env(void)
     cv_text(xr - 3, bot + 3, &FONT_T, "R", C_GRAY);
 }
 
-static void draw_fx(void)
-{
-    const int32_t top = 8, h = 100;
-    float fc = cut_of(pv(ES, P_CUT)), k = 2.0f - 1.9f * (float)pv(ES, P_RES) * 0.01f;
-    int32_t x, py = 0, xc;
-    char t[40], u[16];
-    for (x = 0; x < 240; x++) {          /* the low-pass response, 20 Hz .. 20 kHz, +12 .. -36 dB */
-        float f = 20.0f * f_exp2((float)x * (10.0f / 240.0f)), wv = f / fc;
-        float den = (1.0f - wv * wv) * (1.0f - wv * wv) + (wv * k) * (wv * k);
-        float db = -10.0f * 0.30103f * f_log2(den > 1e-9f ? den : 1e-9f);
-        int32_t y = top + (int32_t)((12.0f - db) * (float)h / 48.0f);
-        y = y < top ? top : y > top + h ? top + h : y;
-        cv_rect(x, y, 1, top + h - y + 1, C_LINE);
-        if (x)
-            cv_line(x - 1, py, x, y, C_HI);
-        py = y;
-    }
-    xc = (int32_t)(f_log2(fc / 20.0f) * 24.0f);
-    vline_dotted(xc, top, top + h, 3, C_WHITE);
-    hline_dotted(top + h / 4, 6, C_DIM);   /* 0 dB */
-    t[0] = 0;
-    t_cat(t, "DRIVE ");
-    par_fmt(P_DRIVE, pv(ES, P_DRIVE), u);
-    t_cat(t, u);
-    cv_text(6, top + h + 8, &FONT_XS, t, C_GRAY);
-    t[0] = 0;
-    t_cat(t, "DELAY ");
-    par_fmt(P_DTIME, pv(ES, P_DTIME), u);
-    t_cat(t, u);
-    t_cat(t, "  REPEAT ");
-    par_fmt(P_DFB, pv(ES, P_DFB), u);
-    t_cat(t, u);
-    t_cat(t, "  MIX ");
-    par_fmt(P_DMIX, pv(ES, P_DMIX), u);
-    t_cat(t, u);
-    cv_text(6, top + h + 26, &FONT_XS, t, C_GRAY);
-}
-
 static int32_t pct(float f) { return (int32_t)(f * 100.0f + 0.5f); }
 
-static void draw_cpu(int32_t x, int32_t y)   /* "CPU 23% (31)": the render's load now, and the most in the last second */
+static void cpu_text(char *t)            /* "CPU 23% (31)": the render's load now, and the most in the last second */
 {
-    char t[40], u[12];
+    char u[12];
     t[0] = 0;
     t_cat(t, "CPU ");
     t_int(u, pct(cpu_avg));
@@ -883,33 +1166,158 @@ static void draw_cpu(int32_t x, int32_t y)   /* "CPU 23% (31)": the render's loa
     t_int(u, pct(cpu_peak));
     t_cat(t, u);
     t_cat(t, ")");
-    x = cv_text(x, y, &FONT_XS, t, C_GRAY);
-    t[0] = 0;
-    t_cat(t, "XRUNS ");                  /* blocks the audio missed since the start; SHED: voices the render dropped */
-    t_int(u, (int32_t)plat_xruns());
-    t_cat(t, u);
-    t_cat(t, "  SHED ");
-    t_int(u, (int32_t)syn_info.overloads);
-    t_cat(t, u);
-    cv_text(x + 14, y, &FONT_XS, t, C_DIM);
 }
 
-static void draw_glo(void)
+static void text_centre(int32_t y, const felucca_font_t *f, const char *s, uint16_t c)
+{
+    cv_text((240 - text_w(f, s)) / 2, y, f, s, c);
+}
+
+static int page_switch(int p)            /* the on/off value a page's button turns (-1: none) */
+{
+    switch (p) {
+    case PG_ARP: case PG_ARP_SET: return P_ARP_ON;
+    case PG_SEQ: case PG_SEQ_SET: return P_SEQ_ON;
+    case PG_FX1: return P_FLT_ON;
+    case PG_FX2: return P_DLY_ON;
+    case PG_FX3: return P_CHO_ON;
+    case PG_MTX: return P_MTX_ON;
+    case PG_ENV2: return P_ENV2_ON;
+    case PG_LFO1: case PG_LFO1_SET: return P_LFO1_ON;
+    case PG_LFO2: case PG_LFO2_SET: return P_LFO2_ON;
+    case PG_GLO1: return P_SCALE_ON;
+    }
+    return -1;
+}
+
+static void draw_off_tag(void)           /* "ARP OFF: HOLD ARP", where the page's function is off */
+{
+    int id = page_switch(fu.page);
+    char t[40];
+    if (id < 0 || pv(ES, id))
+        return;
+    t[0] = 0;
+    t_cat(t, REG[id].name);
+    t_cat(t, id == P_FLT_ON ? " BYPASSED: HOLD " : " OFF: HOLD ");
+    t_cat(t, BTN_NAME[PG[fu.page].button]);
+    cv_rect(0, MAIN_H - 17, text_w(&FONT_XS, t) + 10, 17, C_BLACK);
+    cv_text(5, MAIN_H - 16, &FONT_XS, t, C_GRAY);
+}
+
+static void draw_soon(void)              /* a page a later phase builds */
+{
+    char t[32], u[8];
+    const page_t *pg = &PG[fu.page];
+    t[0] = 0;
+    t_cat(t, pg->title);
+    t_cat(t, " ");
+    t_cat(t, pg->sub);
+    text_centre(46, &FONT_S, t, C_GRAY);
+    text_centre(68, &FONT_M, "COMING IN V2", C_HI);
+    t[0] = 0;
+    t_cat(t, "PHASE ");
+    t_int(u, pg->phase);
+    t_cat(t, u);
+    t_cat(t, " OF THE PLAN");
+    text_centre(100, &FONT_XS, t, C_DIM);
+}
+
+static void draw_home(void)              /* the preset, large; the oscillator's waveform below (phase 6: a scope) */
+{
+    char t[8];
+    int32_t x;
+    t[0] = (char)('0' + ES->preset / 10 % 10);
+    t[1] = (char)('0' + ES->preset % 10);
+    t[2] = 0;
+    x = cv_text(10, 4, &FONT_L, t, C_AMB);
+    x = cv_text(x + 10, 10, &FONT_M, ES->name, C_HI);
+    if (ES->dirty)
+        cv_text(x + 2, 10, &FONT_M, "*", C_WHITE);
+    cv_text(10, 44, &FONT_XS, FR_NAME[ES->view[V_OSC].func], C_GRAY);
+    hline_dotted(118, 3, C_DIM);
+    draw_cols(&ES->cols[V_OSC], 0, C_HI, 118, 40);
+}
+
+static void draw_save(void)              /* phase 2 adds the slot, the name editor and 64 presets */
+{
+    int32_t x;
+    cv_rect(8, 14, 224, 44, C_LINE);
+    cv_rect(9, 15, 222, 42, C_BLACK);
+    x = cv_text(18, 24, &FONT_M, ES->name, C_HI);
+    if (ES->dirty)
+        cv_text(x + 2, 24, &FONT_M, "*", C_WHITE);
+    text_centre(76, &FONT_S, "PRESS SAVE TO STORE THIS SOUND", C_WHITE);
+    text_centre(98, &FONT_XS, "HOLD SAVE ON ANY PAGE: QUICK SAVE", C_GRAY);
+    text_centre(130, &FONT_XS, "NAMES AND 64 PRESETS COME IN V2", C_DIM);
+}
+
+static void draw_filter(void)            /* FX1: the low-pass response, 20 Hz .. 20 kHz, +12 .. -36 dB */
+{
+    const int32_t top = 8, h = 110;
+    float fc = cut_of(pv(ES, P_CUT)), k = 2.0f - 1.9f * (float)pv(ES, P_RES) * 0.01f;
+    int32_t x, py = 0, xc, on = pv(ES, P_FLT_ON);
+    char t[40], u[16];
+    for (x = 0; x < 240; x++) {
+        float f = 20.0f * f_exp2((float)x * (10.0f / 240.0f)), wv = f / fc;
+        float den = (1.0f - wv * wv) * (1.0f - wv * wv) + (wv * k) * (wv * k);
+        float db = on ? -10.0f * 0.30103f * f_log2(den > 1e-9f ? den : 1e-9f) : 0.0f;
+        int32_t y = top + (int32_t)((12.0f - db) * (float)h / 48.0f);
+        y = y < top ? top : y > top + h ? top + h : y;
+        cv_rect(x, y, 1, top + h - y + 1, C_LINE);
+        if (x)
+            cv_line(x - 1, py, x, y, on ? C_HI : C_DIM);
+        py = y;
+    }
+    xc = (int32_t)(f_log2(fc / 20.0f) * 24.0f);
+    vline_dotted(xc, top, top + h, 3, on ? C_WHITE : C_DIM);
+    hline_dotted(top + h / 4, 6, C_DIM);   /* 0 dB */
+    t[0] = 0;
+    t_cat(t, "DRIVE ");
+    par_fmt(P_DRIVE, pv(ES, P_DRIVE), u);
+    t_cat(t, u);
+    t_cat(t, "   FLT ENV ");
+    par_fmt(P_FENV, pv(ES, P_FENV), u);
+    t_cat(t, u);
+    cv_text(6, top + h + 12, &FONT_XS, t, C_GRAY);
+}
+
+static void draw_delay(void)             /* FX2: the repeats over two seconds, each bar its level */
+{
+    const int32_t base = 120, h = 96;
+    float tm = dms_of(pv(ES, P_DTIME)) * 0.001f, fb = (float)pv(ES, P_DFB) * 0.01f;
+    float mix = (float)pv(ES, P_DMIX) * 0.01f, a = mix;
+    int on = pv(ES, P_DLY_ON), k;
+    uint16_t c = on ? C_HI : C_DIM;
+    cv_rect(0, base + 1, 240, 1, C_LINE);
+    vline_dotted(120, base - h, base, 4, C_LINE);   /* 1 s */
+    cv_text(2, base + 5, &FONT_T, "0", C_GRAY);
+    cv_text(112, base + 5, &FONT_T, "1 S", C_GRAY);
+    cv_text(220, base + 5, &FONT_T, "2 S", C_GRAY);
+    cv_rect(2, base - h, 4, h, on ? C_WHITE : C_GRAY);   /* the sound itself */
+    for (k = 1; k < 64 && a > 0.01f; k++) {
+        int32_t x = 2 + (int32_t)(tm * (float)k * 118.0f), bh = (int32_t)(a * (float)h);
+        if (x > 236)
+            break;
+        cv_rect(x, base - bh, 3, bh, c);
+        a *= fb;
+    }
+}
+
+static void draw_glo(void)               /* GLO1: the scale on one octave's keys */
 {
     static const uint8_t WHITE[7] = {0, 2, 4, 5, 7, 9, 11}, BLACK[5] = {1, 3, 6, 8, 10}, BX[5] = {1, 2, 4, 5, 6};
     const int32_t kx = 22, ky = 66, kw = 28, kh = 70;
-    int i, sc = pv(ES, P_SCALE), root = pv(ES, P_ROOT);
-    char t[24];
-    cv_text(10, 6, &FONT_M, SCALE_NAME[sc], C_HI);
+    int i, sc = scale_eff(ES), root = pv(ES, P_ROOT), on = pv(ES, P_SCALE_ON);
+    char t[24], u[8];
+    int32_t x = cv_text(10, 6, &FONT_M, SCALE_NAME[pv(ES, P_SCALE)], on ? C_HI : C_DIM);
+    if (!on)
+        cv_text(x + 8, 12, &FONT_S, "OFF: CHROMATIC", C_GRAY);
     t[0] = 0;
     t_cat(t, "ROOT ");
     t_cat(t, NOTE_NAME[root]);
     t_cat(t, "   ");
-    {
-        char u[8];
-        t_int(u, pv(ES, P_TEMPO));
-        t_cat(t, u);
-    }
+    t_int(u, glob[P_TEMPO]);
+    t_cat(t, u);
     t_cat(t, " BPM");
     cv_text(10, 38, &FONT_S, t, C_WHITE);
     for (i = 0; i < 7; i++) {            /* one octave from C: the key's notes lit, the root white */
@@ -923,50 +1331,114 @@ static void draw_glo(void)
         cv_rect(kx + BX[i] * kw - 9, ky, 16, kh * 6 / 10, C_BLACK);
         cv_rect(kx + BX[i] * kw - 8, ky, 14, kh * 6 / 10 - 1, c);
     }
-    draw_cpu(10, 146);
+}
+
+static void draw_glo2(void)              /* GLO2: the CPU meter, large, and the slots' colours */
+{
+    char t[40], u[12];
+    int i, s;
+    int32_t x;
+    cv_text(10, 6, &FONT_S, "AUDIO LOAD", C_GRAY);
+    t_int(t, pct(cpu_avg));
+    t_cat(t, "%");
+    x = cv_text(10, 24, &FONT_L, t, C_HI);
+    t[0] = 0;
+    t_cat(t, "PEAK ");
+    t_int(u, pct(cpu_peak));
+    t_cat(t, u);
+    t_cat(t, "%");
+    cv_text(x + 14, 38, &FONT_S, t, C_WHITE);
+    t[0] = 0;
+    t_cat(t, "XRUNS ");                  /* audio blocks missed since the start; SHED: voices the render dropped */
+    t_int(u, (int32_t)plat_xruns());
+    t_cat(t, u);
+    t_cat(t, "   SHED ");
+    t_int(u, (int32_t)syn_info.overloads);
+    t_cat(t, u);
+    cv_text(10, 64, &FONT_XS, t, C_GRAY);
+    cv_text(10, 96, &FONT_XS, "SLOT COLOURS", C_GRAY);
+    for (i = 0; i < NTHEME; i++) {       /* each theme; the slots that have it numbered above */
+        int32_t sx = 10 + i * 44;
+        cv_rect(sx, 118, 40, 22, PALETTES[i].c[4]);
+        if (i == slot_theme(ed_slot)) {
+            cv_rect(sx - 2, 116, 44, 1, C_WHITE);
+            cv_rect(sx - 2, 141, 44, 1, C_WHITE);
+        }
+        for (s = 0; s < NSLOTS; s++)
+            if (slot_theme(s) == i) {
+                t_int(u, s + 1);
+                cv_text(sx + 16, 124, &FONT_XS, u, C_BLACK);
+            }
+    }
 }
 
 static void draw_top(void)
 {
-    char t[40], u[16];
-    int32_t x;
-    int v = PG[fu.page].view, i;
+    char t[48], u[16];
+    int32_t x, xr = 236, w;
+    int v = page_view(fu.page), s, i;
     uint32_t now = plat_ms();
     cv_begin(240, TOP_H, C_BLACK);
-    x = cv_text(6, 3, &FONT_B, PG[fu.page].title, C_HI);
-    if (PG[fu.page].sub)
-        cv_text(x + 8, 3, &FONT_S, PG[fu.page].sub, C_WHITE);
-    else if (v >= 0)
-        cv_text(x + 8, 3, &FONT_S, FR_NAME[ES->view[v].func], C_WHITE);
-    t[0] = 0;                            /* the status: key, tempo, what runs */
+    /* the right: a dot per slot (its colour, lit while it sounds), the transport, the key and the tempo */
+    for (s = NSLOTS - 1; s >= 0; s--) {
+        uint16_t c = fu.sounding >> s & 1u ? PALETTES[slot_theme(s) % NTHEME].c[4] : C_DIM;
+        cv_rect(xr - 4, 9, 4, 4, c);
+        xr -= 7;
+    }
+    if (syn_st[ed_slot].seq_playing) {   /* a play triangle */
+        for (i = 0; i < 5; i++)
+            cv_rect(xr - 7 + i, 6 + i, 1, 10 - 2 * i, C_WHITE);
+        xr -= 11;
+    }
+    t[0] = 0;
     t_cat(t, NOTE_NAME[pv(ES, P_ROOT)]);
     t_cat(t, " ");
     t_cat(t, SCALE_NAME[pv(ES, P_SCALE)]);
     t_cat(t, "  ");
-    t_int(u, pv(ES, P_TEMPO));
+    t_int(u, glob[P_TEMPO]);
     t_cat(t, u);
-    x = 236 - text_w(&FONT_XS, t);
-    cv_text(x, 6, &FONT_XS, t, C_GRAY);
-    if (syn_st[ed_slot].seq_playing) {
-        x -= text_w(&FONT_XS, "SEQ") + 8;
-        cv_text(x, 6, &FONT_XS, "SEQ", C_WHITE);
-    }
-    if (pv(ES, P_AMODE) != ARP_OFF) {
-        x -= text_w(&FONT_XS, "ARP") + 8;
-        cv_text(x, 6, &FONT_XS, "ARP", C_HI);
-    }
-    if (now < fu.msg_until) {            /* a message, or the page's top encoders */
-        x = cv_text(6, 22, &FONT_XS, fu.msg[0], C_WHITE);
-        cv_text(x + 8, 22, &FONT_XS, fu.msg[1], C_HI);
+    w = text_w(&FONT_XS, t);
+    cv_text(xr - w, 6, &FONT_XS, t, pv(ES, P_SCALE_ON) ? C_GRAY : C_DIM);
+    xr -= w + 8;
+    /* the left: slot, preset number and name, "*" if edited */
+    t_int(u, ed_slot + 1);
+    x = cv_text(6, 3, &FONT_B, u, C_AMB);
+    cv_rect(x + 2, 10, 2, 2, C_AMB);
+    u[0] = (char)('0' + ES->preset / 10 % 10);
+    u[1] = (char)('0' + ES->preset % 10);
+    u[2] = 0;
+    x = cv_text(x + 6, 3, &FONT_B, u, C_AMB) + 6;
+    t[0] = 0;
+    t_cat(t, ES->name);
+    w = xr - x - (ES->dirty ? text_w(&FONT_B, "*") : 0);
+    for (i = 0; t[i]; i++)
+        ;
+    while (--i >= 0 && text_w(&FONT_B, t) > w)   /* too long: shortened */
+        t[i] = 0;
+    x = cv_text(x, 3, &FONT_B, t, C_HI);
+    if (ES->dirty)
+        cv_text(x, 3, &FONT_B, "*", C_WHITE);
+    /* the second row: a message, the value just turned, or the page */
+    if (now < fu.msg_until) {
+        x = cv_text(6, 21, &FONT_XS, fu.msg[0], C_WHITE);
+        cv_text(x + 8, 21, &FONT_XS, fu.msg[1], C_HI);
+    } else if (fu.shown >= 0 && now < fu.shown_until) {
+        x = cv_text(6, 21, &FONT_XS, ctl_name(fu.shown), C_GRAY);
+        ctl_value(fu.shown, u);
+        cv_text(x + 8, 20, &FONT_B, u, C_WHITE);
     } else {
-        for (i = 4; i < 7; i++) {
-            int s = PG[fu.page].ctl[i];
-            int lit = fu.turned_at[i] && now - fu.turned_at[i] < 400u;
-            if (s == S_NONE)
-                continue;
-            x = cv_text(6 + (i - 4) * 78, 22, &FONT_XS, ctl_name(s), C_GRAY);
-            ctl_value(s, u);
-            cv_text(x + 5, 22, &FONT_XS, u, lit ? C_WHITE : C_AMB);
+        x = cv_text(6, 20, &FONT_B, PG[fu.page].title, C_HI);
+        if (is_edit(fu.page)) {
+            x = cv_text(x + 8, 21, &FONT_S, VIEW_NAME[v], C_WHITE);
+            cv_text(x + 8, 21, &FONT_S, FR_NAME[ES->view[v].func], C_GRAY);
+        } else if (PG[fu.page].sub) {
+            cv_text(x + 8, 21, &FONT_S, PG[fu.page].sub, C_WHITE);
+        } else if (v >= 0) {
+            cv_text(x + 8, 21, &FONT_S, FR_NAME[ES->view[v].func], C_WHITE);
+        }
+        if (fu.page == PG_GLO2) {        /* the CPU meter, while GLO2 is open */
+            cpu_text(t);
+            cv_text(236 - text_w(&FONT_XS, t), 22, &FONT_XS, t, C_AMB);
         }
     }
     cv_rect(0, TOP_H - 1, 240, 1, C_LINE);
@@ -975,16 +1447,29 @@ static void draw_top(void)
 
 static void draw_main(void)
 {
-    int v = PG[fu.page].view;
+    int p = fu.page, v = page_view(p);
     cv_begin(240, MAIN_H, C_BLACK);
-    if (fu.page == PG_ENV)
-        draw_env();
-    else if (fu.page == PG_FX)
-        draw_fx();
-    else if (fu.page == PG_GLO)
-        draw_glo();
-    else if (v >= 0)
-        draw_view_area(v, fu.page >= PG_LFO_SET);
+    switch (p) {
+    case PG_HOME: draw_home(); break;
+    case PG_SAVE: draw_save(); break;
+    case PG_REC:
+        draw_view_area(V_SEQ, 1);
+        cv_rect(30, 60, 180, 30, C_BLACK);
+        text_centre(66, &FONT_S, "RECORDING COMES IN V2", C_HI);
+        break;
+    case PG_FX1: draw_filter(); break;
+    case PG_FX2: draw_delay(); break;
+    case PG_ENV1: draw_env(); break;
+    case PG_GLO1: draw_glo(); break;
+    case PG_GLO2: draw_glo2(); break;
+    default:
+        if (PG[p].phase || v < 0)
+            draw_soon();
+        else
+            draw_view_area(v, p == PG_ARP_SET || p == PG_SEQ_SET || p == PG_LFO1_SET);
+        break;
+    }
+    draw_off_tag();
     cv_blit(0, MAIN_Y);
 }
 
@@ -996,16 +1481,16 @@ static void draw_foot(void)
     cv_begin(240, FOOT_H, C_BLACK);
     cv_rect(0, 0, 240, 1, C_LINE);
     for (i = 0; i < 4; i++) {
-        int s = PG[fu.page].ctl[i], lit = fu.turned_at[i] && now - fu.turned_at[i] < 400u;
+        int soon = PG[fu.page].ctl[i] == C_SOON, lit = fu.turned_at[i] && now - fu.turned_at[i] < LIT_MS;
         int32_t x = i * 60;
         char k[4] = {'K', (char)('1' + i), 0, 0};
         if (i)
             cv_rect(x, 4, 1, FOOT_H - 8, C_LINE);
         cv_text(x + 5, 3, &FONT_T, k, C_DIM);
-        cv_text(x + 19, 3, &FONT_T, ctl_name(s), C_GRAY);
-        ctl_value(s, u);                /* (a long value in the small font: the cell is 60 wide) */
+        cv_text(x + 19, 3, &FONT_T, ctl_name(i), soon ? C_DIM : C_GRAY);
+        ctl_value(i, u);                 /* (a long value in the small font: the cell is 60 wide) */
         cv_text(x + 5, text_w(&FONT_S, u) > 53 ? 20 : 17, text_w(&FONT_S, u) > 53 ? &FONT_XS : &FONT_S, u,
-                lit ? C_WHITE : C_HI);
+                soon ? C_DIM : lit ? C_WHITE : C_HI);
     }
     cv_blit(0, FOOT_Y);
 }
@@ -1084,6 +1569,7 @@ void app_init(void)
             slot[s].vdirty[v] = 1;
     }
     syn_midi_out = midi_out_cb;
+    themes_init();
     job.busy = 0;
     while (jobs_pending())
         jobs_run(0);                     /* every window ready before the first note */
@@ -1093,8 +1579,11 @@ void app_init(void)
 void app_ui_init(void)
 {
     touch_on(1);
-    palette_set((uint32_t)pv(ES, P_THEME));
+    palette_set((uint32_t)slot_theme(ed_slot));
     lcd_fill(0, 0, 240, 240, C_BLACK);
+    fu.page = PG_HOME;
+    fu.edit_view = V_OSC;
+    fu.shown = -1;
     fu.redraw = RD_ALL;
     fu.last_arp = fu.last_seq = -2;
 }
@@ -1102,13 +1591,16 @@ void app_ui_init(void)
 void app_frame(void)
 {
     uint32_t now = plat_ms(), i;
-    int v = PG[fu.page].view;
+    int v = page_view(fu.page), s;
+    uint8_t snd = 0;
     input();
+    v = page_view(fu.page);
     if (jobs_run(4u))
         fu.redraw |= RD_MAIN;
-    if (job.busy && v == V_OSC)          /* the progress bar */
+    if (job.busy && job.slot == ed_slot && v == V_OSC)   /* the progress bar */
         fu.redraw |= RD_MAIN;
-    if (syn_st[ed_slot].arp_step != fu.last_arp || syn_st[ed_slot].seq_step != fu.last_seq || syn_st[ed_slot].seq_playing != fu.last_play) {
+    if (syn_st[ed_slot].arp_step != fu.last_arp || syn_st[ed_slot].seq_step != fu.last_seq ||
+        syn_st[ed_slot].seq_playing != fu.last_play) {
         fu.last_arp = syn_st[ed_slot].arp_step;
         fu.last_seq = syn_st[ed_slot].seq_step;
         fu.last_play = syn_st[ed_slot].seq_playing;
@@ -1116,22 +1608,33 @@ void app_frame(void)
             fu.redraw |= RD_MAIN;
         fu.redraw |= RD_TOP;
     }
+    for (s = 0; s < NSLOTS; s++)         /* the header's dots: which slots sound */
+        if (syn_st[s].notes[0] | syn_st[s].notes[1] | syn_st[s].notes[2] | syn_st[s].notes[3])
+            snd |= (uint8_t)(1u << s);
+    if (snd != fu.sounding) {
+        fu.sounding = snd;
+        fu.redraw |= RD_TOP;
+    }
     if (v == V_LFO && now - fu.last_anim >= 33u) {   /* the LFO's dot, 30 times a second */
         fu.last_anim = now;
         fu.redraw |= RD_MAIN;
     }
-    if (fu.page == PG_GLO && now - fu.last_anim >= 500u) {   /* the CPU meter, twice a second */
+    if (fu.page == PG_GLO2 && now - fu.last_anim >= 500u) {   /* the CPU meter, twice a second */
         fu.last_anim = now;
-        fu.redraw |= RD_MAIN;
+        fu.redraw |= RD_TOP | RD_MAIN;
     }
     if (fu.msg_until && now >= fu.msg_until) {
         fu.msg_until = 0;
         fu.redraw |= RD_TOP;
     }
-    for (i = 0; i < 7u; i++)             /* a turned control's highlight goes out */
-        if (fu.turned_at[i] && now - fu.turned_at[i] >= 400u) {
+    if (fu.shown >= 0 && now >= fu.shown_until) {
+        fu.shown = -1;
+        fu.redraw |= RD_TOP;
+    }
+    for (i = 0; i < 4u; i++)             /* a turned control's highlight goes out */
+        if (fu.turned_at[i] && now - fu.turned_at[i] >= LIT_MS) {
             fu.turned_at[i] = 0;
-            fu.redraw |= i < 4u ? RD_FOOT : RD_TOP;
+            fu.redraw |= RD_FOOT;
         }
     lights();
     if (ann_on())
@@ -1166,6 +1669,14 @@ int app_expect(const char *what, int *got)
         *got = NSLOTS;
     else if (!strcmp(what, "slot"))
         *got = ed_slot;
+    else if (!strcmp(what, "edit_view"))
+        *got = fu.edit_view;
+    else if (!strcmp(what, "armed"))
+        *got = fu.rec_armed;
+    else if (!strcmp(what, "theme"))
+        *got = slot_theme(ed_slot);
+    else if (!strcmp(what, "name_v1"))
+        *got = t_eq(ES->name, "V1 SOUND");
     else if (!strcmp(what, "cpu_meter"))  /* the meter has run: a peak was published */
         *got = cpu_peak > 0.0f;
     else if (what[0] == 'p' && what[1] >= '0' && what[1] <= '9' && atoi(what + 1) < NPARAM)
@@ -1173,5 +1684,24 @@ int app_expect(const char *what, int *got)
     else
         return 0;
     return 1;
+}
+
+/* the host's "v1store": the store holds a sound as v1 saved it (35 values; ARP in LATCH, the theme RED) */
+void app_host_v1store(void)
+{
+    static fz_settings_t st;
+    slot_t tmp;
+    int i;
+    slot_defaults(&tmp);
+    st.magic = SET_MAGIC;
+    st.nparam = V1_NPARAM;
+    st.size = (uint16_t)((SET_HEAD + 2u * V1_NPARAM + 3u) & ~3u);   /* (v1's struct, padded to 4 bytes) */
+    for (i = 0; i < NVIEW; i++)
+        st.view[i] = tmp.view[i];
+    for (i = 0; i < V1_NPARAM; i++)
+        st.p[i] = REG[i].def;
+    st.p[P_AMODE] = ARP_LATCH;
+    st.p[P_THEME] = 3;
+    plat_store_save(OBJ_SETTINGS, &st, st.size);
 }
 #endif

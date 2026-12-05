@@ -1,0 +1,183 @@
+# v2 phase 1: the page ring (docs/PLAN-V2.md section 3). SELECT steps through the 21 pages and wraps; each page button
+# jumps into its group and steps through it; K1-K4 edit the four footer values; turns accelerate.
+frames 10
+expect page 0
+shot ring_01
+enc SELECT 1 slow
+expect page 1
+frames 4
+shot ring_02
+enc SELECT 1 slow
+expect page 2
+frames 4
+shot ring_03
+enc SELECT 1 slow
+expect page 3
+frames 4
+shot ring_04
+enc SELECT 1 slow
+expect page 4
+frames 4
+shot ring_05
+enc SELECT 1 slow
+expect page 5
+frames 4
+shot ring_06
+enc SELECT 1 slow
+expect page 6
+frames 4
+shot ring_07
+enc SELECT 1 slow
+expect page 7
+frames 4
+shot ring_08
+enc SELECT 1 slow
+expect page 8
+frames 4
+shot ring_09
+enc SELECT 1 slow
+expect page 9
+frames 4
+shot ring_10
+enc SELECT 1 slow
+expect page 10
+frames 4
+shot ring_11
+enc SELECT 1 slow
+expect page 11
+frames 4
+shot ring_12
+enc SELECT 1 slow
+expect page 12
+frames 4
+shot ring_13
+enc SELECT 1 slow
+expect page 13
+frames 4
+shot ring_14
+enc SELECT 1 slow
+expect page 14
+frames 4
+shot ring_15
+enc SELECT 1 slow
+expect page 15
+frames 4
+shot ring_16
+enc SELECT 1 slow
+expect page 16
+frames 4
+shot ring_17
+enc SELECT 1 slow
+expect page 17
+frames 4
+shot ring_18
+enc SELECT 1 slow
+expect page 18
+frames 4
+shot ring_19
+enc SELECT 1 slow
+expect page 19
+frames 4
+shot ring_20
+enc SELECT 1 slow
+expect page 20
+frames 4
+shot ring_21
+# wrap at both ends; several detents step several pages
+enc SELECT 1
+expect page 0
+enc SELECT -1
+expect page 20
+enc SELECT -20
+expect page 0
+enc SELECT 25
+expect page 4
+# the groups: a button goes to its first page, then through the group, and wraps
+press FX
+expect page 7
+press FX
+expect page 8
+press FX
+expect page 9
+press FX
+expect page 7
+press LFO
+expect page 13
+press LFO
+expect page 14
+press LFO
+expect page 15
+press LFO
+expect page 16
+press LFO
+expect page 13
+press ENV
+expect page 11
+press ENV
+expect page 12
+press ENV
+expect page 11
+press GLO
+expect page 19
+press GLO
+expect page 20
+press GLO
+expect page 19
+press ARP
+expect page 2
+press ARP
+expect page 3
+press ARP
+expect page 2
+press SEQ
+expect page 4
+press SEQ
+expect page 5
+press EDIT
+expect page 17
+press EDIT
+expect page 18
+press EDIT
+expect page 17
+press HOME
+expect page 0
+press SAVE
+expect page 1
+press REC
+expect page 6
+press SEL
+expect page 10
+# the page's button is lit
+expect lit_SEL 1
+expect lit_HOME 0
+# K1-K4 edit the footer's four values (slow detents: one step each)
+press ENV
+expect p0 24
+enc K1 1 slow
+expect p0 25
+enc K2 1 slow
+expect p1 86
+enc K3 1 slow
+expect p2 61
+enc K4 1 slow
+expect p3 83
+frames 10
+shot ring_turned
+# acceleration: slow detents step 1; a fast spin (the first detent at 1) up to the value's cap (cutoff: 8)
+press FX
+expect p4 100
+enc K1 -3 slow
+expect p4 97
+enc K1 -3 fast
+expect p4 80
+# several detents in one read: a fast spin
+enc K1 2
+expect p4 96
+# lists never accelerate (GLO1 K1 SCALE: MAJOR + 2 = DORIAN)
+press GLO
+enc K1 2 fast
+expect p27 3
+# a control still to come: nothing changes
+press HOME
+enc K1 5
+expect p34 0
