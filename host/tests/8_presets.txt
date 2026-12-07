@@ -110,11 +110,11 @@ expect page 17
 long SAVE
 expect dirty 0
 expect saves_11 3
-# a factory preset has 2-4 matrix rows; INIT none
+# a factory preset has 1-2 matrix rows; INIT none
 enc PRESET -39
 frames 25
 expect preset 1
-expect rows 4
+expect rows 2
 enc PRESET 32
 frames 25
 expect preset 33

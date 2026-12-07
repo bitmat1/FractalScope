@@ -35,17 +35,21 @@ enum {                                   /* the registry IDs: never renumber */
     /* v2 phase 4: the matrix rows' depths, as destinations (the depths themselves live in the rows) */
     P_MD0, P_MDLAST = P_MD0 + 7,
     /* v2 phase 5 */
-    P_ATRIG,                             /* ARP SET TRIGGER: STEP / CHANGE (OCTAVES, P_AOCT, is no longer used) */
+    P_AORDER,                            /* ARP SET MODE: FRACTAL, FRAC CHG (phase 5's TRIGGER), UP .. RANDOM (AM_*);
+                                            OCTAVES (P_AOCT) is no longer used */
+    /* after phase 5: the second oscillator */
+    P_W2_0, P_W2_LAST = P_W2_0 + 7,      /* OSC2's window values (P_WIN(PW_OSC2, f)) */
+    P_OMIX, P_OMODE, P_O2SEMI, P_O2DET,  /* the MIX page: how much OSC2, how (OM_*), its pitch and detune */
     NPARAM
 };
 
 /* the windows' values: entries for the matrix and the footer; the values themselves live in the windows (fr_view_t) */
-enum { PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ, NPW };
+enum { PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ, PW_OSC2, NPW };
 enum { WF_ZOOM, WF_X, WF_Y, WF_DETAIL, WF_MORPH, WF_MORPH2, WF_EDGE, WF_FUNC, NWF };
-#define P_WIN(w, f) (P_W0 + (w) * NWF + (f))
+#define P_WIN(w, f) ((w) == PW_OSC2 ? P_W2_0 + (f) : P_W0 + (w) * NWF + (f))
 
 /* how a value is shown */
-enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_PAN, F_DEG, F_SPCT };
+enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_PAN, F_DEG, F_SPCT, F_SEMI, F_CENT };
 /* whether and how often the matrix may modulate it (section 7.4): not at all, per voice each chunk, per slot each
  * chunk, or a fractal window's value rebuilt in the main loop */
 enum { MOD_NONE, MOD_V, MOD_S, MOD_T };

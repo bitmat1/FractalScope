@@ -69,7 +69,12 @@ frames 40
 key 7 up
 frames 30
 recstop 0.01
+# EDIT steps EDIT1, EDIT2, EDIT3, EDIT4, MIX: four presses from EDIT2 back to EDIT1
 press EDIT
+press EDIT
+press EDIT
+press EDIT
+expect page 17
 enc K1 6
 enc K3 -2
 frames 20
@@ -82,6 +87,31 @@ enc K4 1
 frames 20
 expect func 7
 shot osc_ship
+# the basic shapes after the fractals: SINE, TRIANGLE, SAW, SQUARE, STAIRS, NOISE; then round to WEIERSTRASS
+enc K4 1
+frames 12
+expect func 8
+shot osc_sine
+enc K4 1
+frames 12
+expect func 9
+shot osc_tri
+enc K4 1
+frames 12
+expect func 10
+shot osc_saw
+enc K4 1
+frames 12
+expect func 11
+shot osc_square
+enc K4 1
+frames 12
+expect func 12
+shot osc_stairs
+enc K4 1
+frames 12
+expect func 13
+shot osc_noise
 enc K4 1
 frames 12
 expect func 0

@@ -87,7 +87,6 @@ const param_t REG[NPARAM] = {
     R(P_WIN(w, WF_EDGE), "EDGE", pg, 0, FR_NEDGE - 1, FR_FOLD, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_EDGE_NAME), \
     R(P_WIN(w, WF_FUNC), "FUNCTION", pg, 0, FR_NFUNC - 1, FR_WEIER, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_SHORT)
     WIN(PW_OSC, "OSC"), WIN(PW_LFO1, "LFO1"), WIN(PW_LFO2, "LFO2"), WIN(PW_ARP, "ARP"), WIN(PW_SEQ, "SEQ"),
-#undef WIN
     /* phase 3 */
     R(P_FTYPE, "TYPE", "FX1", 0, 5, 0, NR, 1, F_LIST, MOD_S, SC_PRESET, FTYPE_NAME),
     R(P_DSYNC, "SYNC", "FX2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
@@ -113,7 +112,14 @@ const param_t REG[NPARAM] = {
     MD(4, "DEPTH5"), MD(5, "DEPTH6"), MD(6, "DEPTH7"), MD(7, "DEPTH8"),
 #undef MD
     /* phase 5 */
-    R(P_ATRIG, "TRIGGER", "ARP", 0, AT_NTRIG - 1, AT_STEP, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_TRIG_NAME),
+    R(P_AORDER, "MODE", "ARP", 0, AM_N - 1, AM_FRACTAL, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ARP_ORDER_NAME),
+    /* the second oscillator */
+    WIN(PW_OSC2, "OSC2"),
+#undef WIN
+    R(P_OMIX, "MIX", "MIX", 0, 100, 0, 0, 70, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_OMODE, "MODE", "MIX", 0, OM_N - 1, OM_MIX, 0, OM_N - 1, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_OM_NAME),
+    R(P_O2SEMI, "PITCH", "MIX", -24, 24, 0, NR, 4, F_SEMI, MOD_V, SC_PRESET, 0),
+    R(P_O2DET, "DETUNE", "MIX", -50, 50, 0, 0, 12, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
 };
 #undef R
 #undef NR
@@ -263,10 +269,12 @@ void par_fmt(int id, int v, char *o)
         t_cat(o, " DEG");
         break;
     case F_SPCT:                         /* a signed percentage */
+    case F_SEMI:                         /* signed semitones: +7 ST */
+    case F_CENT:                         /* signed cents: -12 CT */
         if (v > 0)
             t_cat(o, "+");
         t_int(o + (v > 0), v);
-        t_cat(o, "%");
+        t_cat(o, d->fmt == F_SPCT ? "%" : d->fmt == F_SEMI ? " ST" : " CT");
         break;
     default:
         t_int(o, v);

@@ -22,13 +22,13 @@ expect p38 1
 frames 5
 shot fx_delay
 press GLO
-expect page 19
+expect page 22
 enc K1 4
 enc K2 2
 frames 5
 shot glo_lydian_d
 press GLO
-expect page 20
+expect page 23
 enc K4 1
 expect theme 3
 frames 5

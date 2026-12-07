@@ -9,11 +9,19 @@
  * clip or wrap (the edge mode): what is on the screen is what is played.
  *
  * 2-D functions (MANDEL, JULIA, SHIP) are sampled along a horizontal scanline of the complex plane: x pans the real
- * axis, y moves the scanline up and down (the imaginary coordinate), and the value is the smooth escape time. */
+ * axis, y moves the scanline up and down (the imaginary coordinate), and the value is the smooth escape time.
+ *
+ * The basic shapes (SINE .. NOISE, after the fractals so stored function numbers keep their meaning) are 1-D and
+ * periodic like the fractals, but placed as they are: the window's height is the shape's own -1..1, so y offsets it.
+ * MORPH is each shape's own parameter (fr_morph_name); MORPH2 folds it (NOISE: picks one of 16 noises). DETAIL does
+ * nothing for them. NOISE holds random values for (4..256) segments a period; the oscillator plays it as fresh noise
+ * at that rate (fr_noise_segs), the LFO, ARP and SEQ windows as stepped random values. */
 #pragma once
 #include <stdint.h>
 
-enum { FR_WEIER, FR_TAKAGI, FR_CANTOR, FR_RIEMANN, FR_FBM, FR_MANDEL, FR_JULIA, FR_SHIP, FR_NFUNC };
+enum { FR_WEIER, FR_TAKAGI, FR_CANTOR, FR_RIEMANN, FR_FBM, FR_MANDEL, FR_JULIA, FR_SHIP,
+       FR_SINE, FR_TRI, FR_SAW, FR_SQUARE, FR_STAIRS, FR_NOISE, FR_NFUNC };
+#define FR_NFRACTAL FR_SINE            /* the fractals: 0 .. FR_NFRACTAL - 1 */
 enum { FR_FOLD, FR_CLIP, FR_WRAP, FR_NEDGE };
 
 #define FR_ZOOM_PER_OCT 16             /* zoom steps per octave (v1: 4) */
@@ -38,7 +46,7 @@ typedef struct {                       /* v2's window (docs/PLAN-V2.md section 6
 
 typedef struct {                       /* a view, prepared for evaluation */
     fr_view_t v;
-    int is2d;
+    int is2d, basic;                   /* a 2-D function; a basic shape */
     float width;                       /* window width, in periods (1-D) */
     float hexp;                        /* the Hoelder exponent (shown; the height is measured) */
     int oct;                           /* terms / octaves / levels */
@@ -73,6 +81,9 @@ extern const char *const FR_SHORT[FR_NFUNC];
 extern const char *const FR_EDGE_NAME[FR_NEDGE];
 
 int fr_is2d(int func);
+int fr_is_basic(int func);             /* SINE .. NOISE */
+const char *fr_morph_name(int func, int second);   /* MORPH's (second: MORPH2's) name for the function, 0: the usual */
+uint32_t fr_noise_segs(const fr_view_t *v);        /* NOISE: random values a period (0: not NOISE) */
 int fr_zoom_max(int func);
 void fr_defaults(fr_view_t *v, int func);      /* the function's starting window (edge and detail kept) */
 void fr_prep(fr_ctx_t *c, const fr_view_t *v);

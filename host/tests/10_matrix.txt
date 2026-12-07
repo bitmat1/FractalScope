@@ -18,8 +18,8 @@ frames 120
 key 4 up
 frames 20
 recstop 0.01
-# the destinations: 86, PITCH first, the rows' depths last
-expect n_dst 86
+# the destinations: 96, PITCH first, the rows' depths last
+expect n_dst 96
 # row 1: LFO1 -> PITCH +10 % (2.4 semitones)
 enc K2 3
 expect row_src 3
@@ -45,7 +45,7 @@ expect mrow 1
 enc K2 8
 expect row_src 8
 enc K3 200
-expect dst_index 85
+expect dst_index 95
 frames 10
 enc K3 -7 slow
 expect row_dst 110
@@ -83,8 +83,8 @@ enc K1 40 slow
 expect p4 40
 press SEL
 enc K2 2
-enc K3 55 slow
-expect dst_index 55
+enc K3 65 slow
+expect dst_index 65
 expect row_dst 4
 enc K4 40 slow
 expect row_depth 50
@@ -107,7 +107,7 @@ enc K1 1
 enc K2 8
 enc K3 -200
 frames 10
-enc K3 58 slow
+enc K3 68 slow
 expect row_dst 92
 enc K4 100 fast
 expect row_depth 100

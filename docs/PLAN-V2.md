@@ -1,6 +1,7 @@
 # FRACTAL v2: plan and specification
 
-Status: **phases 5 and 6 built, waiting for the owner's FM-1 report** (phases 0–4 done and tried on the owner's FM-1; the
+Status: **phases 5 and 6 and the owner's third request (Appendix D: OSC2, basic shapes, ARP modes, clearer screens)
+built, waiting for the owner's FM-1 report**; then phase 7 (phases 0–4 done and tried on the owner's FM-1; the
 X-sweep fix after phase 4 waits for the owner's ear too) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
 smooth modulation of every waveform value, X and Y included; amended again with Appendix C: a randomize function on the
 EDIT pages, and a text colour of its own for each of the four slots). v1 (the code in `app/` today) builds, has been installed on an
@@ -380,7 +381,9 @@ On boot, if `banks_made` is not set (or no bank object loads):
 ### 6.6 EDIT1 / EDIT2 and MORPH2
 
 - EDIT1: **ZOOM, X, Y, DETAIL**. EDIT2: **MORPH, MORPH2, EDGE, FUNCTION**. These act on the window chosen by context
-  (section 3.1).
+  (section 3.1). Since the owner's third request (section 13, "Before P7"): EDIT3/EDIT4 are the same for OSC2, then
+  MIX; a short EDIT opens OSC1, a long EDIT on an LFO/ARP/SEQ page opens that window, and FUNCTION also lists the
+  basic shapes.
 - The main area shows the window being edited, as v1's oscillator page did (ghost trace, minimap for 2-D).
 - **MORPH2** is new. It is stored in v2's `fr_view_t` (section 6.11) at the same 0–1000 resolution as MORPH. Its
   meaning per function:
@@ -467,7 +470,8 @@ scales in `host/tests`.
   - STEP: every step plays its nearest note (v1's behaviour; *proposed default*).
   - CHANGE: a note plays only when the nearest note differs from the last one played. This is "played when the graph
     is nearest that note" taken literally. Q5 asks which default the owner wants.
-- ARP SET: **RATE**, **GATE**, **STEPS** as v1 (`P_ADIV`, `P_AGATE`, `P_ASTEPS`), and **TRIGGER**.
+- ARP SET: **RATE**, **GATE**, **STEPS** as v1 (`P_ADIV`, `P_AGATE`, `P_ASTEPS`), and **TRIGGER**. Before P7 TRIGGER
+  became **MODE**, with the usual order modes too (section 13, "Before P7").
 
 ### 6.10 REC: recording over the sequence
 
@@ -563,7 +567,8 @@ both for knob edits and for matrix modulation) chooses the cheapest path that gi
 
 - **Where:** on EDIT1 or EDIT2, a **long press of EDIT** randomizes the edited slot. EDIT's long press was unused (Q9),
   and the four knobs of both EDIT pages stay as they are. The header shows "RANDOMIZED · HOLD EDIT: UNDO" for 3 s.
-- **What changes** (*proposed*, Q13): every preset value of the edited slot, drawn exactly as factory presets 1–32 are
+- **What changes** (before P7 the owner asked for the sound only: ARP and SEQ settings are kept, and factory presets
+  and RANDOMIZE draw 1–2 rows; section 13, "Before P7"). As first built (Q13): every preset value of the edited slot, drawn exactly as factory presets 1–32 are
   (section 5.3): each registry value from its random range `rlo..rhi`, the five windows' views, 2–4 matrix rows from
   the curated list. **Not** changed: global values (TEMPO, SWING, THEME), the name, LEVEL (stays as it was, so the
   volume doesn't jump), VOICES, and the recorded steps.
@@ -845,15 +850,15 @@ There is **no device measurement yet**. The host's "0.005 ms a block" means noth
 | Q2 | What should HOME's four knobs do? | LEVEL, PAN, OCTAVE, GLIDE |
 | Q3 | Are TEMPO, SWING and THEME per preset or global? | Global (one clock for 4 slots) |
 | Q4 | "seq1, seq2" as modulators: two sources from one sequencer, or two sequencers? | SEQ1 = the step's curve value, SEQ2 = the step's accent |
-| Q5 | ARP: does a note play at every step, or only when the nearest note changes? | Both, set by TRIGGER. STEP by default. |
-| Q6 | Re-roll factory presets 1–32 later? | Hold SAVE at power-on, with a confirm (optional) |
+| Q5 | ARP: does a note play at every step, or only when the nearest note changes? | Both, in ARP MODE (FRACTAL, FRAC CHG), beside UP .. RANDOM. FRACTAL by default. |
+| Q6 | Re-roll factory presets 1–32 later? | Hold SAVE at power-on, then SAVE to confirm (built before P7) |
 | Q7 | Fine adjustment now that SEL is the matrix | Encoder acceleration |
-| Q8 | MORPH/DETAIL/EDGE for the LFO/ARP/SEQ windows | EDIT pages follow context |
+| Q8 | MORPH/DETAIL/EDGE for the LFO/ARP/SEQ windows | A long EDIT on their page opens EDIT1/EDIT2 for them; a short EDIT always opens OSC1 (the owner's bug report, Appendix D) |
 | Q9 | Long press for HOME, SAVE and EDIT | HOME: all notes off + stop. SAVE: quick save. EDIT (on EDIT1/EDIT2): RANDOMIZE (section 6.12). |
 | Q10 | Effects per slot or shared? | Per slot (memory in section 10) |
 | Q11 | MIDI channels | Channels 1–4 → slots 1–4, other channels → the edited slot |
 | Q12 | Changing preset with unsaved edits | A warning on the first turn, then discard |
-| Q13 | RANDOMIZE: every control value of the slot, or only the waveform being edited? | Every preset value of the edited slot (the factory presets' random ranges), with one UNDO. |
+| Q13 | RANDOMIZE: every control value of the slot, or only the waveform being edited? | The sound only (owner, Appendix D): not the ARP, SEQ, scale or recorded steps. One UNDO. |
 | Q14 | The four slot colours: which, and can the user change them? | GREEN, AMBER, CYAN, RED by default; THEME on GLO2 changes the edited slot's colour, never to one another slot has. |
 
 ---
@@ -1063,6 +1068,57 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     frames). Otherwise 10 ms, free running. A min/max line per column in the theme colour over a dotted centre line,
     scaled to the recent peak (it falls back slowly, with a floor of 1/64 of full scale so silence stays flat). The
     note's name (or "10 MS") at the top right. It replaces HOME's oscillator waveform, which is on the EDIT pages.
+- [ ] **Before P7: the owner's third request** (Appendix D): built 2026-12-07, host tests pass, device build ok.
+  Waiting for the owner's report.
+  - [x] a second oscillator (OSC2), edited on two new pages EDIT3/EDIT4, mixed into OSC1 on a new MIX page
+  - [x] basic shapes in every window's FUNCTION list: SINE, TRIANGLE, SAW, SQUARE, STAIRS, NOISE
+  - [x] ARP order modes: UP, DOWN, UP-DOWN, CONVERGE, DIVERGE, RANDOM beside the fractal ones
+  - [x] the EDIT key bug (from the LFO or ARP page the oscillator didn't show)
+  - [x] names of 16 letters at most, larger fonts, footer indicators of the modulated values
+  - [x] factory presets with 1–2 matrix rows; RANDOMIZE changes the sound only
+  - As built:
+    - **OSC2** is a whole second window (`V_OSC2`, the stored window `PW_OSC2`, registry IDs 119–126 on page "OSC2"),
+      built by the same sliced jobs, with its own 4 mip buffers, phase tag and gliding fade. Its view is stored in the
+      preset's spare value room (`val[PRE_V2..]`, `PRE_VERSION` 3), so the bank layout and size are unchanged; older
+      presets give OSC2 the default SAW, and MIX 0 keeps them sounding as before.
+    - **MIX page** (EDIT group, after EDIT4): K1 **MIX** 0–100 % (OSC2's share, a matrix destination `MD_MIX`),
+      K2 **MODE** MIX / RING / PM, K3 **PITCH** −24..+24 semitones (destination `MD_PITCH2`), K4 **DETUNE** ±50
+      cents (IDs 127–130). MIX crossfades, RING multiplies OSC1 by (1 − mix + mix·OSC2), PM bends OSC1's phase by
+      mix·0.7·OSC2. OSC2 is read only when MIX is above 0.05 %, so a preset without it costs no CPU. The page draws
+      both windows small and, below, one period of the voice's wave as the mode combines them, OSC2 at its pitch.
+    - **The EDIT group** is EDIT1, EDIT2 (OSC1), EDIT3, EDIT4 (OSC2), MIX: 24 pages in the ring (GLO1 is 22, GLO2 23).
+    - **Basic shapes** (`FR_SINE .. FR_NOISE` after the 8 fractals, `fr_is_basic`): MORPH and MORPH2 take the shape's
+      own names in the footer (`fr_morph_name`): SINE BEND (phase distortion), TRIANGLE SKEW, SAW SYNC (×1–×8, hard
+      sync), SQUARE PWM (50 % to 3 %), STAIRS STEPS (2–16), NOISE RATE (4–256 random values a period, held, per voice
+      in the render) and SEED; MORPH2 is FOLD (wavefolding) for the others. DETAIL shows "--". ZOOM, X, Y and EDGE work
+      as for the fractals. LFOs may draw them too; the random draw gives OSC1 fractals only and OSC2 anything but NOISE.
+    - **ARP MODE** (ARP SET K4, `P_AORDER`, ID 118, was TRIGGER): FRACTAL (the nearest note to the curve, every step;
+      phase 5's STEP), FRAC CHG (phase 5's CHANGE), UP, DOWN, UP-DOWN, CONVERGE (outside in), DIVERGE (inside out),
+      RANDOM (rarely the same note twice). The order modes step through the held notes (`mus_arp_order`, a count
+      `arp_pos` since the ARP started); RATE, GATE, STEPS and swing still time the steps. The ARP page then shows a
+      period of the order as bars on the note lines, the note playing white, and the curve dark.
+    - **EDIT key**: a short EDIT always opens EDIT1 on OSC1 (it used to follow the LFO/ARP/SEQ window on screen and
+      showed that window). A **long EDIT on an LFO, ARP or SEQ page** opens EDIT1 for that window, and EDIT then steps
+      between its EDIT1 and EDIT2. A long EDIT on the EDIT pages is RANDOMIZE as before.
+    - **Names**: at most 16 letters (`PRE_NAME_MAX`; the stored field is still 18). The SAVE page has 16 cells of
+      14 px in the large font. Old factory names longer than 16 are renamed when read (`pre_name_fix`: MANDEL MADNESS,
+      ATTRACTOR FACTOR ...), others cut.
+    - **Clarity**: the footer drops "K1".."K4"; names in FONT_XS, values in FONT_M when they fit the 54 px cell (else
+      FONT_B, then XS). Each cell has a track: where the value sits in its range; while the matrix moves it, the label
+      turns the accent colour and the track shows the set value (white tick) and the value now (accent bar and block),
+      redrawn 20 times a second. The MATRIX rows, the hints ("HOLD NOTES TO PLAY THEM", "ARP OFF: HOLD ARP") and the
+      SAVE page use larger fonts; the header's scale and tempo are white.
+    - **Factory presets and RANDOMIZE**: 1–2 matrix rows (was 2–4). RANDOMIZE (`pre_randomize(..., sound = 1)`)
+      leaves ARP and SEQ alone: the ARP and SEQ pages' values and windows, ARP/SEQ on, SCALE, ROOT, LATCH and the
+      recorded steps.
+    - **Remaking the factory presets** (Q6): hold SAVE while powering on; the HOME page asks; SAVE remakes presets
+      1–32 with this version's generator and a new seed (33–64 are kept), any other button keeps them. Slots on an
+      unedited factory preset load the new sound. Needed to get the 1–2-row presets on an FM-1 that already has banks.
+    - Host test `13_osc2.txt`. Existing tests updated: page numbers, the 5-page EDIT group, 96 matrix destinations,
+      the basic shapes in FUNCTION's list, 2 rows in factory preset 1.
+    - **Memory for P7**: OSC2 adds 36.8 KB of pool per slot (4 table buffers of 8,168 B + 4 KB of unfolded values).
+      Four slots as built would need ~147 KB more pool than one, which does not fit (section 10). P7 must share table
+      buffers between slots (one live table per oscillator per slot + a few shared spares) or give OSC2 2 buffers.
 - [ ] **P7 Four slots**
   - [ ] `NSLOTS 4`, ALGO, keys per slot, LATCH across slots, MIDI channels, the shared voice pool
   - [ ] each slot's own text colour (section 8.1): ALGO switches the palette, THEME per slot, never two the same
@@ -1082,6 +1138,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P3+P4 | 172,180 | 54,708 | 156,736 | 43 (peak) | filter types, int16 delay + SYNC, chorus, ENV2, LFO2, finer windows with fast rebuild paths, the matrix. Owner's FM-1: peak 43 %, XRUNS 0, SHED 0; the full test list not reported yet. |
 | P3+P4 fix | 173,524 | 54,756 | 164,936 | not measured | the gliding table fade for a moving window (4 table buffers per slot, the phase tag). |
 | P5+P6 | 176,836 | 59,488 | 164,936 | not measured | pressed-notes ARP + TRIGGER, recording (REC page, real time and step), HOME scope (tap 2 KB + its copy 2 KB in RAM). |
+| pre-P7 | 184,428 | 62,292 | 201,736 | not measured | OSC2 (+36.8 KB pool: 4 tables + unfolded values), basic shapes, ARP order modes, MIX page, footer tracks, 16-letter names, factory remake. |
 
 ---
 
@@ -1089,15 +1146,16 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 
 | Test | Checks |
 | --- | --- |
-| `6_ring.txt` (done, P1) | SELECT through all 21 pages forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
+| `6_ring.txt` (done, P1) | SELECT through all 24 pages (21 before OSC2) forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
 | `7_long.txt` (done, P1) | A long press of each button toggles its state (`expect`), the LEDs, and that a short press doesn't toggle |
 | `8_presets.txt` (done, P2) | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
 | `9_fx.txt` (done, P3) | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
 | `10_matrix.txt` (done, P4) | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
 | `11_arp_rec.txt` (done, P5) | Hold C, E, G: exactly those 3 notes in the MIDI out log (`midiclear`, `midi_distinct`, `midi_on_N`), STEP repeats, CHANGE never repeats a note twice in a row (`midi_repeats`). Step record, NOTE GEN/REST, GEN restores a step, real-time record (and the key sounds with KEYS = TRANSPOSE), the steps survive a quick save and reboot, clear all after the second REC. |
 | `12_scope.txt` (done, P6) | Quiet: free running. A held A3: the trace stands on its period (`scope_trig`) and stays still (`scope_diff`). Three octaves down: too low for 2 periods, free running. |
-| `13_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
-| `14_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
+| `13_osc2.txt` (done, pre-P7) | OSC2's pages and FUNCTION through the basic shapes (NOISE's segments in the render), MIX/RING/PM recordings, LFO1 → MIX on the footer, ARP UP and RANDOM (3 distinct notes, UP never repeats), EDIT from the ARP page, RANDOMIZE keeps ARP MODE and ARP on, 16-letter names, 1–2 rows in factory presets, SAVE held at power-on: cancel, then remake. |
+| `14_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
+| `15_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
 
@@ -1158,3 +1216,20 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 >
 > (clarified straight after) sorry didnt mean different fonts per algorithm, i meant different colour fonts for each
 > algorithm
+
+## Appendix D: the owner's third request (2026-12-07), as written
+
+> before proceeding to phase 7, please apply the following changes:
+> add another oscillator the same as the first that can be morphed and faded into the first oscillator to make more
+> complex waveforms, add two more edit osc pages for the second oscillator.
+> Make the user interface clear and visible as much as possible, limit the length of preset names generated and
+> allowed to 16 max characters so fonts can be larger where possible.
+> add indicators to the four values at the bottom to show their actual modulated values like in the sel modulation
+> matrix page.
+> to each of the oscillators add some basic waveforms as well as the fractal options like sin, saw, square, noise and
+> any more that you can think of.
+> give the arpeggiator the usual options of up, down, converge, diverge, and random as well as fractals.
+> there is a bug when pressing the edit key, from the lfo page or arp page, the oscillator waveform page is not shown
+> and it remains with the lfo waveform shown instead.
+> only add a couple of modulators to the generated presets and make the randomize function only change the sound, not
+> the sequence or the arpeggiator settings.

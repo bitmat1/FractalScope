@@ -145,3 +145,35 @@ void mus_seq_build(const float *v, const float *rough, int steps, int range_oct,
         vel[i] = (uint8_t)(127 - (rank * 60) / (steps > 1 ? steps - 1 : 1));
     }
 }
+
+static int converge(uint32_t q, int n) { return (q & 1u) ? n - 1 - (int)(q >> 1) : (int)(q >> 1); }
+
+int mus_arp_order(int order, uint32_t k, int n)
+{
+    uint32_t q;
+    if (n <= 1)
+        return 0;
+    q = k % (uint32_t)n;
+    switch (order) {
+    case 0: return (int)q;
+    case 1: return n - 1 - (int)q;
+    case 2:                            /* up then down, the ends once */
+        q = k % (uint32_t)(2 * n - 2);
+        return q < (uint32_t)n ? (int)q : 2 * n - 2 - (int)q;
+    case 3: return converge(q, n);
+    case 4: return converge((uint32_t)n - 1u - q, n);
+    default: {                         /* random (the same note twice running only rarely) */
+        uint32_t h = k * 0x9E3779B9u, a, b;
+        h ^= h >> 15;
+        h *= 0x2C1B3C6Du;
+        h ^= h >> 12;
+        a = h % (uint32_t)n;
+        b = (k - 1u) * 0x9E3779B9u;
+        b ^= b >> 15;
+        b *= 0x2C1B3C6Du;
+        b ^= b >> 12;
+        b %= (uint32_t)n;
+        return (int)(k && a == b ? (a + 1u) % (uint32_t)n : a);
+    }
+    }
+}

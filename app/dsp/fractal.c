@@ -4,8 +4,9 @@
 #include "fmath.h"
 
 const char *const FR_NAME[FR_NFUNC] = {"WEIERSTRASS", "TAKAGI", "CANTOR", "RIEMANN", "FBM", "MANDELBROT", "JULIA",
-                                       "BURNING SHIP"};
-const char *const FR_SHORT[FR_NFUNC] = {"WEIER", "TAKAGI", "CANTOR", "RIEMANN", "FBM", "MANDEL", "JULIA", "SHIP"};
+                                       "BURNING SHIP", "SINE", "TRIANGLE", "SAW", "SQUARE", "STAIRS", "NOISE"};
+const char *const FR_SHORT[FR_NFUNC] = {"WEIER", "TAKAGI", "CANTOR", "RIEMANN", "FBM", "MANDEL", "JULIA", "SHIP",
+                                        "SINE", "TRI", "SAW", "SQUARE", "STAIRS", "NOISE"};
 const char *const FR_EDGE_NAME[FR_NEDGE] = {"FOLD", "CLIP", "WRAP"};
 
 /* the starting window of each function: x, y, zoom, morph, morph2 */
@@ -18,16 +19,39 @@ static const struct { uint32_t x; float y; int16_t zoom; uint16_t morph, morph2;
     {0x00000000u, 0.15f, 0, 0, 500},   /* MANDEL: through the cardioid and the period-2 bulb, level */
     {0x00000000u, 0.0f, 0, 470, 754},  /* JULIA: c = -0.79 + 0.15i (|c| 0.7885) */
     {0x00000000u, -0.5f, 0, 500, 500}, /* SHIP: level */
+    {0x00000000u, 0.0f, 0, 0, 0},      /* SINE: pure */
+    {0x00000000u, 0.0f, 0, 500, 0},    /* TRI: symmetric */
+    {0x00000000u, 0.0f, 0, 0, 0},      /* SAW: no sync */
+    {0x00000000u, 0.0f, 0, 0, 0},      /* SQUARE: 50 % */
+    {0x00000000u, 0.0f, 0, 150, 0},    /* STAIRS: 4 steps */
+    {0x00000000u, 0.0f, 0, 500, 0},    /* NOISE: 67 values a period */
 };
-static const float RE_OFF[FR_NFUNC] = {0, 0, 0, 0, 0, -0.75f, 0.0f, -0.5f};
+static const float RE_OFF[FR_NFUNC] = {0, 0, 0, 0, 0, -0.75f, 0.0f, -0.5f, 0, 0, 0, 0, 0, 0};
 
-int fr_is2d(int func) { return func >= FR_MANDEL; }
+int fr_is2d(int func) { return func >= FR_MANDEL && func <= FR_SHIP; }
+int fr_is_basic(int func) { return func >= FR_SINE && func < FR_NFUNC; }
+
+const char *fr_morph_name(int func, int second)
+{
+    static const char *const M1[] = {"BEND", "SKEW", "SYNC", "PWM", "STEPS", "RATE"};
+    if (!fr_is_basic(func))
+        return 0;
+    if (second)
+        return func == FR_NOISE ? "SEED" : "FOLD";
+    return M1[func - FR_SINE];
+}
+
+static uint32_t noise_segs(float m) { return 4u + (uint32_t)(m * m * 252.0f); }   /* MORPH 0..1: 4 .. 256 */
+uint32_t fr_noise_segs(const fr_view_t *v)
+{
+    return v->func == FR_NOISE ? noise_segs((float)(v->morph > FR_MORPH_MAX ? FR_MORPH_MAX : v->morph) * 0.001f) : 0u;
+}
 
 int fr_zoom_max(int func)
 {
     /* how deep a window still holds detail: the phase sums are exact, but the sum of the terms is a float, so the
      * depth ends where the window's height (width^H) nears the float resolution of the function's value */
-    static const uint8_t OCT[FR_NFUNC] = {24, 16, 12, 16, 20, 12, 12, 12};
+    static const uint8_t OCT[FR_NFUNC] = {24, 16, 12, 16, 20, 12, 12, 12, 6, 6, 6, 6, 6, 6};
     return (int)OCT[func < FR_NFUNC ? func : 0] * FR_ZOOM_PER_OCT;
 }
 
@@ -105,6 +129,7 @@ void fr_prep(fr_ctx_t *c, const fr_view_t *v)
     dd = (float)c->v.detail * 0.1f - 6.0f;              /* octaves of detail past (or short of) the sample spacing */
     c->width = f_exp2(-zo);
     c->is2d = fr_is2d(c->v.func);
+    c->basic = fr_is_basic(c->v.func);
     c->hexp = 1.0f;
     c->oct = 1;
     c->oct2 = 0;
@@ -188,6 +213,25 @@ void fr_prep(fr_ctx_t *c, const fr_view_t *v)
         c->seed1 = (s0 + 1u) * 0x632BE5ABu;
         break;
     }
+    case FR_SINE:                      /* MORPH: the cycle's middle moved (phase distortion) */
+        c->cR = 0.5f - 0.48f * m;
+        break;
+    case FR_TRI:                       /* MORPH: where the peak is (0: a falling saw, 1: a rising one) */
+        c->cR = 0.02f + 0.96f * m;
+        break;
+    case FR_SAW:                       /* MORPH: hard sync, 1 .. 8 cycles a period */
+        c->k1 = 1.0f + 7.0f * m;
+        break;
+    case FR_SQUARE:                    /* MORPH: the pulse's width, 50 % .. 3 % */
+        c->cR = 0.5f - 0.47f * m;
+        break;
+    case FR_STAIRS:                    /* MORPH: 2 .. 16 steps */
+        c->oct = 2 + (int)(m * 14.0f + 0.5f);
+        break;
+    case FR_NOISE:                     /* MORPH: values a period; MORPH2: one of 16 noises */
+        c->oct = (int)noise_segs(m);
+        c->seed0 = (uint32_t)(m2 * 15.0f + 0.5f) * 0x632BE5ABu + 0x1234567u;
+        break;
     default: {                         /* 2-D */
         float tilt = 0.0f;
         c->re_w = 4.0f * c->width;
@@ -302,6 +346,36 @@ static float riemann_sum(const fr_ctx_t *c, uint32_t xq, int pw)
     return s;
 }
 
+/* a basic shape at phase xq (Q32 of the period), MORPH2's fold after it */
+static float basic_shape(const fr_ctx_t *c, uint32_t xq)
+{
+    float p = (float)(xq >> 8) * (1.0f / 16777216.0f), s, k = c->cR, m2 = (float)c->v.morph2 * 0.001f;
+    switch (c->v.func) {
+    case FR_SINE:
+        p = p < k ? 0.5f * p / k : 0.5f + 0.5f * (p - k) / (1.0f - k);
+        s = f_sin_turn(p);
+        break;
+    case FR_TRI:
+        s = p < k ? -1.0f + 2.0f * p / k : 1.0f - 2.0f * (p - k) / (1.0f - k);
+        break;
+    case FR_SAW:
+        p *= c->k1;
+        s = 2.0f * (p - f_floor(p)) - 1.0f;
+        break;
+    case FR_SQUARE:
+        s = p < k ? 1.0f : -1.0f;
+        break;
+    case FR_STAIRS:
+        s = 2.0f * (float)(int)(p * (float)c->oct) / (float)(c->oct - 1) - 1.0f;
+        break;
+    default: {                         /* NOISE: a value a segment */
+        uint32_t seg = (uint32_t)(p * (float)c->oct);
+        return (float)(int32_t)f_hash(seg ^ c->seed0) * (1.0f / 2147483648.0f);
+    }
+    }
+    return m2 > 0.0f ? fr_edge(FR_FOLD, s * (1.0f + 4.0f * m2)) : s;
+}
+
 float fr_raw(const fr_ctx_t *c, float u)
 {
     uint32_t xq;
@@ -360,7 +434,7 @@ float fr_raw(const fr_ctx_t *c, float u)
             s += (fbm_noise(c, xq, c->seed1) - s) * c->w2;
         return s * c->norm;
     }
-    return 0.0f;
+    return basic_shape(c, xq);
 }
 
 void fr_raw_block(const fr_ctx_t *c, float *out, uint32_t i0, uint32_t i1, uint32_t n)
@@ -376,7 +450,7 @@ fr_norm_t fr_measure(const fr_ctx_t *c, const float *raw, uint32_t n)
     fr_norm_t nm = {0.0f, 1.0f};
     uint32_t i;
     float s = 0.0f, s2 = 0.0f;
-    if (c->is2d || !n)
+    if (c->is2d || c->basic || !n)       /* (a basic shape: its own -1..1) */
         return nm;
     for (i = 0; i < n; i++)
         s += raw[i];

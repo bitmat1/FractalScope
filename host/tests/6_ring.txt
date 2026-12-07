@@ -86,14 +86,26 @@ enc SELECT 1 slow
 expect page 20
 frames 4
 shot ring_21
+enc SELECT 1 slow
+expect page 21
+frames 4
+shot ring_22
+enc SELECT 1 slow
+expect page 22
+frames 4
+shot ring_23
+enc SELECT 1 slow
+expect page 23
+frames 4
+shot ring_24
 # wrap at both ends; several detents step several pages
 enc SELECT 1
 expect page 0
 enc SELECT -1
-expect page 20
-enc SELECT -20
+expect page 23
+enc SELECT -23
 expect page 0
-enc SELECT 25
+enc SELECT 28
 expect page 4
 # the groups: a button goes to its first page, then through the group, and wraps
 press FX
@@ -121,11 +133,11 @@ expect page 12
 press ENV
 expect page 11
 press GLO
-expect page 19
+expect page 22
 press GLO
-expect page 20
+expect page 23
 press GLO
-expect page 19
+expect page 22
 press ARP
 expect page 2
 press ARP
@@ -140,6 +152,12 @@ press EDIT
 expect page 17
 press EDIT
 expect page 18
+press EDIT
+expect page 19
+press EDIT
+expect page 20
+press EDIT
+expect page 21
 press EDIT
 expect page 17
 press HOME

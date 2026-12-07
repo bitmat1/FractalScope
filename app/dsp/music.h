@@ -24,3 +24,6 @@ void mus_seq_build(const float *v, const float *rough, int steps, int range_oct,
 void mus_roughness(const float *buf, int n, int steps, float *rough);
 /* the arpeggiator's pick: v (-1..1) into a pool of size pool */
 int mus_arp_index(float v, int pool);
+/* the usual orders through a pool of n (low to high), step k: 0 up, 1 down, 2 up-down, 3 converge (outside in),
+ * 4 diverge (inside out), 5 random */
+int mus_arp_order(int order, uint32_t k, int n);

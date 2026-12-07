@@ -10,12 +10,16 @@
 #include "dsp/fractal.h"
 #include "params.h"
 
-#define PRE_NAME 18                      /* a name's characters: uppercase A-Z 0-9 space - ! ? . ' & + */
+#define PRE_NAME 18                      /* room for a name in the stored preset (padded with 0) */
+#define PRE_NAME_MAX 16                  /* a name's characters at most: uppercase A-Z 0-9 space - ! ? . ' & + */
 #define PRE_MAGIC 0x31505246u            /* "FRP1" (little-endian, as stored) */
-#define PRE_VERSION 2u                   /* 2: phase 3's 20-byte fr_view_t; 1 (phase 2): v1's 16-byte one, and v1's
-                                            LFO depth and FLT ENV (pre_upgrade makes them matrix rows) */
+#define PRE_VERSION 3u                   /* 3: OSC2's window too (in val[PRE_V2..]); 2: phase 3's 20-byte fr_view_t;
+                                            1 (phase 2): v1's 16-byte one, and v1's LFO depth and FLT ENV (pre_upgrade
+                                            makes them matrix rows). The layout is the same in all three */
 #define PRE_MAXVALS 256                  /* registry values a preset has room for (NPARAM <= this) */
 #define PRE_VIEW_B 20                    /* bytes kept for each window (phase 3's fr_view_t is 20 bytes) */
+#define PRE_NVIEW 5                      /* windows in view[]: OSC, LFO1, LFO2, ARP, SEQ */
+#define PRE_V2 (PRE_MAXVALS - 10)        /* OSC2's window: the last 10 values' room (version 3; earlier: INIT's) */
 #define PRE_ROWS 8                       /* matrix rows */
 #define PRE_STEPS 32                     /* recorded steps */
 #define PRE_PER_BANK 4
@@ -35,7 +39,7 @@ typedef struct {                         /* the stored form: 740 bytes, little-e
     uint16_t version, nvals;             /* nvals: registry values stored (a newer firmware's others: defaults) */
     char name[PRE_NAME];                 /* padded with 0 */
     int16_t val[PRE_MAXVALS];            /* by registry ID; SC_GLOBAL, SC_VIEW and SC_VIRT entries hold defaults */
-    uint8_t view[NPW][PRE_VIEW_B];       /* OSC, LFO1, LFO2, ARP, SEQ */
+    uint8_t view[PRE_NVIEW][PRE_VIEW_B]; /* OSC, LFO1, LFO2, ARP, SEQ (OSC2: in val[PRE_V2..]) */
     pre_row_t mtx[PRE_ROWS];
     pre_step_t rec[PRE_STEPS];
     uint32_t crc;                        /* FNV-1a of everything before it */
@@ -54,10 +58,13 @@ void pre_v1_rows(pre_row_t *mtx, int16_t *val, int init);   /* v1's LFO and FLT 
 void pre_upgrade(preset_t *p);           /* a version-1 preset to version 2, in place */
 void pre_view_put(preset_t *p, int pw, const fr_view_t *w);
 void pre_init(preset_t *p);              /* INIT: the registry's defaults, the default windows, no rows */
-void pre_name(preset_t *p, const char *n);
+void pre_name(preset_t *p, const char *n);   /* (cut to PRE_NAME_MAX) */
+void pre_name_fix(char *n);              /* a stored name: an old factory name longer than 16 renamed, then cut */
 void pre_seal(preset_t *p);              /* magic, version, count and CRC, before it is stored */
 int pre_ok(const preset_t *p);           /* 1: a preset this firmware can read */
 /* the factory draw (section 5.3), in one fixed order: the registry values with a random range, the on/off states,
- * the windows, then 2-4 matrix rows. Name, LEVEL, VOICES, the recorded steps and values without a range are kept */
-void pre_randomize(preset_t *p, uint32_t *rng);
+ * the windows, then 1-2 matrix rows. Name, LEVEL, VOICES, the recorded steps and values without a range are kept.
+ * sound: RANDOMIZE's draw, the sound alone: the ARP, SEQ and REC values, their windows and on/off states, the scale
+ * and root are kept too */
+void pre_randomize(preset_t *p, uint32_t *rng, int sound);
 void pre_factory(preset_t *p, int n, uint32_t *rng);   /* preset n (0..63) as the first run makes it */

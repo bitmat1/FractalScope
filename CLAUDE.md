@@ -13,8 +13,11 @@ onto a fractal function is the oscillator's waveform. It is an app for
   (presets: 64 in 16 bank objects, the SAVE page, RANDOMIZE, backup) is done and tried: "all phase 2 tests have
   passed". Phases 3 and 4 (the sound pages, finer windows with fast rebuild paths, the modulation matrix) are done and
   tried ("all phase 3 and 4 tests passed"); the LFO → OSC:X glitch the owner heard has a fix (the gliding table fade)
-  waiting for their ear. Phases 5 and 6 (pressed-notes ARP, recording, the HOME scope) are built and wait for the
-  owner's report; then phase 7 (four slots). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  waiting for their ear. Phases 5 and 6 (pressed-notes ARP, recording, the HOME scope) and the owner's third request
+  (the plan's Appendix D: a second oscillator with EDIT3/EDIT4/MIX pages, basic shapes, ARP order modes, footer
+  modulation tracks, 16-letter names, the EDIT key fix, sound-only RANDOMIZE, SAVE held at power-on remakes presets
+  1–32) are built and wait for the owner's report; then phase 7 (four slots: share OSC2's pool use first, see the
+  plan's "Before P7" memory note). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions

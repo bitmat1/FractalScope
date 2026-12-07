@@ -1,0 +1,203 @@
+# Before phase 7: the second oscillator (EDIT3, EDIT4, MIX), the basic shapes, the ARP's order modes, the EDIT key
+# from a window's page, RANDOMIZE leaving the ARP and SEQ alone, 16-letter names, 1-2 matrix rows in the factory
+# presets, and SAVE held at power-on remaking presets 1..32.
+# the factory presets: names of 16 letters at most, 1-2 rows
+expect names_max 16
+atmost rows_max 2
+atleast rows_max 1
+# start on INIT (preset 33): OSC2 a SAW, not heard (MIX 0)
+enc PRESET -32
+frames 25
+expect preset 33
+expect p127 0
+expect func2 10
+# EDIT always opens OSC1; then EDIT2, EDIT3 (OSC2), EDIT4 (OSC2), MIX
+press LFO
+press EDIT
+expect page 17
+expect edit_view 0
+press EDIT
+press EDIT
+expect page 19
+expect pview 5
+frames 10
+shot edit3_osc2
+press EDIT
+expect page 20
+expect pview 5
+# OSC2's FUNCTION through the basic shapes: SQUARE (MORPH is its WIDTH), then NOISE
+enc K4 1
+frames 12
+expect func2 11
+enc K1 300 fast
+frames 12
+shot edit4_square
+enc K4 2
+frames 12
+expect func2 13
+atleast osc2_noise 4
+shot edit4_noise
+enc K4 -3
+frames 12
+expect func2 10
+expect osc2_noise 0
+# MIX: OSC2 at 50 %, an octave up
+press EDIT
+expect page 21
+enc K1 50 slow
+expect p127 50
+expect osc_mix 50
+enc K3 12 slow
+expect p129 12
+frames 10
+shot mix_page
+rec mix_saw
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.01
+# RING and PM
+enc K2 1
+expect p128 1
+frames 5
+shot mix_ring
+rec mix_ring
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.005
+enc K2 1
+expect p128 2
+frames 5
+shot mix_pm
+rec mix_pm
+key 4 down 100
+frames 60
+key 4 up
+frames 20
+recstop 0.005
+enc K2 -2
+expect p128 0
+# the footer's indicator: LFO1 -> MIX:MIX +50 %, the MIX page while a note sounds
+press SEL
+enc K2 3
+expect row_src 3
+enc K3 -200
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+expect row_dst 127
+enc K4 50 slow
+expect row_depth 50
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+expect page 21
+key 4 down 100
+frames 40
+shot mix_modulated
+key 4 up
+frames 20
+# the ARP's order modes: UP plays the held notes low to high, one after another
+press ARP
+press ARP
+expect page 3
+enc K4 2
+expect p118 2
+long ARP
+expect p35 1
+midiclear
+key 0 down 100
+key 4 down 100
+key 7 down 100
+frames 120
+shot arp_up
+atleast midi_ons 6
+expect midi_distinct 3
+expect midi_repeats 0
+key 0 up
+key 4 up
+key 7 up
+frames 20
+# CONVERGE and RANDOM
+enc K4 3
+expect p118 5
+enc K4 2
+expect p118 7
+midiclear
+key 0 down 100
+key 4 down 100
+key 7 down 100
+frames 120
+shot arp_random
+atleast midi_ons 6
+expect midi_distinct 3
+key 0 up
+key 4 up
+key 7 up
+frames 20
+# EDIT from the ARP page: the oscillator, not the ARP's window
+press ARP
+press EDIT
+expect page 17
+expect edit_view 0
+frames 10
+shot edit_from_arp
+# a long EDIT on the EDIT pages: RANDOMIZE, the sound only; the ARP and SEQ keep their settings
+press ARP
+press ARP
+enc K1 3
+long ARP
+expect p35 0
+press EDIT
+long EDIT
+expect p118 7
+expect undo 1
+frames 20
+shot randomized_sound
+# the name: 16 letters at most on the SAVE page
+press SAVE
+enc K2 40
+expect sv_cur 15
+press HOME
+# SAVE held at power-on: asked; another button keeps the presets
+hold SAVE
+reboot
+frames 5
+expect remake 1
+shot remake_ask
+release SAVE
+frames 5
+expect remake 1
+press HOME
+expect remake 0
+# asked again; SAVE remakes presets 1..32
+hold SAVE
+reboot
+frames 5
+release SAVE
+frames 5
+expect remake 1
+press SAVE
+frames 10
+expect remake 0
+expect names_max 16
+atmost rows_max 2
+expect saves_2 2
