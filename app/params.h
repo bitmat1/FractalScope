@@ -40,6 +40,8 @@ enum {                                   /* the registry IDs: never renumber */
     /* after phase 5: the second oscillator */
     P_W2_0, P_W2_LAST = P_W2_0 + 7,      /* OSC2's window values (P_WIN(PW_OSC2, f)) */
     P_OMIX, P_OMODE, P_O2SEMI, P_O2DET,  /* the MIX page: how much OSC2, how (OM_*), its pitch and detune */
+    /* before phase 7: the SEQ's FUNCTION is RECORD (the recorded steps play) or the window's function (all GEN) */
+    P_SSRC,
     NPARAM
 };
 

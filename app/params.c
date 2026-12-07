@@ -11,6 +11,7 @@ static const char *const OFF_ON[] = {"OFF", "ON"};
 static const char *const FTYPE_NAME[] = {"LOW", "HIGH", "BAND", "NOTCH", "PEAK", "LOW24"};
 static const char *const CTYPE_NAME[] = {"CHORUS", "FLANGER"};
 static const char *const RETRIG_NAME[] = {"FREE", "NOTE", "FIRST"};
+static const char *const SSRC_NAME[] = {"WINDOW", "RECORD"};   /* P_SSRC: shown as the SEQ window's FUNCTION */
 #define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
 
@@ -120,6 +121,7 @@ const param_t REG[NPARAM] = {
     R(P_OMODE, "MODE", "MIX", 0, OM_N - 1, OM_MIX, 0, OM_N - 1, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_OM_NAME),
     R(P_O2SEMI, "PITCH", "MIX", -24, 24, 0, NR, 4, F_SEMI, MOD_V, SC_PRESET, 0),
     R(P_O2DET, "DETUNE", "MIX", -50, 50, 0, 0, 12, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
+    R(P_SSRC, "SOURCE", "SEQ", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SSRC_NAME),
 };
 #undef R
 #undef NR

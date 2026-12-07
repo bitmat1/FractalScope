@@ -166,6 +166,10 @@ press SAVE
 expect page 1
 press REC
 expect page 6
+expect armed 1
+press REC
+expect armed 0
+expect page 6
 press SEL
 expect page 10
 # the page's button is lit

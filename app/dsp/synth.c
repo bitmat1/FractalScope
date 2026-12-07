@@ -47,6 +47,7 @@ typedef struct {                       /* a slot's engine state (the render's ow
     uint32_t arp_pos;                  /* the order modes: steps since the ARP started */
     int32_t rec_skip;                  /* a step to pass once in silence (-1: none): it was just played in */
     float seq_len;                     /* the current SEQ step's length (samples) */
+    float seq_held;                    /* the SEQ note last started: its gate in steps */
     float bend;                        /* semitones */
     float lfo_ph[2];                   /* 0..1 */
     float press;                       /* the keys' pressure, 0..1 (the matrix's PRESS) */
@@ -325,13 +326,15 @@ static void seq_fire(int s)
     const syn_params_t *p = &syn_par[s];
     const syn_pattern_t *pt = &syn_pat[s];
     int steps = p->seq_steps < 1 ? 1 : p->seq_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->seq_steps;
-    int i, r, note = -1, vel = 0;
-    float len;
+    int i, j, k, r, note = -1, vel = 0;
+    float len, held;
     i = t->seq_step = (t->seq_step + 1) % steps;
     len = t->seq_len = step_len(p->seq_div, i);
     t->seq_acc += len;
     r = pt->rec_note[i];
-    if (r >= 2) {                      /* a recorded note */
+    if (r == RS_TIE)                   /* SUSTAIN: the note before sounds on (its gate reached past this step) */
+        return;
+    if (r >= RS_NOTE0) {               /* a recorded note */
         note = rec_shift(p, r, t->transpose);
         vel = pt->rec_vel[i] ? pt->rec_vel[i] : 100;
     } else if (r == RS_GEN && pt->seq_gate[i]) {
@@ -348,8 +351,15 @@ static void seq_fire(int s)
         note -= 12;
     while (note < 24)
         note += 12;
+    held = 0.0f;                       /* the SUSTAIN steps after it: held through them, the gate in the last one */
+    for (k = 1, j = (i + 1) % steps; k < steps && pt->rec_note[j] == RS_TIE; k++, j = (j + 1) % steps) {
+        held += len;
+        len = step_len(p->seq_div, j);
+    }
     release_src_note(s, SRC_SEQ, -1);
-    voice_on(s, note, vel, SRC_SEQ, (int32_t)(len * (t->sgate > 0.0f ? t->sgate : p->seq_gate)), 1);
+    held += len * (t->sgate > 0.0f ? t->sgate : p->seq_gate);
+    t->seq_held = t->seq_len > 0.0f ? held / t->seq_len : 0.0f;
+    voice_on(s, note, vel, SRC_SEQ, (int32_t)held, 1);
 }
 
 static void clock_chunk(int s)
@@ -379,6 +389,7 @@ static void clock_chunk(int s)
     }
     st->arp_step = t->arp_running ? t->arp_step : -1;
     st->arp_pos = t->arp_pos;
+    st->seq_held = t->seq_held;
     st->seq_step = t->seq_playing ? t->seq_step : -1;
     st->seq_playing = t->seq_playing;
     st->arp_held = t->n_held;

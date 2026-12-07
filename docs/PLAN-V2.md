@@ -1,8 +1,10 @@
 # FRACTAL v2: plan and specification
 
-Status: **phases 5 and 6 and the owner's third request (Appendix D: OSC2, basic shapes, ARP modes, clearer screens)
-built, waiting for the owner's FM-1 report**; then phase 7 (phases 0–4 done and tried on the owner's FM-1; the
-X-sweep fix after phase 4 waits for the owner's ear too) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
+Status: **phases 5 and 6, the owner's third request (Appendix D: OSC2, basic shapes, ARP modes, clearer screens) and
+fourth request (Appendix E: REC arm and clear, SUSTAIN steps, the SEQ FUNCTION RECORD) built, waiting for the owner's
+FM-1 report**; then phase 7, **re-planned by Appendix E as four different engines** (section 8: FRACTAL, DRUMS,
+STRING, CHAOS) (phases 0–4 done and tried on the owner's FM-1; the X-sweep fix after phase 4 waits for the owner's ear
+too) (written 2026-12-05; amended 2026-12-05 with Appendix B: finer waveform editing, and
 smooth modulation of every waveform value, X and Y included; amended again with Appendix C: a randomize function on the
 EDIT pages, and a text colour of its own for each of the four slots). v1 (the code in `app/` today) builds, has been installed on an
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
@@ -36,15 +38,15 @@ interrupt, and so on). Where this plan says "proposed", it is a default chosen f
 | 9 | EDIT1 = zoom, X, Y, detail. EDIT2 = morph, MORPH2 (new), edge, function. | 6.6 |
 | 10 | GLO1 = scale (40 scales), root, tempo, latch. GLO2 = swing, voices, key lock, theme. | 6.7 |
 | 11 | HOME shows the preset number and name and an oscilloscope of the audio output | 6.8 |
-| 12 | ALGO chooses which of **4 running slots** is being edited. Each slot runs its own preset at the same time. | 8 |
+| 12 | ALGO chooses which of **4 running slots** is being edited. Each slot runs its own preset at the same time. Since Appendix E each slot is **a different engine**: FRACTAL, DRUMS, STRING (Karplus–Strong), CHAOS (strange attractors). | 8 |
 | 13 | SAVE opens a page to choose the slot number, edit the name, then write | 5.4 |
 | 14 | ARP plays only the pressed notes. They are spread across the window's height, and the curve picks the nearest. | 6.9 |
-| 15 | REC records notes over the sequence | 6.10 |
+| 15 | REC records the sequence: notes, rests and SUSTAIN steps; the SEQ's FUNCTION RECORD plays it (Appendix E) | 6.10 |
 | 16 | Every page's header shows the preset name, with `*` when it has been edited | 3.3 |
 | 17 | **Finer waveform editing**: a slow turn of any waveform knob changes the waveform smoothly instead of jumping | 6.11 |
 | 18 | **Every waveform value of every window can be modulated, X and Y included**, and X/Y modulation sounds smooth | 7.4, 6.11 |
 | 19 | **RANDOMIZE** on the EDIT pages: new random control values for the edited slot | 6.12 |
-| 20 | **Each of the four slots (ALGO) has its own text colour**, different from the other three | 8.1 |
+| 20 | **Each of the four slots (ALGO) has its own text colour**, different from the other three | 8.8 |
 
 ---
 
@@ -58,9 +60,9 @@ interrupt, and so on). Where this plan says "proposed", it is a default chosen f
 | SEL held = fine steps (`input()`, `fine`) | `app/app.c` ~line 676 | Encoder acceleration (section 4.3). SEL = matrix page. |
 | One LFO, `P_LDEPTH`/`P_LDEST` (PITCH/FILTER/AMP/WARP) | `synth.c`, `app.c` | 2 LFOs per slot. Routing only through the matrix. |
 | ARP pool = held notes × OCTAVES, banded by value (`mus_arp_index`) | `music.c:88`, `synth.c:~180` | Pressed notes only, drawn as lines, nearest note (section 6.9) |
-| SEQ is generated only | `mus_seq_build` | Generated, with an overlay of recorded steps (section 6.10) |
-| One synth: `syn_par`, `syn_pat`, `syn_st` globals, 8 voices, one delay `fz_delay[16384]` (float, pool) | `synth.[ch]`, `app.c:1073` | 4 slots (`syn_slot_t[4]`), a shared voice pool, a delay per slot as int16 at 22.05 kHz (section 10) |
-| REC toggles the ARP | `button()` | REC = record page. A long press arms recording. ARP's on/off moves to a long press of ARP. |
+| SEQ is generated only | `mus_seq_build` | Generated, or the recorded steps (FUNCTION RECORD, section 6.10) |
+| One synth: `syn_par`, `syn_pat`, `syn_st` globals, 8 voices, one delay `fz_delay[16384]` (float, pool) | `synth.[ch]`, `app.c:1073` | 4 slots, each a different engine with its own voices (section 8), a delay per slot as int16 at 22.05 kHz (section 10) |
+| REC toggles the ARP | `button()` | REC arms recording (a press; again: off) and opens the REC page; a long press clears the steps to rests. ARP's on/off moves to a long press of ARP. |
 | HOME = the oscillator's fractal page | | HOME = preset and oscilloscope. The oscillator window is on the EDIT pages. |
 | Window steps per detent: ZOOM ¼ octave (×2 coarse), X 1/32 window (1/256 fine), Y 1/16 height, MORPH 1 of 100, DETAIL 1 of 10 (`turn()`, `app.c` ~line 560; `fr_view_t`) | `app.c`, `fractal.h` | 4–16× finer (section 6.11), a new 20-byte `fr_view_t` |
 
@@ -473,26 +475,46 @@ scales in `host/tests`.
 - ARP SET: **RATE**, **GATE**, **STEPS** as v1 (`P_ADIV`, `P_AGATE`, `P_ASTEPS`), and **TRIGGER**. Before P7 TRIGGER
   became **MODE**, with the usual order modes too (section 13, "Before P7").
 
-### 6.10 REC: recording over the sequence
+### 6.10 REC: recording the sequence
 
-- **The data:** `rec[32]` in the preset. Each step is GEN (play the fractal's note, as now), REST, or a recorded MIDI
-  note with its velocity. At step *i* of the sequencer, `rec[i]` overrides the generated degree, gate and velocity.
-- **Arm** with a long press of REC. PLAY's LED goes red, and the REC page shows ● REC.
+As changed by the owner's fourth request (Appendix E; phase 5 built the first version, section 13 "P5").
+
+- **The data:** `rec[32]` in the preset. Each step is **GEN** (play the fractal's note), **REST**, **SUSTAIN** (the
+  note before it holds on through this step: a note's length in steps), or a recorded MIDI note with its velocity.
+  (`REC_GEN 0`, `REC_REST 1`, `REC_TIE 2`, notes from 3.)
+- **The SEQ's FUNCTION** (SEQ page, K4) has **RECORD** after the window's functions (registry value `P_SSRC`, ID 131;
+  the window keeps its own function underneath). RECORD plays `rec[]`. Any other function plays **every step GEN**,
+  but `rec[]` is kept, so turning back to RECORD plays the last recorded or edited sequence again. Turning from RECORD
+  to the function the window already had keeps the window as it was; to another function resets it, as before. With
+  RECORD the SEQ page draws the recorded steps over a dark curve (it still gives the GEN steps their notes) and says
+  RECORD in the header.
+- **Arm** with a press of REC: REC's light comes on and the REC page opens. Another press disarms and REC's light goes
+  out. PLAY's LED only shows the transport (green while it runs).
+- **A long press of REC clears**: every step becomes REST and FUNCTION becomes RECORD, a clean sheet to record on.
+- **Recording or editing a step while FUNCTION is a window's** first takes the sequence as it plays: `rec[]` becomes
+  every step GEN and FUNCTION becomes RECORD, then the step is written. So the new note is heard over what was playing.
 - **Real time** (armed + transport running): a key pressed during the first 60 % of a step writes that step,
   otherwise the next step. The note sounds as it is played. A step written in this pass is overwritten by a later
-  press in the same pass. Steps not played keep what they had (overdub).
+  press in the same pass. Steps not played keep what they had (overdub). **A key held across steps**: at its release
+  the steps it was held through become SUSTAIN (the step it is let go in too, if past its half).
 - **Step** (armed + transport stopped): each key press writes the step at the cursor and moves the cursor on, wrapping
-  at STEPS. REST is entered with K2 on the REC page.
+  at STEPS. REST and SUSTAIN are entered with K2 on the REC page.
 - **The REC page:**
-  - The sequence as v1's SEQ bars: generated steps dim, recorded ones bright, rests as gaps, a box around the cursor.
+  - The sequence as bars: generated steps dim, recorded ones bright, rests as gaps, SUSTAIN as the bar before it
+    carried on, a box around the cursor. "STEP 4: SUSTAIN" at the top; "ALL GEN" at the right while FUNCTION is not
+    RECORD, a red square and REC / STEP REC while armed.
   - **K1 STEP**: the cursor.
-  - **K2 NOTE**: edits the cursor's step: GEN ← REST ← C-1 … G9. Turning to GEN gives the step back to the fractal.
+  - **K2 NOTE**: edits the cursor's step: GEN ← REST ← SUSTAIN ← the fractal's note there ← … by semitones up to G9
+    (a fast spin: octaves). Turning to GEN gives the step back to the fractal.
   - **K3 GATE**: the SEQ gate, v1's `P_SGATE`, moved here because SEQ SET is full.
   - **K4 KEYS**: TRANSPOSE/PLAY, v1's `P_SKEYS`.
-  - REC pressed on the REC page clears every step back to GEN, after a confirm.
+- **Playback:** a note followed by SUSTAIN steps is started with a gate through them all, GATE applying in the last
+  one; a SUSTAIN after a rest is silent. A SUSTAIN at step 1 holds the last step's note on across the loop.
 - **Transposing recorded notes**: with KEYS = TRANSPOSE and a shift of *t* scale degrees, a recorded note in the
   scale moves to `scale_note(scale, root, scale_degree(note) + t)`. A note outside the scale moves by the semitones
   that the shift moves the root degree. This stays in key where the note was in key.
+- **Presets stored before this** (their `nvals` doesn't reach `P_SSRC`): one with recorded steps loads with FUNCTION
+  RECORD, since its steps played; a stored note 2 (D-1) becomes 3.
 
 ### 6.11 Finer waveform editing and smooth X/Y (Appendix B)
 
@@ -683,33 +705,146 @@ INIT has every row OFF.
 
 ---
 
-## 8. Four running slots (ALGO)
+## 8. Four engines (ALGO)
 
-- **What a slot is**: a complete instrument (a preset's working copy plus its engine state):
-  - its oscillator table and 5 windows
-  - 2 LFOs and the ARP and SEQ state
-  - a filter per voice
-  - a chorus and a delay
-  - LEVEL/PAN
-  - the matrix
-- All 4 slots always run. A slot is silent when nothing plays in it.
-- **Keys play the edited slot only.** Another slot keeps sounding through LATCH (held chord, latched ARP), its SEQ
-  (while the transport runs), or MIDI.
-- **MIDI in:** channel 1–4 → slot 1–4. Any other channel → the edited slot (*proposed*, Q11). **MIDI out**: each
-  slot's notes on its channel.
-- **One clock** (TEMPO, SWING global). PLAY starts and stops the transport for every slot whose SEQ is on. ARPs run
-  from the same clock when they have notes.
-- **Voices: a shared pool** of `SYN_VOICES` (to be set by measurement: 12 or 16, section 11). Each voice has a slot
-  number. A slot uses at most its VOICES value. Stealing takes the oldest voice in the **same** slot first, then the
-  oldest released voice anywhere.
-- **Loading a preset into a slot**: that slot's voices release with a 5 ms fade. Its windows are rebuilt (the old
-  table plays until the new one is ready). Its LFO/ARP/SEQ phases reset to the transport.
-- **In the code**: v1's globals `syn_par`, `syn_pat`, `syn_st`, `fz`, `fz_ctx[]`, `fz_cols[]`, `fz_vdirty[]`,
-  `fz_lfo`, ... become fields of `slot_t` (app side) and `syn_slot_t` (synth side), indexed `[NSLOTS]`. The event
-  ring's events carry a slot number. `synth_render` loops over the slots for the per-slot parts (LFOs, clock
-  consumers, chorus, delay) and over the voice pool for the voices.
+The owner's fourth request (Appendix E) changes phase 7: the four slots are not four copies of one synth but **four
+different instruments**, all running at once, sharing one clock. ALGO picks the one being played and edited.
 
-### 8.1 Each slot's own text colour (Appendix C)
+### 8.1 The engines
+
+| Slot (ALGO) | Engine | What it is | Colour (default) |
+| --- | --- | --- | --- |
+| 1 | **FRACTAL** | this firmware's synth as built: OSC1 + OSC2 fractal windows, MIX, ARP, SEQ, REC | GREEN |
+| 2 | **DRUMS** | 8 synthesized drum voices and a drum sequencer whose fills come from a fractal window (section 8.6) | AMBER |
+| 3 | **STRING** | Karplus–Strong plucked and bowed strings, excited by a fractal window (section 8.4) | CYAN |
+| 4 | **CHAOS** | strange-attractor oscillators played in tune; the attractor's bifurcation parameter is the timbre (section 8.5) | RED |
+
+- **Each slot's engine is fixed** (proposed, Q15). ALGO turns 1 → 4 and wraps; the header shows the engine's name
+  beside the preset number, in the slot's colour (section 8.8).
+- **Shared by every engine**, one code path per slot: the clock and transport, HOME (LEVEL, PAN, OCTAVE, GLIDE where
+  it means something), SAVE, GLO1/GLO2, the header and footer with its modulation tracks, LFO1/LFO2 (fractal windows,
+  as now), the matrix (8 rows), FX1 filter, FX2 delay, FX3 chorus. The melodic engines (FRACTAL, STRING, CHAOS) share
+  ARP, SEQ (with RECORD), REC, ENV1 and ENV2 too.
+- **Per engine**: the voices, the EDIT group's pages, and for DRUMS the sequencer and its pages.
+
+### 8.2 The engine framework (phase 7a)
+
+- **Synth side**: a slot has an `engine` number. Each engine owns its voices (no shared pool across engines: their
+  voice states differ in size and kind): FRACTAL 8 voices (as now), DRUMS 8 (one per track), STRING 6, CHAOS 4
+  (proposed). An engine is a small table of functions: note on, note off, render the slot's voices into the slot
+  buffer, and its per-slot control-rate work. `synth_render` loops over the slots: the engine's voices, then the slot's
+  filter (per voice for the melodic engines, on the bus for DRUMS), chorus, delay, LEVEL/PAN, and the mix. The event
+  ring already carries the slot.
+- **App side**: the page ring is per engine (`PG` lists by engine; shared pages appear in every ring, in the same
+  order, so muscle memory carries over). Registry entries get an engine mask, so the footer, the matrix's destination
+  list, RANDOMIZE and the factory draw use only the edited slot's engine values plus the shared ones. Registry IDs stay
+  stable and appended; all engines fit in the 246 values a preset has room for (about 132 today, ~45 for DRUMS, ~16
+  each for STRING and CHAOS).
+- **Presets per engine**: `preset_t` keeps its size and layout; a stored registry value `P_ENGINE` says which engine
+  it is for, and a slot never loads another engine's preset. FRACTAL keeps its 64 presets (bank objects 2–17). DRUMS,
+  STRING and CHAOS get 16 presets each in 4 new bank objects apiece: objects 18–29 at 0xA4000..0xBBFFF (free today;
+  object numbers never renumbered). PRESET steps through the slot's own engine's presets. Each engine's factory set
+  (8 named sounds from a curated random draw, 8 INIT) is made on the first run that finds its banks missing, so an
+  FM-1 that already has FRACTAL banks keeps them. Backup and the factory remake (SAVE held at power-on) include them.
+- **Settings** ("FRC2"): the four slots' preset numbers are already there; the engines are fixed, so nothing new.
+- **Keys** play the edited slot only; a held key releases on the slot that started it. LATCH keeps a slot playing
+  while another is edited. **MIDI in**: channel 1–4 → slot 1–4, other channels → the edited slot (Q11). MIDI out: each
+  slot's notes on its channel (DRUMS: the tracks as GM drum notes on channel 10, proposed).
+- **Loading a preset into a slot**: that slot's voices release with a 5 ms fade; the other slots play on.
+
+### 8.3 FRACTAL (slot 1)
+
+Everything built up to now, unchanged. Only slot 1 runs it, which settles the "Before P7" memory note: one set of
+OSC1/OSC2 tables (81 KB of pool) instead of four.
+
+### 8.4 STRING: Karplus–Strong strings with a fractal pluck (slot 3, phase 7b)
+
+- **The voice**: a delay line one period long (1,024 floats: down to 43 Hz; lower notes play an octave up) with a
+  first-order allpass for the fractional part of the period (tuned so the pitch is within 10 cents, the loop
+  filter's own delay subtracted), a one-pole loop low-pass (**DAMP**: dark nylon to bright steel), a loop gain from
+  **DECAY** (the time to −60 dB, 0.1–20 s, compensated per pitch so high and low notes ring alike), and a dispersion
+  allpass (**STIFF**: the stretched, inharmonic partials of a piano or a metal bar).
+- **The pluck is a fractal**: the string is filled with one period of the slot's **EXCITE window** (a window like
+  OSC1's, any fractal or basic shape, built by the same jobs at 256 points) scaled by the velocity, plus a **NOISE**
+  amount. **POSITION** combs the excitation (plucked near the bridge: bright and thin; in the middle: round, no even
+  harmonics). Turning the window's X or FUNCTION changes the string's tone note by note, which plain Karplus–Strong
+  can't do.
+- **BOW**: a continuous excitation (the EXCITE window read at the note's pitch with a little noise, times ENV1), so a
+  held key sustains like a bowed string; at 0 it is a pure pluck that ENV1's release can cut short.
+- **BODY**: two resonant band-passes after the voices (**SIZE** moves them from ukulele to cello) and **SPREAD**, which
+  pans the voices apart.
+- **Pages** (the EDIT group): EDIT1 EXCITE (ZOOM, X, Y, FUNCTION; draws the excitation), EDIT2 (MORPH, MORPH2, EDGE,
+  NOISE), EDIT3 STRING (DECAY, DAMP, POSITION, STIFF; draws the newest voice's string moving, 30 times a second),
+  EDIT4 BODY (BOW, BODY, SIZE, SPREAD). ARP, SEQ, REC, ENV, LFOs, FX and the matrix as FRACTAL. DECAY, DAMP, POSITION,
+  STIFF, BOW and the window's values are matrix destinations.
+
+### 8.5 CHAOS: strange attractors played in tune (slot 4, phase 7c)
+
+- **The idea**: each voice integrates a chaotic flow in 3-D (**SYSTEM**: Rössler by default, Lorenz, Thomas,
+  Halvorsen) and plays a projection of its orbit. The integration step is set from the note so that one turn around the
+  attractor takes one period: the orbit becomes a pitched waveform that never quite repeats.
+- **CHAOS** is the system's bifurcation parameter (for Rössler, *c* from about 2 to 6). Turning it walks the
+  period-doubling road: period 1 (a clean tone), 2 (a sub-octave appears), 4, 8 … then chaos (a breathing, noisy edge
+  around the note), with windows of order inside it. That cascade is the Feigenbaum fractal, so the knob is a window
+  onto a fractal, as the oscillator is in FRACTAL. **SHAPE** is the second parameter (Rössler *a*).
+- **Keeping it in tune**: the period of a turn drifts with CHAOS, so each voice times its turns at a Poincaré section
+  (x crossing 0 upwards) and a slow loop trims the step until the average turn matches the note. **LOCK** sets how
+  hard (0 lets it wander). **SYNC** restarts the orbit from a fixed seed point every 1–16 turns, which makes any CHAOS
+  setting repeatable, like a wavetable.
+- **The sound**: **VIEW** turns the projection (x, y, z mixed), then a DC blocker, a gain normalised per system, soft
+  clipping, and **FOLD** (wavefolding). **DRIFT** wanders CHAOS slowly and differently in each voice. Integration is
+  float only: RK2 (midpoint), 2× oversampled with a half-band filter, and a guard that restarts a voice whose state
+  grows past a limit or turns to NaN.
+- **The screens**: EDIT1 draws **the attractor itself**: the newest voice's orbit, 256 points a frame, as VIEW projects
+  it, a live strange attractor. EDIT2 draws **the bifurcation diagram** of the system over the CHAOS range (computed in
+  the main loop in slices whenever SYSTEM or SHAPE change: 240 columns of Poincaré values) with a cursor at the
+  current CHAOS, so the player sees where the doublings and the windows of order are.
+- **Pages**: EDIT1 ATTRACTOR (SYSTEM, CHAOS, SHAPE, VIEW), EDIT2 ORBIT (LOCK, SYNC, FOLD, DRIFT). CHAOS, SHAPE, VIEW and
+  FOLD are matrix destinations, per voice every chunk: an LFO or ENV2 on CHAOS sweeps a note through the cascade.
+
+### 8.6 DRUMS: a synthesized drum machine and sequencer (slot 2, phase 7d)
+
+- **8 tracks**, a voice each (a new hit restarts it; the hats choke each other):
+
+  | Track | Synthesis |
+  | --- | --- |
+  | KICK | sine with pitch and amp envelopes, a click |
+  | SNARE | two tones + filtered noise |
+  | CLAP | three noise bursts and a tail through a band-pass |
+  | CLOSED HAT, OPEN HAT | six square "metal" oscillators + high-passed noise |
+  | TOM | sine with a pitch envelope (TUNE spans floor to high tom) |
+  | PERC | two squares through a band-pass (cowbell to rim shot) |
+  | FRACTAL | a short tone read from the GROOVE window's table, its pitch from the scale: a melodic, metallic voice |
+
+- **Per track**: TUNE, DECAY, TONE (each voice's character: click, snap, noise colour), LEVEL, PAN, DRIVE.
+  EDIT1 KIT (TRACK, TUNE, DECAY, TONE), EDIT2 MIX (TRACK, LEVEL, PAN, DRIVE). TRACK picks the track; so does the last
+  drum key played. FX1–FX3 act on the drum bus. No ARP or ENV pages; ENV2 is not a source here.
+- **The sequencer**: 8 tracks × up to 32 steps (STEPS and RATE for the kit, swing from GLO). Each step is OFF, HIT or
+  ACCENT: 2 bits, so 8 × 32 steps are 64 bytes, the size of `rec[]`, which holds them in a drum preset.
+- **Each track has a FUNCTION, as the melodic SEQ does since Appendix E**: **RECORD** (its programmed steps) or a
+  generator: **GROOVE** (the kit's fractal window, ZOOM/X/Y/FUNCTION on the SEQ page, read at the track's own offset:
+  a hit where it rises above the track's DENSITY, an accent well above it) or **EUCLID** (DENSITY hits spread evenly
+  over the steps, ROTATE shifts them). Editing a step of a generated track takes it (it becomes RECORD with the
+  generated steps), as REC does for the melodic SEQ.
+- **Pages**: SEQ is the grid (8 rows × the steps, the playhead, the selected track bright, each row's FUNCTION named at
+  the left) with the GROOVE window behind it on K1–K4; SEQ SET (STEPS, RATE, and for the selected track FUNCTION and
+  DENSITY); REC (TRACK, STEP, VALUE, ROTATE).
+- **Keys**: keys 1–8 (F3–C4) play the 8 tracks with velocity. Armed with the transport running, they record hits in
+  real time (60 % rule as REC). Armed with the transport stopped, the 16 keys from F3 are steps 1–16 of the selected
+  track (OCT+ shows 17–32): a press goes OFF → HIT → ACCENT → OFF, and the keys' LEDs show the pattern (half lit HIT,
+  lit ACCENT) and the playhead. REC pressed arms, pressed again disarms, held clears every track to OFF, as for the
+  melodic SEQ.
+- **Matrix**: sources LFO1, LFO2, SEQ1 (the GROOVE curve at the step), SEQ2 (the step's accent), VEL, RAND;
+  destinations the tracks' TUNE, DECAY, TONE, LEVEL, the GROOVE window and the bus FX.
+
+### 8.7 Order of work
+
+7a the framework (four slots, engines as stubs that are silent), then 7b STRING (it reuses the note path, ARP, SEQ and
+REC, so it proves the framework with the least new UI), 7c CHAOS (new synthesis and the two new screens), 7d DRUMS
+(the largest UI: the grid and step programming on the keys), 7e all four together on the owner's FM-1 (CPU, second
+core, levels, factory sounds by ear). Section 13 has the checklist.
+
+### 8.8 Each slot's own text colour (Appendix C)
 
 Turning ALGO changes the screen's **text and accent colour** to the edited slot's, so it is obvious at a glance which
 of the four instruments is being edited. No two slots share a colour. The font stays the same (fm1-base's Barlow
@@ -725,8 +860,8 @@ set): only the colour changes.
 - **Elsewhere on screen:** the header's 4 slot-activity dots (section 3.3) are drawn each in its own slot's colour, and
   the HOME oscilloscope trace uses the edited slot's colour. That needs each theme's two accent colours readable
   directly (a small table `slot_rgb(slot)`), not only through the current palette.
-- **Built in:** phase 1 adds the per-slot theme table with `NSLOTS 1`; phase 7 makes ALGO switch it. Host test
-  `13_slots.txt` takes a screenshot of the same page in each slot and checks the colours differ.
+- **Built in:** phase 1 adds the per-slot theme table with `NSLOTS 1`; phase 7a makes ALGO switch it. Host test
+  `14_slots.txt` takes a screenshot of the same page in each slot and checks the colours differ.
 
 ---
 
@@ -780,23 +915,33 @@ setter into the view), one set per window, so "LFO2:X" is a destination like any
 The v1 device build reports image 128,112 B; RAM `.data+.bss` 43,576 of 98,304 B; pool 164,952 of 344,064 B. The
 pool today = canvas 78,720 (240×164×2) + delay 65,536 + `fz_raw` 4,096 + `fz_mip` 2×8,168 = ~164.7 KB.
 
-| Pool item (v2) | Bytes |
+As re-planned for four different engines (Appendix E, section 8). The pre-P7 build's pool is 201,736 B: the canvas,
+one FRACTAL slot (81,728), `fz_raw`, its delay and chorus.
+
+| Pool item (P7) | Bytes |
 | --- | --- |
 | canvas (unchanged) | 78,720 |
-| OSC tables: one live per slot + **one shared spare** (build into the spare, swap it with the slot's live table; the old live table becomes the spare once its crossfade is done) = 5 × 8,168 | 40,840 |
-| a second spare, so a crossfade's old table is never overwritten mid-fade | 8,168 |
+| FRACTAL (slot 1 only): OSC1 and OSC2, 4 table buffers each (live, fading, building, spare) 8 × 8,168 | 65,344 |
+| FRACTAL: unfolded OSC1/OSC2 values 2 × 4,096, the small windows' 4 × 1,024, its LFO tables 4 × 1,024 | 16,384 |
 | `fz_raw` (shared: the full rebuild's build buffer) | 4,096 |
-| cached unfolded OSC values for the slide and re-finish paths (section 6.11): 4 slots × 1024 floats | 16,384 |
-| cached unfolded values of the small windows: 4 slots × 4 windows × 256 floats | 16,384 |
-| LFO tables: 4 slots × 2 LFOs × 2 (double buffered) × 256 floats | 16,384 |
-| delays: 4 × 16,384 int16 at 22.05 kHz | 131,072 |
+| slots 2–4: each slot's 2 LFO windows (tables double buffered 4,096 + unfolded 2,048) | 18,432 |
+| STRING: the EXCITE window (256-point table double buffered + unfolded) | 3,072 |
+| STRING: 6 voices' string lines, 1,024 floats each (down to 43 Hz) | 24,576 |
+| CHAOS: the orbit trace for EDIT1 (256 × x/y) and the bifurcation picture for EDIT2 (240 × 32 bytes) | 9,728 |
+| DRUMS: the GROOVE window (unfolded 1,024 + table 1,024) | 2,048 |
+| delays: slot 1 16,384 int16 (743 ms, as now); slots 2–4 8,192 each (371 ms) | 81,920 |
 | chorus: 4 × 1,024 floats | 16,384 |
-| scope ring 1,024 int16 | 2,048 |
-| **total** | **330,480 of 344,064** (~13 KB spare: tight) |
+| **total** | **320,704 of 344,064** (~23 KB spare) |
 
-RAM (`.data+.bss`) grows by about:
+The "Before P7" memory note (OSC2 would cost 36.8 KB a slot four times over) no longer applies: only slot 1 runs
+FRACTAL. If the pool is short: the CHAOS picture as 1 bit a point (saves 5.8 KB), the string lines as int16 (12 KB),
+shorter delays in slots 2–4.
 
-- the slots' working presets: 4 × ~0.9 KB
+RAM (`.data+.bss`, 62,348 B before P7) grows by about:
+
+- the slots' working copies: 4 × `slot_t`. Today's `slot_t` holds 6 windows and their `fr_ctx_t` contexts (~6–7 KB);
+  slots 2–4 need only their own windows (2–3), so give `slot_t` the windows by engine (or move the contexts to the
+  pool) rather than 4 × the FRACTAL layout
 - the name table: 1.2 KB
 - voices: up to 16 × ~200 B
 - the window contexts: 4 × 5 × `fr_ctx_t`
@@ -822,7 +967,8 @@ There is **no device measurement yet**. The host's "0.005 ms a block" means noth
 1. **Phase 0 adds a load meter**: `plat_ticks24()` at the start and end of `app_render`, smoothed peak and average as a
    percentage of 5.8 ms. GLO2 shows it in the header's second row as `CPU 23% (31)` while GLO2 is open.
 2. Ask the owner to install that build, play 8 notes on the busiest preset (Riemann, DETAIL 10, delay on) and report
-   the number. Then do the same with 4 slots after phase 7.
+   the number (done: 43 % peak after P3+P4, one slot). Then the same with each engine (P7b–P7d) and all four together
+   (P7e).
 3. **Rough expectations** (to be replaced by the measurement):
    - A voice (table read with a 2-level blend + SVF + 2 ADSR + matrix at control rate) is ~60–90 cycles a sample.
    - 16 voices ≈ 42–64 M cycles/s of 360 M (12–18 %).
@@ -832,8 +978,11 @@ There is **no device measurement yet**. The host's "0.005 ms a block" means noth
      functions (Riemann with many terms, 2-D at high DETAIL) at 4 slots under T-class modulation are the real risk.
 4. **If the render goes over ~70 %**: lower `SYN_VOICES`, drop LOW24, or turn on fm1-base's **second core** (`cpu2 =
    true`, `docs/SECOND-CORE.md` in fm1-base: each block hands one job to core 2, as LOOM-8 renders half its voices
-   there). The natural split is slots 1–2 on core 1 and slots 3–4 on core 2. `app_overload` (v1: `synth_shed`) stays
-   as the last resort.
+   there). With four different engines the natural split is FRACTAL (slot 1, the heaviest) on core 1 and DRUMS,
+   STRING and CHAOS on core 2. `app_overload` (v1: `synth_shed`) stays as the last resort.
+   Rough P7 guesses, scaled from FRACTAL's measured 43 % for 8 voices: STRING 6 voices ~6 %, CHAOS 4 voices
+   (2× oversampled) ~12 %, DRUMS 8 voices ~8 %, three more delays and choruses ~6 %. All four busy: ~75 %, so plan
+   for the second core.
 5. **The X/Y fast paths** cost a finish plus a mip build per window per frame: roughly 50–100 k cycles for an OSC
    table. At 60 frames × 4 slots that is up to ~7 % of the core. If the measurement says it's too much, run the fast
    paths at 30 Hz. The crossfade keeps that smooth.
@@ -855,11 +1004,15 @@ There is **no device measurement yet**. The host's "0.005 ms a block" means noth
 | Q7 | Fine adjustment now that SEL is the matrix | Encoder acceleration |
 | Q8 | MORPH/DETAIL/EDGE for the LFO/ARP/SEQ windows | A long EDIT on their page opens EDIT1/EDIT2 for them; a short EDIT always opens OSC1 (the owner's bug report, Appendix D) |
 | Q9 | Long press for HOME, SAVE and EDIT | HOME: all notes off + stop. SAVE: quick save. EDIT (on EDIT1/EDIT2): RANDOMIZE (section 6.12). |
-| Q10 | Effects per slot or shared? | Per slot (memory in section 10) |
+| Q10 | Effects per slot or shared? | Per slot (memory in section 10); slots 2–4 have 371 ms delays to fit |
 | Q11 | MIDI channels | Channels 1–4 → slots 1–4, other channels → the edited slot |
 | Q12 | Changing preset with unsaved edits | A warning on the first turn, then discard |
 | Q13 | RANDOMIZE: every control value of the slot, or only the waveform being edited? | The sound only (owner, Appendix D): not the ARP, SEQ, scale or recorded steps. One UNDO. |
 | Q14 | The four slot colours: which, and can the user change them? | GREEN, AMBER, CYAN, RED by default; THEME on GLO2 changes the edited slot's colour, never to one another slot has. |
+| Q15 | Is each slot's engine fixed, or can a slot be switched to another engine? | Fixed (Appendix E): 1 FRACTAL, 2 DRUMS, 3 STRING, 4 CHAOS. ALGO picks the engine to play. |
+| Q16 | The "novel and interesting" fourth engine | CHAOS: strange-attractor oscillators kept in tune, the bifurcation parameter as the timbre control (section 8.5). The alternative: AUTOMATON, a 1-D cellular automaton (rule 90's Sierpiński rows and others) whose rows are the waveform, one generation every few periods. |
+| Q17 | Presets for the new engines | 16 each (4 bank objects): 8 named factory sounds and 8 INIT; FRACTAL keeps its 64 |
+| Q18 | How the keys play and program the drums | Keys 1–8 play the 8 tracks; armed and stopped, 16 keys are the selected track's steps (OCT+ for 17–32), their LEDs the pattern (section 8.6) |
 
 ---
 
@@ -910,7 +1063,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   - [x] the header (section 3.3): slot·preset name `*`, key and tempo (dim with the scale off), ▶ while the transport
     runs, a dot per slot in its colour (lit while it sounds); the second row shows a message, the value just turned
     (1.5 s, large), or the page. The CPU meter moved to GLO2 (header and main area).
-  - [x] a theme per slot (section 8.1), with `NSLOTS 1`: slot 1's colour is THEME; THEME on GLO2 skips colours other
+  - [x] a theme per slot (section 8.8), with `NSLOTS 1`: slot 1's colour is THEME; THEME on GLO2 skips colours other
     slots use.
   - New registry values (IDs 35–45): the 10 on/off states of section 4.1 and LATCH. With LATCH on, the ARP latches
     (v1's ARP LATCH); P3 extends LATCH to plain keys. ARP on/off replaces v1's ARP MODE (ID 16, now read only when a
@@ -1060,6 +1213,8 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
       generated steps grey, recorded ones bright, recorded rests a gap, a white box at the cursor, and "STEP 4: E4" at
       the top. REC on the REC page: "PRESS AGAIN TO CLEAR", a second press within 2 s clears (or "NOTHING RECORDED").
     - The SEQ page draws the recorded steps too (they are what plays).
+    - Changed before P7 by the owner's fourth request (Appendix E, section 6.10): REC arms with a press and its light
+      follows, a long REC clears to rests, SUSTAIN steps, the SEQ FUNCTION RECORD. The double-press clear is gone.
 - [ ] **P6 HOME scope** (the tap, the trigger, drawing): built 2026-12-05 with P5, waiting for the owner's report.
   - As built: `app_render` writes (L + R) / 2 at 16 bits into a 1,024-sample ring (`scope_buf`, `scope_w`). Each
     HOME frame (30 a second) copies it. With a note sounding in the edited slot, the trace is 2 periods of its last
@@ -1119,11 +1274,52 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
     - **Memory for P7**: OSC2 adds 36.8 KB of pool per slot (4 table buffers of 8,168 B + 4 KB of unfolded values).
       Four slots as built would need ~147 KB more pool than one, which does not fit (section 10). P7 must share table
       buffers between slots (one live table per oscillator per slot + a few shared spares) or give OSC2 2 buffers.
-- [ ] **P7 Four slots**
-  - [ ] `NSLOTS 4`, ALGO, keys per slot, LATCH across slots, MIDI channels, the shared voice pool
-  - [ ] each slot's own text colour (section 8.1): ALGO switches the palette, THEME per slot, never two the same
-  - [ ] the memory changes (shared spare tables, delays already int16), the CPU measurement with 4 slots, the second
-    core if needed
+- [ ] **Before P7: the owner's fourth request** (Appendix E): built 2026-12-07, host tests pass, device build ok.
+  Waiting for the owner's report.
+  - [x] REC: a press arms (REC's light on), another disarms (light off); a long press makes every step a rest
+  - [x] SUSTAIN steps beside GEN and REST: a note's length in steps
+  - [x] the SEQ FUNCTION RECORD: any other function plays every step GEN, RECORD the last recorded or edited sequence
+  - [x] phase 7 re-planned as four different engines (section 8)
+  - As built:
+    - **REC button**: a press arms and opens the REC page, or disarms (`rec_arm`); REC's LED is lit only while armed,
+      also on its own page; PLAY no longer lights red. A long press (`rec_clear`) makes all 32 steps REST and FUNCTION
+      RECORD, from any page.
+    - **SUSTAIN** (`REC_TIE` 2; notes now from 3): the render (`seq_fire`) looks ahead from a note through the
+      following SUSTAIN steps and starts it with their length plus GATE in the last; a SUSTAIN step itself does
+      nothing; wrapping works. A key held while recording in real time writes SUSTAIN over the steps it was held
+      through (`rec_release`). K2 NOTE on the REC page: GEN, REST, SUSTAIN, the fractal's note, then semitones.
+    - **RECORD** (`P_SSRC`, ID 131, page "SEQ", no random range, so RANDOMIZE and the factory draw leave it): shown as
+      the last entry of the SEQ window's FUNCTION (footer, header, the SEQ page's RECORD tag, the dark curve).
+      `rec_publish` gives the render every step GEN unless it is set. Recording or editing a step with a window's
+      function first takes the sequence (`rec_take`: all GEN, then RECORD). Presets stored before it: RECORD if they
+      had recorded steps.
+    - Drawing: SUSTAIN carries the bar before it on (white while it sounds), a dotted line after a rest; the SEQ page
+      names the note playing for recorded steps too.
+    - Host test `11_arp_rec.txt` rewritten for the new REC (SUSTAIN entry, held-key SUSTAIN, `seq_held10` 3.5 steps,
+      FUNCTION RECORD and back); `6_ring` and `7_long` updated for the REC press. Status gained `seq_held` (the gate
+      of the SEQ note last started, in steps) for the test.
+- [ ] **P7a Engine framework** (section 8.2)
+  - [ ] `NSLOTS 4`, each slot's engine fixed (1 FRACTAL, 2 DRUMS, 3 STRING, 4 CHAOS); ALGO; the header names the engine
+  - [ ] the synth's engine table and per-engine voice arrays; the slot render loop (engine → filter → chorus → delay →
+    LEVEL/PAN → mix); slots 2–4 as silent stubs
+  - [ ] the page ring per engine; the registry's engine mask (footer, matrix destinations, RANDOMIZE)
+  - [ ] presets per engine: `P_ENGINE`, bank objects 18–29 at 0xA4000..0xBBFFF, PRESET within the engine, first-run
+    banks per engine, backup and remake
+  - [ ] keys and LATCH per slot, MIDI channels 1–4, a preset change in one slot leaves the others playing
+  - [ ] each slot's colour (section 8.8): ALGO switches the palette, THEME per slot, never two the same
+  - [ ] memory as section 10 (slot_t windows by engine), the CPU meter per slot; test `14_slots`
+- [ ] **P7b STRING** (section 8.4): the voice (line, allpass tuning, DAMP, DECAY, STIFF), the EXCITE window and its
+  jobs, POSITION, NOISE, BOW, BODY/SIZE/SPREAD, the four EDIT pages and the moving string; its factory sounds; test
+  `16_string`; the owner's CPU reading
+- [ ] **P7c CHAOS** (section 8.5): the four systems, RK2 2× with the half-band filter, LOCK, SYNC, VIEW, FOLD, DRIFT, the
+  divergence guard; the attractor drawing (a status trace from the render) and the sliced bifurcation picture; its
+  factory sounds; test `17_chaos`; the owner's CPU reading
+- [ ] **P7d DRUMS** (section 8.6): the 8 voices and the hats' choke, the kit pages, the 2-bit pattern in `rec[]`, the
+  track FUNCTIONs (RECORD, GROOVE, EUCLID), the grid page, step entry and LEDs on the keys, real-time recording, MIDI
+  out on channel 10; its factory kits; test `18_drums`
+- [ ] **P7e All four together**: a busy preset in every slot on the owner's FM-1 (CPU peak, XRUNS), the second core
+  if over ~70 % (FRACTAL on core 1, the other three on core 2), the slots' levels balanced, the factory sounds of the
+  new engines tuned by ear from the owner's report
 - [ ] **P8 Polish**: the README manual rewritten for v2, `words.tsv`, all screenshots, the fm1.toml site fields
   (author, repo, screenshot) so `firmware.json` is complete
 
@@ -1139,6 +1335,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P3+P4 fix | 173,524 | 54,756 | 164,936 | not measured | the gliding table fade for a moving window (4 table buffers per slot, the phase tag). |
 | P5+P6 | 176,836 | 59,488 | 164,936 | not measured | pressed-notes ARP + TRIGGER, recording (REC page, real time and step), HOME scope (tap 2 KB + its copy 2 KB in RAM). |
 | pre-P7 | 184,428 | 62,292 | 201,736 | not measured | OSC2 (+36.8 KB pool: 4 tables + unfolded values), basic shapes, ARP order modes, MIX page, footer tracks, 16-letter names, factory remake. |
+| pre-P7 (2) | 185,948 | 62,348 | 201,736 | not measured | Appendix E: REC arm/disarm and clear to rests, SUSTAIN steps (and from held keys), the SEQ FUNCTION RECORD (`P_SSRC`). |
 
 ---
 
@@ -1151,11 +1348,14 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `8_presets.txt` (done, P2) | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
 | `9_fx.txt` (done, P3) | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
 | `10_matrix.txt` (done, P4) | LFO1 → PITCH shows vibrato (pitch track). ENV2 → CUTOFF changes the spectrum over time. A row modulating another row's depth. OFF rows do nothing. A T-class route rebuilds the table without NaN or clicks (`audio_check`: no step > threshold). |
-| `11_arp_rec.txt` (done, P5) | Hold C, E, G: exactly those 3 notes in the MIDI out log (`midiclear`, `midi_distinct`, `midi_on_N`), STEP repeats, CHANGE never repeats a note twice in a row (`midi_repeats`). Step record, NOTE GEN/REST, GEN restores a step, real-time record (and the key sounds with KEYS = TRANSPOSE), the steps survive a quick save and reboot, clear all after the second REC. |
+| `11_arp_rec.txt` (done, P5; changed by Appendix E) | Hold C, E, G: exactly those 3 notes in the MIDI out log (`midiclear`, `midi_distinct`, `midi_on_N`), STEP repeats, CHANGE never repeats a note twice in a row (`midi_repeats`). REC arms with a press (`lit_REC`) and disarms with another; step record takes the sequence (FUNCTION RECORD); NOTE GEN/REST/SUSTAIN, GEN restores a step, real-time record (and the key sounds with KEYS = TRANSPOSE), a key held over steps writes SUSTAIN, the steps survive a quick save and reboot, a long REC makes every step a rest, a note with 3 SUSTAIN steps sounds ~3.5 steps (`seq_held10`), FUNCTION away from RECORD plays all GEN and back to RECORD the recorded steps. |
 | `12_scope.txt` (done, P6) | Quiet: free running. A held A3: the trace stands on its period (`scope_trig`) and stays still (`scope_diff`). Three octaves down: too low for 2 periods, free running. |
 | `13_osc2.txt` (done, pre-P7) | OSC2's pages and FUNCTION through the basic shapes (NOISE's segments in the render), MIX/RING/PM recordings, LFO1 → MIX on the footer, ARP UP and RANDOM (3 distinct notes, UP never repeats), EDIT from the ARP page, RANDOMIZE keeps ARP MODE and ARP on, 16-letter names, 1–2 rows in factory presets, SAVE held at power-on: cancel, then remake. |
-| `14_slots.txt` | Latch a chord in slot 1, ALGO → 2, play: both are heard (spectral peaks of both chords). MIDI channel 3 plays slot 3. Voice limits per slot. Preset change in slot 2 leaves slot 1 sounding. |
-| `15_smooth.txt` | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
+| `14_slots.txt` (P7a) | ALGO through the 4 engines: each slot's page ring, colour and preset list (PRESET in slot 3 offers STRING presets only). Latch a chord in slot 1, ALGO → 3, play: both are heard. MIDI channel 3 plays slot 3. A preset change in slot 2 leaves slot 1 sounding. Each engine's banks are made on the first run and survive a reboot. |
+| `16_string.txt` (P7b) | `audio_check`: STRING's pitch within 10 cents from C2 to C7; the decay time follows DECAY (within 20 %) and is alike across the range; BOW 0 decays, BOW > 0 holds while the key is held; POSITION ½ removes the even harmonics; the EXCITE window's FUNCTION changes the spectrum. |
+| `17_chaos.txt` (P7c) | CHAOS low (period 1): pitch within 10 cents with LOCK on; one doubling up: a peak an octave below; full CHAOS for 60 s with an LFO on CHAOS: no NaN, no silence, no divergence; SYNC gives the same waveform on every note; screenshots of the attractor and the bifurcation picture. |
+| `18_drums.txt` (P7d) | Each track's voice sounds and decays (an RMS envelope); the open hat is choked by the closed hat; keys 1–8 play tracks; step entry on the keys (OFF → HIT → ACCENT) with the key LEDs; EUCLID 3 over 8 steps hits steps 1, 4, 7; a GROOVE track follows DENSITY; editing a generated track takes it (RECORD); a long REC clears; the pattern survives a save and reboot. |
+| `15_smooth.txt` (P8) | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
 
@@ -1233,3 +1433,16 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 > and it remains with the lfo waveform shown instead.
 > only add a couple of modulators to the generated presets and make the randomize function only change the sound, not
 > the sequence or the arpeggiator settings.
+
+## Appendix E: the owner's fourth request (2026-12-07), as written
+
+> there are a couple of things more to change:
+> long press of record should clear the current notes completely turning them all to rests, pressing record should arm
+> record and pressing again should turn record off and turn the rec light off too. Make a new sequence function called
+> record which shows the last recorded/ edited sequence, give the notes in the sequence length by having an option for
+> a step to be sustain continuing the last note an extra step, as well as gen, and rest.
+> When the function is changed to anything but record, it should change all steps to generated by the selected
+> function, when record is selected as the function it should play the last recorded/edited sequence.
+> change phase 7 so that instead of 4 identical engines, there should be this algorithm, a synthesized drum machine and
+> sequencer, a karpluss strong stringed instrument synthesizer and one more synthesis method that is novel and
+> interesting. Make the above edits and then outline and change the plan for phase 7

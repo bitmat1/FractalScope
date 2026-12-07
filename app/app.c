@@ -356,6 +356,14 @@ static void pre_to_slot(const preset_t *p, slot_t *s)   /* (values a preset does
         pre_view_get(p, V_PW[i], &s->view[i]);
     __builtin_memcpy(s->mtx, p->mtx, sizeof s->mtx);
     __builtin_memcpy(s->rec, p->rec, sizeof s->rec);
+    if (p->nvals <= P_SSRC) {            /* stored before RECORD: its recorded steps played over the fractal's */
+        for (i = 0; i < PRE_STEPS; i++) {
+            if (s->rec[i].note == REC_TIE)   /* (then the lowest note, D-1: one up) */
+                s->rec[i].note = REC_NOTE0;
+            if (s->rec[i].note != REC_GEN)
+                s->val[P_SSRC] = 1;
+        }
+    }
     for (i = 0; i < PRE_NAME && p->name[i]; i++)
         s->name[i] = p->name[i];
     s->name[i] = 0;
@@ -445,13 +453,22 @@ static float sync_time(int div, float bpm, int *halved)   /* a division in secon
     return t;
 }
 
-static void rec_publish(const slot_t *sl)   /* the recorded steps into the sequencer (single bytes: no tearing) */
+/* the steps that play: the recorded ones while the SEQ's FUNCTION is RECORD, else every step GEN (the recorded ones
+ * are kept for RECORD) */
+static int rec_eff(const slot_t *sl, int i) { return sl->val[P_SSRC] ? sl->rec[i].note : REC_GEN; }
+
+static const char *rec_kind(int r)       /* a step that is not a note, named */
+{
+    return r == REC_REST ? "REST" : r == REC_TIE ? "SUSTAIN" : "GEN";
+}
+
+static void rec_publish(const slot_t *sl)   /* the steps into the sequencer (single bytes: no tearing) */
 {
     syn_pattern_t *pt = &syn_pat[sl - slot];
     int i;
     for (i = 0; i < PRE_STEPS && i < SYN_MAX_STEPS; i++) {
         pt->rec_vel[i] = sl->rec[i].vel;
-        pt->rec_note[i] = sl->rec[i].note;
+        pt->rec_note[i] = (uint8_t)rec_eff(sl, i);
     }
 }
 
@@ -984,7 +1001,6 @@ static const char *const SRC_NAME[NMS] = {"OFF", "ENV1", "ENV2", "LFO1", "LFO2",
 #define PRE_LOAD_MS 300u                 /* PRESET: the preset loads this long after the last detent */
 #define WARN_MS 2000u                    /* PRESET on an edited slot: a turn within this of the warning goes ahead */
 #define UNDO_MS 3000u                    /* RANDOMIZE: a long EDIT within this undoes it */
-#define CLEAR_MS 2000u                   /* REC on the REC page: a second press within this clears the steps */
 #define REC_LATE 0.6f                    /* a key played this far into a step records on the next one */
 #define SCOPE_N 1024u                    /* the scope's tap: the last samples of the mix (23 ms) */
 #define SCOPE_Y 46                       /* the scope's top row in the main area, its height */
@@ -1006,7 +1022,7 @@ static struct {
     uint32_t turned_at[4];               /* each footer cell's last turn */
     int8_t shown;                        /* the control the header shows large (-1: none) */
     uint32_t shown_until;
-    uint8_t rec_armed;                   /* record armed (REC long press; not stored) */
+    uint8_t rec_armed;                   /* record armed (a REC press; another disarms; not stored) */
     uint8_t remake;                      /* SAVE held at power-on: asking to remake presets 1..32 */
     uint8_t sounding;                    /* bit s: slot s has a note on (the header's dots) */
     uint32_t last_anim;
@@ -1023,7 +1039,8 @@ static struct {
     uint8_t press;                       /* the held keys' pressure, as last sent (EV_PRESS) */
     uint32_t last_mod;                   /* the footer's modulation bars: last drawn */
     uint8_t rec_cur;                     /* the REC page's cursor: the step a key or NOTE writes (0..31) */
-    uint32_t rec_clear_at;               /* REC pressed on the REC page: a second press clears (0: none) */
+    uint8_t rec_at[NKEYS];               /* a key recorded in real time: its step + 1 (0: none), for SUSTAIN at its release */
+    uint8_t rec_from[NKEYS];             /* ... and the step playing when it was pressed */
     int32_t last_held;                   /* the ARP's pool as last drawn: its size and notes, hashed */
     int16_t scope_y[240];                /* the scope's trace as last drawn: each column's centre row */
     uint8_t scope_trig;                  /* the last trace stood on a note's period (0: free running) */
@@ -1238,8 +1255,8 @@ static void ctl_value(int i, char *o)
             t_cat(o, "%");
         }
         break;
-    case C_FUNC:
-        t_cat(o, FR_SHORT[w->func]);
+    case C_FUNC:                         /* (the SEQ's: RECORD too, after the functions) */
+        t_cat(o, v == V_SEQ && pv(ES, P_SSRC) ? "RECORD" : FR_SHORT[w->func]);
         break;
     case C_MORPH:
     case C_MORPH2:
@@ -1300,13 +1317,11 @@ static void ctl_value(int i, char *o)
         t_int(o, fu.rec_cur + 1);
         break;
     case C_RNOTE: {
-        int r = ES->rec[fu.rec_cur].note;
-        if (r == REC_GEN)
-            t_cat(o, "GEN");
-        else if (r == REC_REST)
-            t_cat(o, "REST");
-        else
+        int r = rec_eff(ES, fu.rec_cur);
+        if (r >= REC_NOTE0)
             note_text(r, o);
+        else
+            t_cat(o, rec_kind(r));
         break;
     }
     case C_SOON:
@@ -1474,20 +1489,31 @@ static void matrix_turn(int c, int32_t d, int mult)   /* the MATRIX page: the ro
 /* ------------------------------------------------------- recording (section 6.10) */
 static int rec_steps(void) { return clampi(syn_par[ed_slot].seq_steps, 1, PRE_STEPS); }
 
-static void rec_set(int i, int note, int vel)   /* a step of the edited slot: REC_GEN, REC_REST or a MIDI note */
+static void rec_set(int i, int note, int vel)   /* a step of the edited slot: REC_GEN, REC_REST, REC_TIE or a note */
 {
     ES->rec[i].note = (uint8_t)note;
-    ES->rec[i].vel = (uint8_t)(note >= 2 ? vel : 0);
+    ES->rec[i].vel = (uint8_t)(note >= REC_NOTE0 ? vel : 0);
     rec_publish(ES);
     ES->dirty = 1;
     fu.redraw |= RD_ALL;
+}
+
+/* a step recorded or edited while the SEQ's FUNCTION is a window's: the sequence as it plays (every step GEN) becomes
+ * the recorded one, and FUNCTION becomes RECORD, so the edit is heard over what was playing */
+static void rec_take(void)
+{
+    if (pv(ES, P_SSRC))
+        return;
+    __builtin_memset(ES->rec, 0, sizeof ES->rec);
+    pset(ES, P_SSRC, 1);
+    param_changed(P_SSRC);
 }
 
 static int rec_gen_note(int i)           /* the note the fractal plays at step i (a rest: the root) */
 {
     const syn_params_t *p = &syn_par[ed_slot];
     int n = 60 + p->root + (syn_pat[ed_slot].seq_gate[i] ? scale_note(p->scale, syn_pat[ed_slot].seq_deg[i]) : 0);
-    return clampi(n, 2, 127);
+    return clampi(n, REC_NOTE0, 127);
 }
 
 static void rec_turn(int c, int32_t d, int mult)
@@ -1496,30 +1522,34 @@ static void rec_turn(int c, int32_t d, int mult)
         int n = rec_steps();
         fu.rec_cur = (uint8_t)(((fu.rec_cur + d) % n + n) % n);
         fu.redraw |= RD_MAIN;
-    } else {                             /* NOTE: GEN, REST, then the notes up to G9 */
-        int r = ES->rec[fu.rec_cur].note, vel = ES->rec[fu.rec_cur].vel ? ES->rec[fu.rec_cur].vel : 100;
-        if (r >= 2) {
+    } else {                             /* NOTE: GEN, REST, SUSTAIN, then the notes up to G9 */
+        int r = rec_eff(ES, fu.rec_cur), vel = ES->rec[fu.rec_cur].vel ? ES->rec[fu.rec_cur].vel : 100;
+        if (r >= REC_NOTE0) {
             r += d * (mult > 1 ? 12 : 1);    /* a fast spin: octaves */
-            r = r < 2 ? REC_REST : r > 127 ? 127 : r;
-        } else if (d > 0) {
-            r = r == REC_GEN ? REC_REST : rec_gen_note(fu.rec_cur);   /* past REST: the fractal's note there */
-        } else {
-            r = REC_GEN;
+            r = r < REC_NOTE0 ? REC_TIE : r > 127 ? 127 : r;
+        } else {                         /* past SUSTAIN: the fractal's note there */
+            r += d;
+            r = r > REC_TIE ? rec_gen_note(fu.rec_cur) : r < REC_GEN ? REC_GEN : r;
         }
+        rec_take();
         rec_set(fu.rec_cur, r, vel);
     }
 }
 
-static void rec_key(int note, int vel)   /* a key played while armed */
+static void rec_key(int k, int note, int vel)   /* key k played while armed */
 {
     int n = rec_steps(), i;
-    if (note < 2)
+    if (note < REC_NOTE0)
         return;
+    rec_take();
+    fu.rec_at[k] = 0;
     if (syn_st[ed_slot].seq_playing) {   /* real time: this step, or the next one late in it */
         int cur = syn_st[ed_slot].seq_step;
         i = cur < 0 ? 0 : syn_st[ed_slot].seq_pos < REC_LATE ? cur : (cur + 1) % n;
         if (cur >= 0 && i != cur)        /* it sounds now: the next step doesn't play it again */
             synth_event(ed_slot, EV_REC_SKIP, i, 0);
+        fu.rec_at[k] = (uint8_t)(i + 1);
+        fu.rec_from[k] = (uint8_t)(cur < 0 ? 0 : cur);
     } else {                             /* step: at the cursor, which moves on */
         i = fu.rec_cur % n;
         fu.rec_cur = (uint8_t)((i + 1) % n);
@@ -1527,28 +1557,44 @@ static void rec_key(int note, int vel)   /* a key played while armed */
     rec_set(i, note, vel);
 }
 
-static void rec_clear_press(uint32_t now)   /* REC on the REC page: twice clears every step back to GEN */
+/* key k let go while recording in real time: the steps it was held through become SUSTAIN (the step it is let go in
+ * too, from half way through it) */
+static void rec_release(int k)
 {
-    int i, any = 0;
+    int n = rec_steps(), i = fu.rec_at[k] - 1, cur = syn_st[ed_slot].seq_step, adv, off, ties, j;
+    fu.rec_at[k] = 0;
+    if (i < 0 || i >= n || cur < 0 || !syn_st[ed_slot].seq_playing || ES->rec[i].note < REC_NOTE0)
+        return;
+    adv = (cur - fu.rec_from[k] + n) % n;   /* steps the sequencer moved on while the key was down */
+    off = (i - fu.rec_from[k] + n) % n;     /* 1: it was recorded on the next step (played late) */
+    ties = adv - off - (syn_st[ed_slot].seq_pos < 0.5f);
+    if (ties > n - 1)
+        ties = n - 1;
+    for (j = 1; j <= ties; j++)
+        rec_set((i + j) % n, REC_TIE, 0);
+}
+
+static void rec_clear(void)              /* REC held: every step a rest, FUNCTION RECORD: a clean sheet to record on */
+{
+    int i;
     for (i = 0; i < PRE_STEPS; i++)
-        any |= ES->rec[i].note != REC_GEN;
-    if (!any) {
-        app_say("REC", "NOTHING RECORDED");
-    } else if (fu.rec_clear_at && now - fu.rec_clear_at < CLEAR_MS) {
-        __builtin_memset(ES->rec, 0, sizeof ES->rec);
-        rec_publish(ES);
-        ES->dirty = 1;
-        fu.rec_clear_at = 0;
-        app_say("RECORDED STEPS", "CLEARED");
-        fu.redraw |= RD_ALL;
-        return;
-    } else {
-        app_say("PRESS AGAIN", "TO CLEAR");
-        fu.msg_until = now + CLEAR_MS;
-        fu.rec_clear_at = now;
-        return;
-    }
-    fu.rec_clear_at = 0;
+        ES->rec[i].note = REC_REST, ES->rec[i].vel = 0;
+    pset(ES, P_SSRC, 1);
+    param_changed(P_SSRC);
+    fu.rec_cur = 0;
+    app_say("STEPS CLEARED", "ALL RESTS");
+}
+
+static void go_page(int p);
+
+static void rec_arm(void)                /* REC pressed: armed (and the REC page), or off */
+{
+    fu.rec_armed ^= 1u;
+    if (fu.rec_armed && fu.page != PG_REC)
+        go_page(PG_REC);
+    app_say(fu.rec_armed ? "RECORD ARMED" : "RECORD OFF",
+            !fu.rec_armed ? "" : syn_st[ed_slot].seq_playing ? "PLAY OVER THE SEQ" : "KEYS FILL THE STEPS");
+    fu.redraw |= RD_ALL;
 }
 
 static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mult (1, 4 or 16) */
@@ -1607,7 +1653,17 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
             w->y = f_clamp(w->y + (float)(d * m16) * (1.0f / 256.0f), -8.0f, 8.0f);
         break;
     case C_FUNC:
-        fr_defaults(w, (int)((w->func + (uint32_t)(d % FR_NFUNC + FR_NFUNC)) % FR_NFUNC));
+        if (v == V_SEQ) {                /* the functions, then RECORD: the recorded steps (kept while it is not) */
+            int n = FR_NFUNC + 1, f = pv(ES, P_SSRC) ? FR_NFUNC : (int)w->func;
+            f = (int)((f + d % n + n) % n);
+            pset(ES, P_SSRC, f == FR_NFUNC);
+            param_changed(P_SSRC);
+            if (f == FR_NFUNC || f == (int)w->func)
+                break;
+            fr_defaults(w, f);
+        } else {
+            fr_defaults(w, (int)((w->func + (uint32_t)(d % FR_NFUNC + FR_NFUNC)) % FR_NFUNC));
+        }
         break;
     case C_MORPH:                        /* 0.1 % */
         w->morph = (uint16_t)clampi(w->morph + d * m16, 0, FR_MORPH_MAX);
@@ -1836,12 +1892,7 @@ static void long_press(int b)
     case B_SAVE: save(); break;          /* quick save */
     case B_ARP: toggle(P_ARP_ON); break;
     case B_SEQ: toggle(P_SEQ_ON); break;
-    case B_REC:
-        fu.rec_armed ^= 1u;
-        app_say(fu.rec_armed ? "RECORD ARMED" : "RECORD OFF",
-                !fu.rec_armed ? "" : syn_st[ed_slot].seq_playing ? "PLAY OVER THE SEQ" : "KEYS FILL THE STEPS");
-        fu.redraw |= RD_ALL;
-        break;
+    case B_REC: rec_clear(); break;
     case B_FX:                           /* the current FX page's effect; elsewhere all three */
         if (p == PG_FX1)
             toggle(P_FLT_ON);
@@ -1880,12 +1931,7 @@ static void short_press(int b)           /* at the release (PLAY and OCT: at the
         else
             go_page(PG_SAVE);
         break;
-    case B_REC:
-        if (fu.page == PG_REC)
-            rec_clear_press(plat_ms());
-        else
-            go_page(PG_REC);
-        break;
+    case B_REC: rec_arm(); break;
     case B_EDIT: edit_button(); break;
     default: group_button(b); break;
     }
@@ -1929,9 +1975,11 @@ static void input(void)
             fu.key_slot[k] = ed_slot;
             synth_event(ed_slot, EV_NOTE_ON, note, touch_vel(k));
             if (fu.rec_armed)
-                rec_key(note, touch_vel(k));
+                rec_key((int)k, note, touch_vel(k));
         } else if (!(keys & bit) && (fu.keys & bit)) {
             synth_event(fu.key_slot[k], EV_NOTE_OFF, fu.key_note[k], 0);
+            if (fu.rec_armed)
+                rec_release((int)k);
         }
     }
     {                                    /* the pressure: the hardest-pressed held key (the matrix's PRESS) */
@@ -2009,11 +2057,11 @@ void app_input_only(void) { input(); }
 
 static void lights(void)
 {
-    uint32_t b = 1u << PG[fu.page].button, dim = 0, keys = fu.keys, mid = 0, k;
+    uint32_t b = PG[fu.page].button == B_REC ? 0 : 1u << PG[fu.page].button, dim = 0, keys = fu.keys, mid = 0, k;
     int s;
-    if (fu.rec_armed)                    /* PLAY: red while record is armed, green while the transport runs */
-        b |= 1u << B_PLAY;
-    else if (syn_st[ed_slot].seq_playing)
+    if (fu.rec_armed)                    /* REC: lit while record is armed, and only then (not for its page) */
+        b |= 1u << B_REC;
+    if (syn_st[ed_slot].seq_playing)     /* PLAY: green while the transport runs */
         b |= LED_PLAY_GREEN;
     if (ES->dirty)
         b |= 1u << B_SAVE;
@@ -2204,39 +2252,65 @@ static int rec_deg(int note)             /* a recorded note as a degree from the
     return scale_degree(sc, root, 60 + root, note);
 }
 
-/* the sequence: a bar a step at its degree, its height the velocity. rec: the REC page (generated steps dim,
- * recorded ones bright, a box at the cursor) */
+/* step j as a bar: its row and height (the velocity); 0 for a rest (recorded or generated), 1 a note */
+static int seq_bar(int j, int half, int32_t mid, int32_t amp, int32_t *y, int32_t *vh)
+{
+    int r = rec_eff(ES, j), deg, vel, gate;
+    if (r >= REC_NOTE0) {
+        deg = rec_deg(r), vel = ES->rec[j].vel, gate = 1;
+    } else {
+        deg = syn_pat[ed_slot].seq_deg[j], vel = syn_pat[ed_slot].seq_vel[j];
+        gate = r == REC_GEN && syn_pat[ed_slot].seq_gate[j];
+    }
+    deg = clampi(deg, -half, half);
+    *y = mid - (deg * amp) / half;
+    *vh = 2 + vel / 32;
+    return gate;
+}
+
+/* the sequence: a bar a step at its degree, its height the velocity; SUSTAIN carries the bar before it on. rec: the
+ * REC page (generated steps dim, recorded ones bright, a box at the cursor) */
 static void draw_steps_seq(int32_t mid, int32_t amp, int dim, int rec)
 {
-    int steps = pv(ES, P_SSTEPS), half = pv(ES, P_SRANGE) * scale_len(scale_eff(ES)) / 2, j;
-    int cur = syn_st[ed_slot].seq_step;
+    int steps = pv(ES, P_SSTEPS), half = pv(ES, P_SRANGE) * scale_len(scale_eff(ES)) / 2, j, k;
+    int cur = syn_st[ed_slot].seq_step, held = 0, held_lit = 0;
+    int32_t held_y = 0, held_h = 0;
+    uint16_t held_c = C_GRAY;
     if (half < 1)
         half = 1;
     if (steps > PRE_STEPS)
         steps = PRE_STEPS;
+    for (k = steps - 1; k > 0 && rec_eff(ES, k) == REC_TIE; k--)   /* SUSTAIN at step 1 holds the last note */
+        ;
+    if (rec_eff(ES, 0) == REC_TIE && k > 0 && seq_bar(k, half, mid, amp, &held_y, &held_h)) {
+        held = 1;
+        held_c = rec_eff(ES, k) >= REC_NOTE0 ? C_HI : dim || rec ? C_GRAY : C_AMB;
+        held_lit = 0;
+        for (j = k; j < steps; j++)      /* (it plays now if the sequencer is anywhere from it on) */
+            held_lit |= j == cur;
+    }
     for (j = 0; j < steps; j++) {
-        int32_t xa = j * 240 / steps, xb = (j + 1) * 240 / steps;
-        int r = ES->rec[j].note, deg, vel, gate;
-        uint16_t c;
-        if (r >= 2) {                    /* recorded */
-            deg = rec_deg(r);
-            vel = ES->rec[j].vel;
-            gate = 1;
-            c = j == cur ? C_WHITE : C_HI;
-        } else {
-            deg = syn_pat[ed_slot].seq_deg[j];
-            vel = syn_pat[ed_slot].seq_vel[j];
-            gate = r == REC_GEN && syn_pat[ed_slot].seq_gate[j];
-            c = j == cur ? C_WHITE : dim || rec ? C_GRAY : C_AMB;
-        }
-        deg = clampi(deg, -half, half);
+        int32_t xa = j * 240 / steps, xb = (j + 1) * 240 / steps, y, vh;
+        int r = rec_eff(ES, j);
         if (j)
             vline_dotted(xa, mid - amp, mid + amp, 4, C_LINE);
-        if (gate) {                      /* a note: a bar, its height the velocity */
-            int32_t vh = 2 + vel / 32, y = mid - (deg * amp) / half;
-            cv_rect(xa + 2, y - vh / 2, xb - xa - 3, vh, c);
-        } else if (r != REC_REST) {      /* a generated rest: an outline; a recorded rest: a gap */
-            cv_rect(xa + 2, mid - (deg * amp) / half, xb - xa - 3, 1, j == cur ? C_WHITE : C_DIM);
+        if (r == REC_TIE) {              /* SUSTAIN: the note before, on through this step */
+            if (held) {
+                held_lit |= j == cur;
+                cv_rect(xa - 2, held_y - held_h / 2, xb - xa + 1, held_h, held_lit ? C_WHITE : held_c);
+            } else {                     /* nothing sounding to hold: a dotted line */
+                int32_t x;
+                for (x = xa + 2; x < xb - 1; x += 3)
+                    cv_pset(x, mid, C_DIM);
+            }
+        } else if (seq_bar(j, half, mid, amp, &y, &vh)) {   /* a note: a bar */
+            uint16_t c = r >= REC_NOTE0 ? C_HI : dim || rec ? C_GRAY : C_AMB;
+            cv_rect(xa + 2, y - vh / 2, xb - xa - 3, vh, j == cur ? C_WHITE : c);
+            held = 1, held_y = y, held_h = vh, held_c = c, held_lit = j == cur;
+        } else {                         /* a generated rest: an outline; a recorded rest: a gap */
+            held = 0;
+            if (r != REC_REST)
+                cv_rect(xa + 2, y, xb - xa - 3, 1, j == cur ? C_WHITE : C_DIM);
         }
         if (rec && j == fu.rec_cur) {    /* the cursor */
             cv_rect(xa + 1, mid - amp, xb - xa - 1, 1, C_WHITE);
@@ -2250,8 +2324,8 @@ static void draw_steps_seq(int32_t mid, int32_t amp, int dim, int rec)
 static void draw_rec(void)               /* the sequence with its recorded steps, the cursor's step named */
 {
     const int32_t top = 22, h = MAIN_H - top - 4, mid = top + h / 2, amp = h / 2 - 2;
-    char t[24], u[8];
-    int r = ES->rec[fu.rec_cur].note;
+    char t[28], u[10];
+    int r = rec_eff(ES, fu.rec_cur);
     hline_dotted(mid, 3, C_DIM);
     cv_rect(0, mid - amp - 1, 240, 1, C_LINE);
     cv_rect(0, mid + amp + 1, 240, 1, C_LINE);
@@ -2261,17 +2335,20 @@ static void draw_rec(void)               /* the sequence with its recorded steps
     t_int(u, fu.rec_cur + 1);
     t_cat(t, u);
     t_cat(t, ": ");
-    if (r >= 2)
+    if (r >= REC_NOTE0)
         note_text(r, u);
     else
-        u[0] = 0, t_cat(u, r == REC_REST ? "REST" : "GEN");
+        u[0] = 0, t_cat(u, rec_kind(r));
     t_cat(t, u);
-    cv_text(4, 2, &FONT_S, t, C_HI);
+    cv_text(4, 2, &FONT_S, t, C_WHITE);
     if (fu.rec_armed) {                  /* armed: a red dot, and what a key does now */
         const char *m = syn_st[ed_slot].seq_playing ? "REC" : "STEP REC";
         int32_t w = text_w(&FONT_S, m);
         cv_rect(236 - w - 14, 6, 9, 9, RGB(240, 60, 50));
         cv_text(236 - w, 2, &FONT_S, m, C_WHITE);
+    } else if (!pv(ES, P_SSRC)) {        /* the SEQ plays its window's function: every step GEN */
+        const char *m = "ALL GEN";
+        cv_text(236 - text_w(&FONT_S, m), 2, &FONT_S, m, C_GRAY);
     }
 }
 
@@ -2292,16 +2369,23 @@ static void draw_view_area(int v, int dim)
         vline_dotted(180, mid - amp, mid + amp, 6, C_LINE);
     }
     draw_cols(&ES->cols[v], !is2d && !dim,
-              v == V_ARP && pv(ES, P_AORDER) >= AM_UP ? C_LINE : dim || steps ? C_GRAY : C_HI, mid, amp);
+              v == V_SEQ && pv(ES, P_SSRC)            ? C_DIM   /* RECORD: only GEN steps follow it */
+              : v == V_ARP && pv(ES, P_AORDER) >= AM_UP ? C_LINE
+              : dim || steps                            ? C_GRAY
+                                                        : C_HI,
+              mid, amp);
     if (v == V_ARP)
         draw_steps_arp(mid, amp, dim);
     if (v == V_SEQ) {
+        int k = syn_st[ed_slot].seq_step, r = k >= 0 ? rec_eff(ES, k) : REC_REST;
         draw_steps_seq(mid, amp, dim, 0);
-        if (syn_st[ed_slot].seq_step >= 0 && syn_pat[ed_slot].seq_gate[syn_st[ed_slot].seq_step]) {
+        if (k >= 0 && (r >= REC_NOTE0 || r == REC_TIE || (r == REC_GEN && syn_pat[ed_slot].seq_gate[k]))) {
             char t[8];
             note_text(syn_st[ed_slot].last_note, t);
             cv_text(4, 2, &FONT_B, t, C_WHITE);
         }
+        if (pv(ES, P_SSRC) && !dim)      /* FUNCTION RECORD: the recorded steps play */
+            cv_text(236 - text_w(&FONT_S, "RECORD"), 4, &FONT_S, "RECORD", C_WHITE);
     }
     if (v == V_LFO || v == V_LFO2) {     /* the LFO's position on its curve */
         int k = v - V_LFO;
@@ -2834,7 +2918,7 @@ static void draw_top(void)
         } else if (PG[fu.page].sub) {
             cv_text(x + 8, 21, &FONT_S, PG[fu.page].sub, C_WHITE);
         } else if (v >= 0) {
-            cv_text(x + 8, 21, &FONT_S, FR_NAME[ES->view[v].func], C_WHITE);
+            cv_text(x + 8, 21, &FONT_S, v == V_SEQ && pv(ES, P_SSRC) ? "RECORD" : FR_NAME[ES->view[v].func], C_WHITE);
         }
         if (fu.page == PG_GLO2) {        /* the CPU meter, while GLO2 is open */
             cpu_text(t);
@@ -2910,7 +2994,10 @@ static int ctl_frac(int i, float *f)
                 return 0;
             x = (float)w->edge / (float)(FR_NEDGE - 1);
             break;
-        case C_FUNC: x = (float)w->func / (float)(FR_NFUNC - 1); break;
+        case C_FUNC:
+            x = v == V_SEQ ? (pv(ES, P_SSRC) ? (float)FR_NFUNC : (float)w->func) / (float)FR_NFUNC
+                           : (float)w->func / (float)(FR_NFUNC - 1);
+            break;
         default: return 0;
         }
     } else if (c == C_MDEP) {
@@ -3321,6 +3408,11 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "rec_n"))     /* steps recorded (not GEN) */
         for (int i = *got = 0; i < PRE_STEPS; i++)
             *got += ES->rec[i].note != REC_GEN;
+    else if (!strcmp(what, "rec_ties"))  /* SUSTAIN steps */
+        for (int i = *got = 0; i < PRE_STEPS; i++)
+            *got += ES->rec[i].note == REC_TIE;
+    else if (!strcmp(what, "seq_held10"))   /* the SEQ note last started: its gate in tenths of a step */
+        *got = (int)(syn_st[ed_slot].seq_held * 10.0f + 0.5f);
     else if (!strcmp(what, "seq_step"))
         *got = syn_st[ed_slot].seq_step;
     else if (!strcmp(what, "arp_held"))

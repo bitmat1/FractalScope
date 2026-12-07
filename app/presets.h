@@ -31,7 +31,8 @@
 /* the matrix's sources (section 7.2): stored, never renumber */
 enum { MS_OFF, MS_ENV1, MS_ENV2, MS_LFO1, MS_LFO2, MS_ARP, MS_SEQ1, MS_SEQ2, MS_VEL, MS_KEY, MS_PRESS, MS_RAND, NMS };
 typedef struct { uint8_t src, dst_lo, dst_hi; int8_t depth; } pre_row_t;   /* dst: a registry ID; depth -100..100 % */
-enum { REC_GEN, REC_REST };              /* a recorded step's note: 0 the fractal's, 1 a rest, else a MIDI note */
+enum { REC_GEN, REC_REST, REC_TIE, REC_NOTE0 };   /* a recorded step: the fractal's note, a rest, SUSTAIN (the note
+                                                   before held on a step longer), else a MIDI note (>= REC_NOTE0) */
 typedef struct { uint8_t note, vel; } pre_step_t;
 
 typedef struct {                         /* the stored form: 740 bytes, little-endian */

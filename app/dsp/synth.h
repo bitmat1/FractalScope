@@ -30,7 +30,8 @@ enum { ARP_OFF, ARP_ON, ARP_LATCH, ARP_NMODE };
 /* the ARP's MODE (ARP SET K4; 0 and 1 were phase 5's TRIGGER STEP / CHANGE): the fractal picks the nearest held note
  * every step, or only when it changes; or the held notes in the usual orders */
 enum { AM_FRACTAL, AM_FRACCHG, AM_UP, AM_DOWN, AM_UPDOWN, AM_CONVERGE, AM_DIVERGE, AM_RANDOM, AM_N };
-enum { RS_GEN, RS_REST };              /* a recorded step (rec_note): the fractal's note, a rest, else a MIDI note */
+enum { RS_GEN, RS_REST, RS_TIE, RS_NOTE0 };   /* a recorded step (rec_note): the fractal's note, a rest, SUSTAIN (the
+                                                note before held a step longer), else a MIDI note (>= RS_NOTE0) */
 #define SYN_HELD 16                    /* the ARP's pool: notes held at once */
 enum { KEYS_TRANSPOSE, KEYS_PLAY, KEYS_NMODE };
 enum { FT_LOW, FT_HIGH, FT_BAND, FT_NOTCH, FT_PEAK, FT_LOW24, FT_N };
@@ -116,6 +117,7 @@ typedef struct {                       /* one slot, render -> screen */
     uint8_t held[SYN_HELD];            /* the ARP's pool, low to high (arp_held of them) */
     int32_t arp_note;                  /* the note the ARP played last (-1: none) */
     uint32_t arp_pos;                  /* the order modes: notes played since the ARP started */
+    float seq_held;                    /* the SEQ note last started: its gate in steps (SUSTAIN lengthens it) */
     float seq_pos;                     /* how far into its step the sequencer is, 0..1 */
     int32_t last_note;
     uint32_t notes[4];                 /* the slot's sounding notes, one bit per MIDI note */

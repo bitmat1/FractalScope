@@ -39,16 +39,19 @@ key 14 up
 frames 30
 long ARP
 expect p35 0
-# REC: the page, armed, step recording (the transport stopped)
+# REC: a press arms it and opens the REC page, its light on (the transport stopped: step recording)
+expect p131 0
 press REC
 expect page 6
-expect rec_n 0
-long REC
 expect armed 1
-expect lit_PLAY 1
+expect lit_REC 1
+expect lit_PLAY 0
+expect rec_n 0
 key 7 down 90
 frames 3
 key 7 up
+# recording took the sequence as it played (every step GEN): FUNCTION is RECORD
+expect p131 1
 expect rec_0 60
 expect rec_cur 1
 key 11 down 90
@@ -57,18 +60,21 @@ key 11 up
 expect rec_1 64
 expect rec_cur 2
 expect dirty 1
-# NOTE on the cursor's step: GEN -> REST -> GEN
+# NOTE on the cursor's step: GEN -> REST -> SUSTAIN -> GEN
 enc K1 1
 expect rec_cur 3
 enc K2 1
 expect rec_3 1
+enc K2 1
+expect rec_3 2
+expect rec_ties 1
 shot rec_page
-enc K2 -1
+enc K2 -2
 expect rec_3 0
 # GEN restores a step: step 1 turned all the way down
 enc K1 -3
 expect rec_cur 0
-enc K2 -12 fast
+enc K2 -20 fast
 expect rec_0 0
 frames 10
 enc K2 1
@@ -85,24 +91,87 @@ frames 4
 key 14 up
 frames 20
 expect rec_n 2
+expect rec_ties 0
 atleast midi_on_67 1
 shot rec_live
+# a key held over steps: the steps after it SUSTAIN
+key 16 down 100
+frames 60
+key 16 up
+frames 5
+atleast rec_ties 2
 press PLAY
 frames 10
-long REC
+# REC again: off, its light off
+press REC
 expect armed 0
+expect lit_REC 0
 # the steps are kept by the preset: quick save, reboot
 long SAVE
 frames 5
 reboot
 frames 10
 expect rec_1 64
-expect rec_n 2
-# REC on the REC page twice: every step back to GEN
+expect p131 1
+atleast rec_ties 2
+# REC held: every step a rest (the page needn't be open; FUNCTION stays RECORD)
+press HOME
+long REC
+expect rec_0 1
+expect rec_n 32
+expect rec_ties 0
+expect p131 1
+expect armed 0
+expect dirty 1
+# SUSTAIN: step 1 C4 held through steps 2..4, the transport running (STEPS 8)
+press SEQ
+press SEQ
+expect page 5
+enc K1 -8 slow
+expect p21 8
 press REC
-expect page 6
+expect armed 1
+key 7 down 90
+frames 3
+key 7 up
 press REC
-expect rec_n 2
-press REC
-expect rec_n 0
+expect armed 0
+expect rec_cur 1
+enc K2 1
+enc K1 1
+enc K2 1
+enc K1 1
+enc K2 1
+expect rec_ties 3
+frames 5
+shot rec_sustain
+long SEQ
+expect p36 1
+press PLAY
+frames 150
+press PLAY
+atleast seq_held10 33
+atmost seq_held10 37
+# the SEQ's FUNCTION: past RECORD, a function: every step GEN, the recorded ones kept for RECORD
+press SEQ
+expect page 4
+frames 5
+shot seq_record
+enc K4 1
+expect p131 0
+expect rec_ties 3
+frames 10
+shot seq_function
+press PLAY
+frames 150
+press PLAY
+atleast seq_held10 4
+atmost seq_held10 6
+enc K4 -1
+expect p131 1
+expect rec_0 60
+press PLAY
+frames 150
+press PLAY
+atleast seq_held10 33
 expect dirty 1

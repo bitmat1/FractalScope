@@ -76,14 +76,17 @@ frames 5
 shot glo_scale_off
 long GLO
 expect p44 1
-# record arm: PLAY red
-long REC
+# record arm: a REC press, its light on; another press, off. REC held: every step a rest
+press REC
 expect armed 1
-expect red 0
-expect lit_PLAY 1
-long REC
-expect armed 0
+expect lit_REC 1
 expect lit_PLAY 0
+press REC
+expect armed 0
+expect lit_REC 0
+long REC
+expect rec_n 32
+expect armed 0
 # PLAY: green while the transport runs; HOME held: every note off and the transport stopped
 press PLAY
 expect seq 1

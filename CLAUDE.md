@@ -16,8 +16,10 @@ onto a fractal function is the oscillator's waveform. It is an app for
   waiting for their ear. Phases 5 and 6 (pressed-notes ARP, recording, the HOME scope) and the owner's third request
   (the plan's Appendix D: a second oscillator with EDIT3/EDIT4/MIX pages, basic shapes, ARP order modes, footer
   modulation tracks, 16-letter names, the EDIT key fix, sound-only RANDOMIZE, SAVE held at power-on remakes presets
-  1–32) are built and wait for the owner's report; then phase 7 (four slots: share OSC2's pool use first, see the
-  plan's "Before P7" memory note). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  1–32) and fourth request (Appendix E: REC arms with a press and clears to rests with a long one, SUSTAIN steps, the
+  SEQ FUNCTION RECORD) are built and wait for the owner's report. Then phase 7, re-planned by Appendix E as **four
+  different engines**, one per slot: FRACTAL, DRUMS, STRING (Karplus–Strong), CHAOS (strange attractors); the plan's
+  section 8 and its P7a–P7e checklist. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions
