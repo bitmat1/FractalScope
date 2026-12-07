@@ -35,6 +35,14 @@ typedef struct {
     uint32_t fast_at;                    /* plat_ms() of the last slide, or of a change too small to show (0: none) */
 } win_t;
 
+typedef struct {                         /* a window as built and shown */
+    win_t win;
+    fr_ctx_t ctx;                        /* as last prepared (win.have) */
+    fr_cols_t cols;                      /* what it shows */
+} wrt_t;
+#define NSMALL 4                         /* the small windows: V_LFO .. V_SEQ */
+#define FR_SLOT 0                        /* the slot that runs FRACTAL (SYN_ENGINE): the oscillators' windows are its */
+
 /* the main loop's own matrix destinations that are not windows: lists and steps (section 7.4, class S) */
 static const uint8_t DISC[] = {P_FTYPE, P_ADIV, P_ASTEPS, P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS, P_SCALE, P_ROOT,
                                P_LDIV, P_L2DIV, P_DDIV};
@@ -50,16 +58,22 @@ typedef struct {
     char name[PRE_NAME + 1];
     /* the windows as evaluated */
     fr_view_t want[NVIEW];               /* each window with the matrix's offsets this frame (= view without them) */
-    win_t win[NVIEW];
-    fr_ctx_t ctx[NVIEW];                 /* each window as last prepared (win[].have) */
-    fr_cols_t cols[NVIEW];               /* what each window shows */
+    wrt_t wr[NSMALL];                    /* LFO1, LFO2, ARP, SEQ as built (the oscillators': osc_rt, slot 1's) */
     uint8_t vdirty[NVIEW];               /* build the window again in full (a preset loaded, its steps changed) */
     float arp_v[SYN_MAX_STEPS];          /* the arpeggiator's step values, for the screen */
     uint8_t lfo_back[2];                 /* each LFO's back table (fz_lfo: the render reads the other) */
     int16_t disc[NDISC];                 /* DISC's values with the matrix's offsets (= the values without them) */
     uint8_t xmod[NVIEW];                 /* a row moves the window's X (its slides snap to whole samples) */
 } slot_t;
-static slot_t slot[NSLOTS];
+static slot_t slot[NSLOTS] PLAT_POOL;   /* (the pool: 4 x ~10 KB, docs/PLAN-V2.md section 10) */
+static wrt_t osc_rt[2];                  /* the FRACTAL slot's OSC1 and OSC2 as built */
+static int slot_of(const slot_t *s);
+static wrt_t *wrt(slot_t *s, int v) { return is_osc(v) ? &osc_rt[v == V_OSC2] : &s->wr[v - V_LFO]; }
+static win_t *wwin(slot_t *s, int v) { return &wrt(s, v)->win; }
+static fr_ctx_t *wctx(slot_t *s, int v) { return &wrt(s, v)->ctx; }
+static fr_cols_t *wcols(slot_t *s, int v) { return &wrt(s, v)->cols; }
+static int eng(int si) { return SYN_ENGINE[si]; }
+static int has_view(int si, int v) { return !is_osc(v) || SYN_ENGINE[si] == ENG_FRACTAL; }   /* (osc: FRACTAL's) */
 static int16_t glob[NPARAM];             /* the global values (scope SC_GLOBAL) by registry ID */
 static uint8_t ed_slot;                  /* the slot the keys, knobs and screen are on */
 #define ES (&slot[ed_slot])
@@ -74,7 +88,7 @@ static void pset(slot_t *s, int id, int v)
         s->val[id] = (int16_t)v;
 }
 
-static int slot_of(const slot_t *s) { return (int)(s - slot); }
+static int slot_of(const slot_t *s) { return (int)(s - slot); }   /* (declared above) */
 
 static int pd(const slot_t *s, int id)   /* a DISC value as the matrix moves it (its stored value elsewhere) */
 {
@@ -96,6 +110,13 @@ static int scale_eff(const slot_t *s)    /* the scale in use: with the scale off
 {
     return pv(s, P_SCALE_ON) ? pd(s, P_SCALE) : 0;
 }
+
+/* Each engine its presets (docs/PLAN-V2.md section 8.2): FRACTAL 64 in bank objects 2..17, STRING, CHAOS and DRUMS
+ * 16 each in objects 18..29. A preset says which engine it is for (P_ENGINE); a slot loads only its own engine's. */
+#define NEPRE 16                         /* presets of each new engine (Q17) */
+#define NEBANK (NEPRE / PRE_PER_BANK)
+#define NALLPRE (NPRESETS + (ENG_N - 1) * NEPRE)
+static int eng_npre(int e) { return e == ENG_FRACTAL ? NPRESETS : NEPRE; }
 
 static void name_set(slot_t *s, const char *n)
 {
@@ -183,6 +204,7 @@ static void slot_sanitise(slot_t *s)
     for (i = 0; i < NPARAM; i++)
         if (pv(s, i) < REG[i].lo || pv(s, i) > REG[i].hi)
             pset(s, i, REG[i].def);
+    s->val[P_ENGINE] = (int16_t)eng(slot_of(s));   /* (what it is saved as) */
     for (i = 0; i < PRE_ROWS; i++)
         if (s->mtx[i].src >= NMS || s->mtx[i].depth < -100 || s->mtx[i].depth > 100 ||
             (s->mtx[i].dst_lo | s->mtx[i].dst_hi << 8) >= NPARAM)
@@ -196,7 +218,7 @@ static void settings_load(void)
     glob_defaults();
     for (s = 0; s < NSLOTS; s++) {
         slot_defaults(&slot[s]);
-        slot[s].preset = (uint8_t)(s + 1);
+        slot[s].preset = 1;              /* (each its engine's first) */
         slot[s].dirty = 0;
         name_set(&slot[s], "INIT");
         theme_x[s] = 0xFF;               /* (themes_init gives them colours) */
@@ -210,7 +232,7 @@ static void settings_load(void)
             if (REG[i].scope == SC_GLOBAL)
                 glob[i] = u.s.g[i];
         for (s = 0; s < NSLOTS; s++) {
-            if (u.s.preset[s] >= 1 && u.s.preset[s] <= NPRESETS)
+            if (u.s.preset[s] >= 1 && u.s.preset[s] <= eng_npre(eng(s)))
                 slot[s].preset = u.s.preset[s];
             if (s)
                 theme_x[s] = u.s.theme[s];
@@ -275,59 +297,80 @@ static void settings_touch(void)         /* write the settings soon (not at ever
 /* A bank as it is read or written: 4 presets. Lent to a restore (APP_BACKUP_BUF), so never kept across frames. */
 uint8_t fz_io[PLAT_STORE_MAX] __attribute__((aligned(4)));
 #define BK ((bank_t *)(void *)fz_io)
-static char pre_names[NPRESETS][PRE_NAME];   /* every preset's name: PRESET and SAVE read no flash */
+/* Each engine's presets: see eng_npre (above) */
+static int eng_name0(int e) { return e == ENG_FRACTAL ? 0 : NPRESETS + (e - 1) * NEPRE; }
+static int eng_nbank(int e) { return eng_npre(e) / PRE_PER_BANK; }
+static uint32_t bank_obj(int e, int b)
+{
+    return (uint32_t)(e == ENG_FRACTAL ? OBJ_BANK0 + b : OBJ_EBANK0 + (e - 1) * NEBANK + b);
+}
+static char pre_names[NALLPRE][PRE_NAME];   /* every preset's name: PRESET and SAVE read no flash */
 static preset_t pre_tmp;                 /* a slot's working copy on its way to a bank */
 static preset_t pre_undo;                /* the edited slot before RANDOMIZE (section 6.12) */
 static uint8_t undo_dirty, undo_slot;
 static uint32_t rng_state;               /* xorshift32: the first run's draw, then RANDOMIZE's */
 static uint32_t rng_seed;                /* the first run's seed */
 
-static int bank_read(int b)              /* bank b into fz_io (a preset that won't read: INIT); 1: it was there */
+static int pre_engine(const preset_t *p) { return p->nvals > P_ENGINE ? p->val[P_ENGINE] : ENG_FRACTAL; }
+
+static void pre_init_eng(preset_t *p, int e)   /* INIT for engine e */
 {
-    int n = plat_store_load((uint32_t)(OBJ_BANK0 + b), fz_io, sizeof fz_io), i;
+    pre_init(p);
+    p->val[P_ENGINE] = (int16_t)e;
+    pre_seal(p);
+}
+
+/* engine e's bank b into fz_io (a preset that won't read, or another engine's: INIT); 1: it was there */
+static int bank_read(int e, int b)
+{
+    int n = plat_store_load(bank_obj(e, b), fz_io, sizeof fz_io), i;
     int ok = n == (int)sizeof(bank_t) && BK->magic == BANK_MAGIC && BK->size == sizeof(bank_t) &&
              BK->count == PRE_PER_BANK;
     for (i = 0; i < PRE_PER_BANK; i++)
-        if (!ok || !pre_ok(&BK->p[i]))
-            pre_init(&BK->p[i]);
+        if (!ok || !pre_ok(&BK->p[i]) || pre_engine(&BK->p[i]) != e)
+            pre_init_eng(&BK->p[i], e);
         else
             pre_upgrade(&BK->p[i]);      /* (phase 2's presets: v1's windows and LFO depth, converted) */
     return ok;
 }
 
-static int bank_write(int b)
+static int bank_write(int e, int b)
 {
     BK->magic = BANK_MAGIC;
     BK->size = (uint16_t)sizeof(bank_t);
     BK->count = PRE_PER_BANK;
-    return plat_store_save((uint32_t)(OBJ_BANK0 + b), fz_io, sizeof(bank_t));
+    return plat_store_save(bank_obj(e, b), fz_io, sizeof(bank_t));
 }
 
-static void names_from_bank(int b)
+static void names_from_bank(int e, int b)
 {
     int i;
-    for (i = 0; i < PRE_PER_BANK; i++)
-    {
-        __builtin_memcpy(pre_names[b * PRE_PER_BANK + i], BK->p[i].name, PRE_NAME);
-        pre_name_fix(pre_names[b * PRE_PER_BANK + i]);   /* (an old long factory name: its short one) */
+    for (i = 0; i < PRE_PER_BANK; i++) {
+        char *n = pre_names[eng_name0(e) + b * PRE_PER_BANK + i];
+        __builtin_memcpy(n, BK->p[i].name, PRE_NAME);
+        pre_name_fix(n);                 /* (an old long factory name: its short one) */
     }
 }
 
-static int names_load(void)              /* the name table from the banks; the banks found */
+static int names_load(void)              /* the name table from every engine's banks; FRACTAL's banks found */
 {
-    int b, found = 0;
-    for (b = 0; b < NBANKS; b++) {
-        found += bank_read(b);
-        names_from_bank(b);
-    }
+    int e, b, found = 0;
+    for (e = 0; e < ENG_N; e++)
+        for (b = 0; b < eng_nbank(e); b++) {
+            int ok = bank_read(e, b);
+            if (e == ENG_FRACTAL)
+                found += ok;
+            names_from_bank(e, b);
+        }
     return found;
 }
 
-static void name_of(int n, char *o)      /* preset n's (1..64) name, terminated */
+static void name_of(int e, int n, char *o)   /* engine e's preset n's name, terminated */
 {
     int i;
-    for (i = 0; i < PRE_NAME && pre_names[n - 1][i]; i++)
-        o[i] = pre_names[n - 1][i];
+    const char *m = pre_names[eng_name0(e) + (n - 1) % eng_npre(e)];
+    for (i = 0; i < PRE_NAME && m[i]; i++)
+        o[i] = m[i];
     o[i] = 0;
 }
 
@@ -376,9 +419,9 @@ static void pre_to_slot(const preset_t *p, slot_t *s)   /* (values a preset does
     }
 }
 
-static void slot_from_preset(int si, int n)   /* preset n (1..64) into slot si's working copy, clean */
+static void slot_from_preset(int si, int n)   /* preset n of its engine into slot si's working copy, clean */
 {
-    bank_read((n - 1) / PRE_PER_BANK);
+    bank_read(eng(si), (n - 1) / PRE_PER_BANK);
     pre_to_slot(&BK->p[(n - 1) % PRE_PER_BANK], &slot[si]);
     slot[si].preset = (uint8_t)n;
     slot[si].dirty = 0;
@@ -561,12 +604,12 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
  * written into a buffer the render no longer reads (syn_osc_uses). */
 #define SMALL_N 256u
 #define SETTLE_MS 500u                   /* after a slide: a full build this long after the movement stops */
-static float fz_unf[NSLOTS][2][SYN_TABLE] PLAT_POOL;          /* each slot's OSC1 and OSC2 windows, unfolded */
+static float fz_unf[2][SYN_TABLE] PLAT_POOL;                  /* the FRACTAL slot's OSC1 and OSC2 windows, unfolded */
 static float fz_sunf[NSLOTS][4][SMALL_N] PLAT_POOL;           /* its LFO1, LFO2, ARP and SEQ windows, unfolded */
 static float fz_raw[SYN_TABLE] PLAT_POOL;                      /* a window being finished */
 #define NMIP 4                           /* each slot's tables: playing, fading out, waiting for the fade, being built */
-static float fz_mip[NSLOTS][2][NMIP][SYN_MIP_ALLOC] PLAT_POOL;   /* (each oscillator's) */
-static float osc_tag[NSLOTS][2];         /* the next table's phase tag (synth.h syn_set_osc): a slide adds its shift */
+static float fz_mip[2][NMIP][SYN_MIP_ALLOC] PLAT_POOL;   /* (each oscillator's; the FRACTAL slot's) */
+static float osc_tag[2];                 /* the next table's phase tag (synth.h syn_set_osc): a slide adds its shift */
 static float fz_lfo[NSLOTS][2][2][SYN_LFO_N] PLAT_POOL;        /* each LFO's table, double buffered */
 static struct {
     fr_ctx_t c;
@@ -578,7 +621,7 @@ static uint32_t n_slide, n_refin, n_full;   /* the paths taken, counted (the har
 
 static float *win_cache(slot_t *s, int v)
 {
-    return is_osc(v) ? fz_unf[slot_of(s)][osc_of(v)] : fz_sunf[slot_of(s)][v - V_LFO];
+    return is_osc(v) ? fz_unf[osc_of(v)] : fz_sunf[slot_of(s)][v - V_LFO];
 }
 static uint32_t win_n(int v) { return is_osc(v) ? SYN_TABLE : SMALL_N; }
 
@@ -597,8 +640,8 @@ static float *free_mip(int si, int o)    /* oscillator o's table buffer the rend
 {
     int b;
     for (b = 0; b < NMIP; b++)
-        if (!syn_osc_uses(si, o, fz_mip[si][o][b]))
-            return fz_mip[si][o][b];
+        if (!syn_osc_uses(si, o, fz_mip[o][b]))
+            return fz_mip[o][b];
     return 0;
 }
 
@@ -613,8 +656,8 @@ static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engin
 {
     int si = slot_of(s), j, steps;
     uint32_t n = win_n(v);
-    fr_ctx_t *c = &s->ctx[v];
-    const fr_norm_t *nm = &s->win[v].nm;
+    fr_ctx_t *c = wctx(s, v);
+    const fr_norm_t *nm = &wwin(s, v)->nm;
     syn_pattern_t *pat = &syn_pat[si];
     float mean;
     if (is_osc(v)) {
@@ -623,15 +666,15 @@ static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engin
         if (!dst)
             return 0;
         copy_f(fz_raw, win_cache(s, v), n);
-        mean = fr_finish(c, fz_raw, n, nm, &s->cols[v]);   /* (the DC: taken off in the table) */
+        mean = fr_finish(c, fz_raw, n, nm, wcols(s, v));   /* (the DC: taken off in the table) */
         syn_build_mip(dst, fz_raw, mean);
-        dst[SYN_MIP_TAG] = osc_tag[si][o];
+        dst[SYN_MIP_TAG] = osc_tag[o];
         syn_par[si].osc_noise[o] = fr_noise_segs(&c->v);   /* NOISE: played as fresh noise (a word: no tearing) */
         syn_set_osc(si, o, dst);         /* published: the next block plays it */
         return 1;
     }
     copy_f(fz_raw, win_cache(s, v), n);
-    fr_finish(c, fz_raw, n, nm, &s->cols[v]);
+    fr_finish(c, fz_raw, n, nm, wcols(s, v));
     if (v == V_LFO || v == V_LFO2) {
         int k = v - V_LFO;
         float *t = fz_lfo[si][k][s->lfo_back[k]];
@@ -656,11 +699,11 @@ static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engin
 
 static void win_built(slot_t *s, int v, const fr_ctx_t *c)   /* a full build is in the cache: measure it */
 {
-    win_t *w = &s->win[v];
-    if (c != &s->ctx[v])
-        s->ctx[v] = *c;
-    w->nm = fr_measure(&s->ctx[v], win_cache(s, v), win_n(v));
-    w->have = s->ctx[v].v;
+    win_t *w = wwin(s, v);
+    if (c != wctx(s, v))
+        (*wctx(s, v)) = *c;
+    w->nm = fr_measure(wctx(s, v), win_cache(s, v), win_n(v));
+    w->have = (*wctx(s, v)).v;
     w->valid = 1;
     w->held = 0;
     w->fast_at = 0;
@@ -672,7 +715,7 @@ static void win_built(slot_t *s, int v, const fr_ctx_t *c)   /* a full build is 
  * moved: want changed since the last frame (the settle time starts again). */
 static int win_fast(slot_t *s, int v, int moved, uint32_t now)
 {
-    win_t *w = &s->win[v];
+    win_t *w = wwin(s, v);
     const fr_view_t *t = &s->want[v];
     fr_view_t g;
     float *u;
@@ -697,7 +740,7 @@ static int win_fast(slot_t *s, int v, int moved, uint32_t now)
     if (g.x != w->have.x) {              /* a slide: whole samples (a modulated X: snapped to them) */
         int32_t dx = (int32_t)(g.x - w->have.x);
         float kf;
-        if (is2d && s->ctx[v].ts != 0.0f)   /* (a tilted scanline moves in Y too) */
+        if (is2d && (*wctx(s, v)).ts != 0.0f)   /* (a tilted scanline moves in Y too) */
             return 2;
         step = x_step(&g, n);
         kf = (float)dx / (float)step;
@@ -724,25 +767,25 @@ static int win_fast(slot_t *s, int v, int moved, uint32_t now)
         if (k > 0) {                     /* new[i] = old[i + k]; the last k points are new */
             for (i = 0; i + (uint32_t)k < n; i++)
                 u[i] = u[i + (uint32_t)k];
-            fr_prep(&s->ctx[v], &g);
-            fr_raw_block(&s->ctx[v], u, n - (uint32_t)k, n, n);
+            fr_prep(wctx(s, v), &g);
+            fr_raw_block(wctx(s, v), u, n - (uint32_t)k, n, n);
         } else {                         /* new[i] = old[i + k]; the first -k points are new */
             for (i = n; i-- > (uint32_t)-k;)
                 u[i] = u[i - (uint32_t)-k];
-            fr_prep(&s->ctx[v], &g);
-            fr_raw_block(&s->ctx[v], u, 0, (uint32_t)-k, n);
+            fr_prep(wctx(s, v), &g);
+            fr_raw_block(wctx(s, v), u, 0, (uint32_t)-k, n);
         }
         w->held = 1;                     /* (the placement stays the last full build's until the settle) */
         w->fast_at = now;
         n_slide++;
         if (is_osc(v)) {                 /* new(p) = old(p + k/n): the render glides across it (synth.h) */
-            float *tg = &osc_tag[slot_of(s)][osc_of(v)];
+            float *tg = &osc_tag[osc_of(v)];
             *tg += (float)k / (float)n;
             *tg -= f_floor(*tg);
         }
     } else {                             /* a re-finish: Y and EDGE only act in fr_finish */
-        s->ctx[v].v.y = g.y;
-        s->ctx[v].v.edge = g.edge;
+        (*wctx(s, v)).v.y = g.y;
+        (*wctx(s, v)).v.edge = g.edge;
         n_refin++;
     }
     w->have = g;
@@ -752,9 +795,9 @@ static int win_fast(slot_t *s, int v, int moved, uint32_t now)
 
 static void small_full(slot_t *s, int v)  /* a 256-point window, whole */
 {
-    fr_prep(&s->ctx[v], &s->want[v]);
-    fr_raw_block(&s->ctx[v], win_cache(s, v), 0, SMALL_N, SMALL_N);
-    win_built(s, v, &s->ctx[v]);
+    fr_prep(wctx(s, v), &s->want[v]);
+    fr_raw_block(wctx(s, v), win_cache(s, v), 0, SMALL_N, SMALL_N);
+    win_built(s, v, wctx(s, v));
     win_publish(s, v);
 }
 
@@ -762,7 +805,7 @@ static void job_start(int si, int v)
 {
     slot_t *s = &slot[si];
     fr_prep(&job.c, &s->want[v]);
-    s->win[v].valid = 0;                 /* (the cache is written as it goes) */
+    wwin(s, v)->valid = 0;                 /* (the cache is written as it goes) */
     s->vdirty[v] = 0;
     job.slot = (uint8_t)si;
     job.view = (uint8_t)v;
@@ -856,7 +899,8 @@ static void mod_frame(void)              /* the main loop's matrix destinations,
         if (changed)
             slot_apply(s);
         for (v = 0; v < NVIEW; v++)
-            want_view(s, v);
+            if (has_view(si, v))
+                want_view(s, v);
     }
 }
 
@@ -877,8 +921,8 @@ static int jobs_run(uint32_t budget_ms)
         if (s->vdirty[job.view] || (!view_same(&s->want[job.view], &job.c.v) && job.pos < SYN_TABLE / 2u))
             job.busy = 0;
     }
-    for (i = 0; i < NSLOTS * 2; i++) {   /* the oscillators: fast paths now; a full build, one at a time */
-        int si = (ed_slot + i / 2) % NSLOTS, ov = i & 1 ? V_OSC2 : V_OSC;
+    for (i = 0; i < 2; i++) {            /* the oscillators: fast paths now; a full build, one at a time */
+        int si = FR_SLOT, ov = i & 1 ? V_OSC2 : V_OSC;
         if (job.busy && job.slot == si && job.view == ov)
             continue;
         r = win_fast(&slot[si], ov, moved[si][ov], t0);
@@ -924,7 +968,7 @@ static int jobs_pending(void)
         return 1;
     for (si = 0; si < NSLOTS; si++)
         for (v = 0; v < NVIEW; v++)
-            if (slot[si].vdirty[v] || !slot[si].win[v].valid)
+            if (has_view(si, v) && (slot[si].vdirty[v] || !wwin(&slot[si], v)->valid))
                 return 1;
     return 0;
 }
@@ -1125,7 +1169,19 @@ static int ctl_param(int c)              /* the parameter a control edits now (R
 static uint8_t dst_list[NPARAM];
 static int n_dst;
 
-static void dst_init(void)
+/* a registry value belongs to engine e (section 8.2): the oscillators' pages and WARP are FRACTAL's; DRUMS has no
+ * ARP, SEQ (yet: its own in phase 7d), REC or ENV pages; everything else every engine shares */
+static int par_in_eng(int id, int e)
+{
+    const char *g = REG[id].page;
+    if (t_eq(g, "OSC") || t_eq(g, "OSC2") || t_eq(g, "MIX") || id == P_WARP)
+        return e == ENG_FRACTAL;
+    if (t_eq(g, "ARP") || t_eq(g, "SEQ") || t_eq(g, "REC") || t_eq(g, "ENV1") || t_eq(g, "ENV2"))
+        return e != ENG_DRUMS;
+    return 1;
+}
+
+static void dst_init(int e)              /* the destinations of engine e's slot */
 {
     static const char *const ORDER[] = {"VOICE", "OSC", "OSC2", "MIX", "LFO1", "LFO2", "ARP", "SEQ", "REC", "FX1",
                                         "FX2", "FX3", "ENV1", "ENV2", "HOME", "GLO1", "MATRIX"};
@@ -1133,7 +1189,8 @@ static void dst_init(void)
     n_dst = 0;
     for (k = 0; k < (int)(sizeof ORDER / sizeof ORDER[0]); k++)
         for (i = 0; i < NPARAM; i++)
-            if (REG[i].cls != MOD_NONE && t_eq(REG[i].page, ORDER[k]) && i != P_LDIV && i != P_L2DIV && i != P_DDIV)
+            if (REG[i].cls != MOD_NONE && t_eq(REG[i].page, ORDER[k]) && i != P_LDIV && i != P_L2DIV && i != P_DDIV &&
+                par_in_eng(i, e))
                 dst_list[n_dst++] = (uint8_t)i;
 }
 
@@ -1427,9 +1484,11 @@ static void save_turn(int c, int32_t d)
     int i, n = d < 0 ? -d : d;
     char *nm = fu.sv_name;
     switch (c) {
-    case C_SV_SLOT:
-        fu.sv_slot = (uint8_t)((fu.sv_slot - 1 + d % NPRESETS + NPRESETS) % NPRESETS + 1);
+    case C_SV_SLOT: {
+        int np = eng_npre(eng(ed_slot));
+        fu.sv_slot = (uint8_t)((fu.sv_slot - 1 + d % np + np) % np + 1);
         break;
+    }
     case C_SV_CUR: {
         int k = fu.sv_cur + d;
         fu.sv_cur = (uint8_t)(k < 0 ? 0 : k > PRE_NAME_MAX - 1 ? PRE_NAME_MAX - 1 : k);
@@ -1687,6 +1746,40 @@ static int win_page(int p)               /* an LFO, ARP or SEQ page: a long EDIT
     return PG[p].view >= V_LFO && PG[p].view <= V_SEQ;
 }
 
+/* the edited slot's engine has page p (section 8.1). FRACTAL: all. The stub engines of phase 7a: the shared pages;
+ * EDIT1/EDIT2 only for a window a long EDIT opened (their own EDIT pages come in phases 7b-7d). DRUMS: no ARP, SEQ,
+ * REC or ENV pages (its own sequencer comes in 7d) */
+static int pg_ok(int p)
+{
+    int e = eng(ed_slot);
+    if (e == ENG_FRACTAL)
+        return 1;
+    if (is_edit(p))
+        return p <= PG_EDIT2 && fu.edit_view != V_OSC && is_edit(fu.page);
+    if (e == ENG_DRUMS && ((p >= PG_ARP && p <= PG_REC) || p == PG_ENV1 || p == PG_ENV2))
+        return 0;
+    return 1;
+}
+
+static int ring_step(int p, int32_t d)   /* SELECT: d pages on in the ring, past the ones the engine hasn't */
+{
+    int dir = d < 0 ? -1 : 1, k;
+    int32_t n = d < 0 ? -d : d;
+    while (n-- > 0)
+        for (k = 0; k < NPAGE; k++) {
+            p = (p + dir + NPAGE) % NPAGE;
+            if (pg_ok(p))
+                break;
+        }
+    return p;
+}
+
+static void soon_say(void)               /* the edited slot's engine has no EDIT pages yet */
+{
+    static const char *const WHEN[ENG_N] = {"", "STRING: PHASE 7B", "CHAOS: PHASE 7C", "DRUMS: PHASE 7D"};
+    app_say("EDIT PAGES", WHEN[eng(ed_slot)]);
+}
+
 static void go_page(int p)
 {
     if (is_edit(p) && (!is_edit(fu.page) || p > PG_EDIT2))   /* reached any way but a long EDIT: OSC1 */
@@ -1700,14 +1793,17 @@ static void go_page(int p)
 
 static void group_button(int b)          /* the group's first page; pressed again in the group, its next */
 {
-    int g;
+    int g, k;
     for (g = 0; g < NGROUP; g++)
         if (GROUP[g].button == b) {
-            int p = fu.page;
-            if (p >= GROUP[g].first && p < GROUP[g].first + GROUP[g].n)
-                go_page(GROUP[g].first + (p - GROUP[g].first + 1) % GROUP[g].n);
-            else
-                go_page(GROUP[g].first);
+            int p = fu.page, in = p >= GROUP[g].first && p < GROUP[g].first + GROUP[g].n;
+            int i = in ? p - GROUP[g].first + 1 : 0;
+            for (k = 0; k < GROUP[g].n; k++, i++)   /* (the engine's pages only) */
+                if (pg_ok(GROUP[g].first + i % GROUP[g].n)) {
+                    go_page(GROUP[g].first + i % GROUP[g].n);
+                    return;
+                }
+            app_say(BTN_NAME[b], "NOT IN THIS ENGINE");
             return;
         }
 }
@@ -1716,6 +1812,10 @@ static void group_button(int b)          /* the group's first page; pressed agai
  * or SEQ page opens EDIT1/EDIT2 for that page's window instead (EDIT then turns between those two) */
 static void edit_button(void)
 {
+    if (eng(ed_slot) != ENG_FRACTAL && !(is_edit(fu.page) && fu.edit_view != V_OSC)) {
+        soon_say();                      /* (its own EDIT pages: phases 7b-7d) */
+        return;
+    }
     if (is_edit(fu.page) && fu.edit_view != V_OSC && fu.page <= PG_EDIT2) {
         fu.page = fu.page == PG_EDIT1 ? PG_EDIT2 : PG_EDIT1;   /* (go_page would go back to OSC1) */
         fu.shown = -1;
@@ -1768,17 +1868,17 @@ static void slot_loaded(int si)          /* a slot's working copy replaced: into
     fu.redraw |= RD_ALL;
 }
 
-static int preset_write(int si, int n)   /* slot si's working copy into preset n (1..64): one bank rewritten */
+static int preset_write(int si, int n)   /* slot si's working copy into its engine's preset n: one bank rewritten */
 {
-    int b = (n - 1) / PRE_PER_BANK;
+    int b = (n - 1) / PRE_PER_BANK, e = eng(si);
     if (bu_held)
         return -1;
     slot_to_pre(&slot[si], &pre_tmp);
-    bank_read(b);
+    bank_read(e, b);
     BK->p[(n - 1) % PRE_PER_BANK] = pre_tmp;
-    if (bank_write(b) != 0)
+    if (bank_write(e, b) != 0)
         return -1;
-    names_from_bank(b);
+    names_from_bank(e, b);
     slot[si].preset = (uint8_t)n;
     slot[si].dirty = 0;
     if (si == 0 && migrated)
@@ -1850,7 +1950,10 @@ static void preset_turn(int32_t d, uint32_t now)   /* PRESET: the edited slot's 
         return;
     }
     t = fu.pre_pending ? fu.pre_target : ES->preset;
-    fu.pre_target = (uint8_t)((t - 1 + d % NPRESETS + NPRESETS) % NPRESETS + 1);
+    {
+        int np = eng_npre(eng(ed_slot));
+        fu.pre_target = (uint8_t)((t - 1 + d % np + np) % np + 1);
+    }
     fu.pre_pending = 1;
     fu.pre_at = now;
     fu.warn_until = 0;
@@ -1916,8 +2019,10 @@ static void long_press(int b)
     case B_EDIT:                         /* (only on the EDIT and window pages: has_long) */
         if (win_page(p))
             edit_window();
-        else
+        else if (eng(ed_slot) == ENG_FRACTAL)
             randomize();
+        else
+            soon_say();
         break;
     }
 }
@@ -2023,14 +2128,18 @@ static void input(void)
             continue;
         mult = enc_speed((int)k, d, now);
         if (k == EN_SELECT) {            /* the ring, one page a detent */
-            go_page((int)((fu.page + (d % NPAGE) + NPAGE) % NPAGE));
-        } else if (k == EN_ALGO) {       /* the edited slot */
+            go_page(ring_step(fu.page, d));
+        } else if (k == EN_ALGO) {       /* the edited slot: its engine, colour, pages and destinations */
             char t[24] = "SLOT ", u[8];
             ed_slot = (uint8_t)((ed_slot + (d % NSLOTS) + NSLOTS) % NSLOTS);
             palette_set((uint32_t)slot_theme(ed_slot));
+            dst_init(eng(ed_slot));
+            if (!pg_ok(fu.page))
+                go_page(PG_HOME);
+            fu.mrow = 0;
             t_int(u, ed_slot + 1);
             t_cat(t, u);
-            app_say(t, NSLOTS > 1 ? "" : "4 SLOTS COME IN V2");
+            app_say(t, SYN_ENGINE_NAME[eng(ed_slot)]);
             fu.pre_pending = 0;
             settings_touch();
             fu.redraw |= RD_ALL;
@@ -2150,7 +2259,7 @@ static uint16_t mini_rgb(uint32_t b)     /* the minimap's ramp: dark blue to whi
 
 static void draw_minimap(int v)
 {
-    const fr_view_t *w = ES->win[v].valid ? &ES->win[v].have : &ES->view[v];   /* (what plays) */
+    const fr_view_t *w = wwin(ES, v)->valid ? &wwin(ES, v)->have : &ES->view[v];   /* (what plays) */
     const int32_t mw = 64, mh = 40, x0 = 240 - 64 - 3, y0 = 3;
     float re0, re1, it, ib, wr0, wr1, wim;
     int32_t x, y, sx0, sx1, sy;
@@ -2355,7 +2464,7 @@ static void draw_rec(void)               /* the sequence with its recorded steps
 static void draw_view_area(int v, int dim)
 {
     const int32_t h = MAIN_H, mid = h / 2, amp = h / 2 - 6;
-    const fr_view_t *w = ES->win[v].valid ? &ES->win[v].have : &ES->view[v];
+    const fr_view_t *w = wwin(ES, v)->valid ? &wwin(ES, v)->have : &ES->view[v];
     int is2d = fr_is2d(w->func), steps = v == V_ARP || v == V_SEQ;
     /* the window: its edges, the centre line, quarters */
     hline_dotted(mid, 3, C_DIM);
@@ -2368,7 +2477,7 @@ static void draw_view_area(int v, int dim)
         vline_dotted(120, mid - amp, mid + amp, 3, C_DIM);
         vline_dotted(180, mid - amp, mid + amp, 6, C_LINE);
     }
-    draw_cols(&ES->cols[v], !is2d && !dim,
+    draw_cols(wcols(ES, v), !is2d && !dim,
               v == V_SEQ && pv(ES, P_SSRC)            ? C_DIM   /* RECORD: only GEN steps follow it */
               : v == V_ARP && pv(ES, P_AORDER) >= AM_UP ? C_LINE
               : dim || steps                            ? C_GRAY
@@ -2411,7 +2520,7 @@ static float col_at(const fr_cols_t *cl, float t)   /* a window's value at t (0.
  * MIX crossfades, RING multiplies, PM bends OSC1's phase), OSC2 at its pitch; the mix as the matrix has it now */
 static void draw_mix(void)
 {
-    const fr_cols_t *a = &ES->cols[V_OSC], *b = &ES->cols[V_OSC2];
+    const fr_cols_t *a = wcols(ES, V_OSC), *b = wcols(ES, V_OSC2);
     const int32_t ty = 31, th = 12, mid = 106, amp = 44;
     int mode = pv(ES, P_OMODE);
     float m = (float)pv(ES, P_OMIX) * 0.01f, r = f_exp2((float)pv(ES, P_O2SEMI) * (1.0f / 12.0f));
@@ -2611,6 +2720,16 @@ static void draw_home(void)              /* the preset, large; the scope of the 
         if (ES->dirty)
             cv_text(x + 2, y, f, "*", C_WHITE);
     }
+    if (!syn_engine_live(eng(ed_slot))) {   /* phase 7a: an engine without its voices yet */
+        static const char *const WHEN[ENG_N] = {"", "PHASE 7B", "PHASE 7C", "PHASE 7D"};
+        char m[32] = "";
+        t_cat(m, SYN_ENGINE_NAME[eng(ed_slot)]);
+        t_cat(m, ": SOUND IN ");
+        t_cat(m, WHEN[eng(ed_slot)]);
+        text_centre(SCOPE_Y + 20, &FONT_B, m, C_WHITE);
+        text_centre(SCOPE_Y + 44, &FONT_S, "ALGO: ANOTHER SLOT", C_GRAY);
+        return;
+    }
     draw_scope(SCOPE_Y, SCOPE_H);
 }
 
@@ -2642,7 +2761,7 @@ static void draw_save(void)              /* the name, a letter to a cell, the cu
     t_cat(t, "NOW IN ");
     t_cat(t, u);
     t_cat(t, ": ");
-    name_of(fu.sv_slot, u);
+    name_of(eng(ed_slot), fu.sv_slot, u);
     t_cat(t, u);
     cv_text(8, 78, &FONT_S, t, fu.sv_slot == ES->preset ? C_GRAY : C_AMB);
     text_centre(108, &FONT_B, "PRESS SAVE TO WRITE", C_WHITE);
@@ -2855,7 +2974,7 @@ static void draw_top(void)
     cv_begin(240, TOP_H, C_BLACK);
     /* the right: a dot per slot (its colour, lit while it sounds), the transport, the key and the tempo */
     for (s = NSLOTS - 1; s >= 0; s--) {
-        uint16_t c = fu.sounding >> s & 1u ? PALETTES[slot_theme(s) % NTHEME].c[4] : C_DIM;
+        uint16_t c = fu.sounding >> s & 1u ? PALETTES[slot_theme(s) % NTHEME].c[4] : s == ed_slot ? C_GRAY : C_DIM;
         cv_rect(xr - 4, 9, 4, 4, c);
         xr -= 7;
     }
@@ -2885,7 +3004,7 @@ static void draw_top(void)
         u[2] = 0;
         x = cv_text(x + 6, 3, &FONT_B, u, fu.pre_pending ? C_GRAY : C_AMB) + 6;
         if (fu.pre_pending)
-            name_of(n, t);
+            name_of(eng(ed_slot), n, t);
         else {
             t[0] = 0;
             t_cat(t, ES->name);
@@ -2915,6 +3034,8 @@ static void draw_top(void)
         } else if (fu.page == PG_REC && fu.rec_armed) {
             cv_rect(x + 8, 25, 8, 8, RGB(240, 60, 50));
             cv_text(x + 20, 21, &FONT_S, "ARMED", C_WHITE);
+        } else if (fu.page == PG_HOME) {
+            cv_text(x + 8, 21, &FONT_S, SYN_ENGINE_NAME[eng(ed_slot)], C_WHITE);
         } else if (PG[fu.page].sub) {
             cv_text(x + 8, 21, &FONT_S, PG[fu.page].sub, C_WHITE);
         } else if (v >= 0) {
@@ -3060,7 +3181,7 @@ static void draw_foot(void)
 }
 
 /* ================================================================ contract */
-static int16_t fz_delay[NSLOTS * SYN_DLY_N] PLAT_POOL;   /* each slot's delay line: int16 at 22.05 kHz, 743 ms */
+static int16_t fz_delay[SYN_DLY_TOTAL] PLAT_POOL;        /* the slots' delay lines: int16 at 22.05 kHz, 743/371 ms */
 static float fz_cho[NSLOTS * SYN_CHO_N] PLAT_POOL;       /* each slot's chorus line: 23 ms */
 
 static void midi_out_cb(int s, int on, int note, int vel)   /* the render's notes, to USB: slot s on channel s + 1 */
@@ -3139,12 +3260,14 @@ static void load_all(void)               /* the settings, the names and the slot
     if (first_run) {                     /* the slots start on presets 1..4, drawn now as app_ui_init will draw them */
         rng_seed = rng_state = seed_make();
         factory_bank(0, &rng_state);
-        for (s = 0; s < NSLOTS; s++)
-            if (!(s == 0 && migrated)) {
-                pre_to_slot(&BK->p[s % PRE_PER_BANK], &slot[s]);
-                slot[s].preset = (uint8_t)(s + 1);
-                slot[s].dirty = 0;
-            }
+        if (!migrated) {                 /* the FRACTAL slot on preset 1 */
+            pre_to_slot(&BK->p[0], &slot[FR_SLOT]);
+            slot[FR_SLOT].preset = 1;
+            slot[FR_SLOT].dirty = 0;
+        }
+        for (s = 0; s < NSLOTS; s++)     /* the others: their engine's first (INIT until their banks are made) */
+            if (s != FR_SLOT)
+                slot_from_preset(s, 1);
         for (s = 0; s < PRE_FACTORY; s++) {   /* (the rest read as INIT already: no bank) */
             int i;
             for (i = 0; i < PRE_NAME; i++)
@@ -3165,8 +3288,8 @@ static void load_all(void)               /* the settings, the names and the slot
 void app_init(void)
 {
     int v, s;
-    dst_init();
     load_all();
+    dst_init(eng(ed_slot));
     synth_init(fz_delay, fz_cho);
     for (s = 0; s < NSLOTS; s++) {
         synth_defaults(&syn_par[s]);
@@ -3195,8 +3318,8 @@ static void first_run_make(void)         /* the 16 banks (section 5.3): about a 
     rng_state = rng_seed;
     for (b = 0; b < NBANKS; b++) {
         factory_bank(b, &rng_state);
-        bank_write(b);
-        names_from_bank(b);
+        bank_write(ENG_FRACTAL, b);
+        names_from_bank(ENG_FRACTAL, b);
     }
     banks_made = 1;
     first_run = 0;
@@ -3215,11 +3338,11 @@ static void factory_remake(void)
     rng_seed = rng_state = seed_make();
     for (b = 0; b < PRE_FACTORY / PRE_PER_BANK; b++) {
         factory_bank(b, &rng_state);
-        bank_write(b);
-        names_from_bank(b);
+        bank_write(ENG_FRACTAL, b);
+        names_from_bank(ENG_FRACTAL, b);
     }
     for (s = 0; s < NSLOTS; s++)
-        if (slot[s].preset >= 1 && slot[s].preset <= PRE_FACTORY && !slot[s].dirty) {
+        if (eng(s) == ENG_FRACTAL && slot[s].preset >= 1 && slot[s].preset <= PRE_FACTORY && !slot[s].dirty) {
             slot_from_preset(s, slot[s].preset);
             slot_loaded(s);
         }
@@ -3408,6 +3531,12 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "rec_n"))     /* steps recorded (not GEN) */
         for (int i = *got = 0; i < PRE_STEPS; i++)
             *got += ES->rec[i].note != REC_GEN;
+    else if (!strcmp(what, "engine"))    /* the edited slot's engine (ENG_*) */
+        *got = eng(ed_slot);
+    else if (!strcmp(what, "n_pre"))     /* its engine's presets */
+        *got = eng_npre(eng(ed_slot));
+    else if (!strcmp(what, "slot_bytes"))   /* a slot's working copy and windows in RAM */
+        *got = (int)sizeof(slot_t);
     else if (!strcmp(what, "rec_ties"))  /* SUSTAIN steps */
         for (int i = *got = 0; i < PRE_STEPS; i++)
             *got += ES->rec[i].note == REC_TIE;
@@ -3425,6 +3554,13 @@ int app_expect(const char *what, int *got)
         *got = (int)(fu.scope_pk * 1000.0f);
     else if (!strcmp(what, "theme"))
         *got = slot_theme(ed_slot);
+    else if (!strcmp(what, "themes_differ")) {   /* the four slots' colours all differ */
+        int a, b;
+        for (*got = 1, a = 0; a < NSLOTS; a++)
+            for (b = a + 1; b < NSLOTS; b++)
+                if (slot_theme(a) == slot_theme(b))
+                    *got = 0;
+    }
     else if (!strcmp(what, "name_v1"))
         *got = t_eq(ES->name, "V1 SOUND");
     else if (!strcmp(what, "preset"))    /* the edited slot's preset number */
@@ -3445,7 +3581,7 @@ int app_expect(const char *what, int *got)
     else if (!strncmp(what, "name_", 5) && what[5] >= '0' && what[5] <= '9')   /* name_I: the name's letter I */
         *got = atoi(what + 5) < PRE_NAME ? (int)(unsigned char)ES->name[atoi(what + 5)] : -1;
     else if (!strncmp(what, "pname_", 6))    /* pname_N: preset N's name table entry, its first letter */
-        *got = (int)(unsigned char)pre_names[(atoi(what + 6) - 1) & (NPRESETS - 1)][0];
+        *got = (int)(unsigned char)pre_names[(atoi(what + 6) - 1) % NALLPRE][0];
     else if (!strcmp(what, "sv_slot"))
         *got = fu.sv_slot;
     else if (!strcmp(what, "sv_cur"))
@@ -3522,11 +3658,11 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "n_dst"))
         *got = n_dst;
     else if (!strcmp(what, "held"))      /* the oscillator's placement is held (a slide moved it) */
-        *got = ES->win[V_OSC].held;
+        *got = wwin(ES, V_OSC)->held;
     else if (!strcmp(what, "osc_busy"))  /* a full build of the oscillator is running */
         *got = job.busy;
     else if (!strcmp(what, "osc_have_x"))   /* the built window's X, in table samples from 0 */
-        *got = (int)((int32_t)ES->win[V_OSC].have.x / (int32_t)x_step(&ES->win[V_OSC].have, SYN_TABLE));
+        *got = (int)((int32_t)wwin(ES, V_OSC)->have.x / (int32_t)x_step(&wwin(ES, V_OSC)->have, SYN_TABLE));
     else if (!strcmp(what, "func2"))     /* the second oscillator's function */
         *got = ES->view[V_OSC2].func;
     else if (!strcmp(what, "osc2_noise"))   /* the render's NOISE segments for OSC2 (0: not NOISE) */
@@ -3547,7 +3683,7 @@ int app_expect(const char *what, int *got)
     } else if (!strcmp(what, "rows_max")) {   /* the most matrix rows in a factory preset (presets 1..32) */
         int n, i, r;
         for (*got = 0, n = 0; n < PRE_FACTORY; n++) {
-            bank_read(n / PRE_PER_BANK);
+            bank_read(ENG_FRACTAL, n / PRE_PER_BANK);
             for (r = 0, i = 0; i < PRE_ROWS; i++)
                 r += BK->p[n % PRE_PER_BANK].mtx[i].src != MS_OFF;
             *got = r > *got ? r : *got;

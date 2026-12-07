@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* The sound engine: up to NSLOTS running instruments ("slots"), each with its own mip-mapped fractal wavetable, fractal
- * LFO, clock-stepped fractal arpeggiator and sequencer, drive and delay; one shared pool of voices (each an ADSR and a
- * state-variable low-pass), each voice playing for one slot. One clock (tempo, swing) for every slot.
+/* The sound engine: NSLOTS running instruments ("slots"), each its own engine (docs/PLAN-V2.md section 8: FRACTAL,
+ * STRING, CHAOS, DRUMS), with its fractal LFOs, clock-stepped arpeggiator and sequencer, matrix, drive, chorus and
+ * delay. FRACTAL's voices (each a mip-mapped fractal wavetable, an ADSR and a state-variable filter) are a pool that
+ * plays for the FRACTAL slot. One clock (tempo, swing) for every slot.
  *
  * Threading: synth_render runs in the audio interrupt. The main loop writes syn_par[slot] and syn_clk (whole 32-bit
  * fields), publishes tables by swapping a pointer (syn_set_osc, syn_set_lfo), writes the patterns (syn_pat[slot]), and
@@ -11,7 +12,12 @@
 #include <stdint.h>
 
 #define SYN_SR 44100.0f
-#define NSLOTS 1                       /* running slots (v2 phase 7: 4); everything per slot is indexed [NSLOTS] */
+#define NSLOTS 4                       /* running slots, one engine each; everything per slot is indexed [NSLOTS] */
+/* the engines (section 8.1), and the slot each one is: fixed (Q15). Stored in presets (P_ENGINE): never renumber */
+enum { ENG_FRACTAL, ENG_STRING, ENG_CHAOS, ENG_DRUMS, ENG_N };
+extern const uint8_t SYN_ENGINE[NSLOTS];  /* slot -> ENG_* */
+extern const char *const SYN_ENGINE_NAME[ENG_N];
+int syn_engine_live(int engine);          /* its voices are built (phase 7a: FRACTAL; the others are silent stubs) */
 #define SYN_VOICES 8
 #define SYN_TABLE 1024                 /* the oscillator table's top level */
 #define SYN_LEVELS 8                   /* 1024, 512 .. 8; then the fundamental alone, as a sine */
@@ -135,10 +141,14 @@ extern syn_pattern_t syn_pat[NSLOTS];
 extern volatile syn_status_t syn_st[NSLOTS];
 extern volatile syn_info_t syn_info;
 
-#define SYN_DLY_N 16384u               /* a slot's delay line: int16 at 22.05 kHz, 743 ms */
+#define SYN_DLY_N 16384u               /* slot 1's delay line: int16 at 22.05 kHz, 743 ms */
 #define SYN_DLY_MAX 0.737f             /* seconds */
+#define SYN_DLY_N2 8192u               /* slots 2..4's lines: 371 ms (section 10: the pool) */
+#define SYN_DLY_MAX2 0.368f
+#define SYN_DLY_TOTAL (SYN_DLY_N + (NSLOTS - 1u) * SYN_DLY_N2)
+float syn_dly_max(int slot);           /* the slot's longest delay, seconds */
 #define SYN_CHO_N 1024u                /* a slot's chorus line: float at 44.1 kHz, 23 ms */
-/* delay_buf: NSLOTS lines of SYN_DLY_N int16; cho_buf: NSLOTS lines of SYN_CHO_N floats */
+/* delay_buf: SYN_DLY_TOTAL int16 (slot 1's line, then the others'); cho_buf: NSLOTS lines of SYN_CHO_N floats */
 void synth_init(int16_t *delay_buf, float *cho_buf);
 void synth_defaults(syn_params_t *p);
 void synth_render(int32_t *lr, uint32_t n, float gain);   /* gain: full scale of the 24-bit output */

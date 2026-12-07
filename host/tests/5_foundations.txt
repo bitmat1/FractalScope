@@ -5,7 +5,7 @@ enc PRESET -32
 frames 25
 frames 10
 expect registry 1
-expect nslots 1
+expect nslots 4
 expect slot 0
 # registry values by stable ID: v1's defaults (p0 ATTACK, p29 TEMPO and p33 THEME are global)
 expect p0 24

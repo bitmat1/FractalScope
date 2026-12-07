@@ -17,9 +17,11 @@ onto a fractal function is the oscillator's waveform. It is an app for
   (the plan's Appendix D: a second oscillator with EDIT3/EDIT4/MIX pages, basic shapes, ARP order modes, footer
   modulation tracks, 16-letter names, the EDIT key fix, sound-only RANDOMIZE, SAVE held at power-on remakes presets
   1–32) and fourth request (Appendix E: REC arms with a press and clears to rests with a long one, SUSTAIN steps, the
-  SEQ FUNCTION RECORD) are built and wait for the owner's report. Then phase 7, re-planned by Appendix E as **four
-  different engines**, one per slot: FRACTAL, DRUMS, STRING (Karplus–Strong), CHAOS (strange attractors); the plan's
-  section 8 and its P7a–P7e checklist. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  SEQ FUNCTION RECORD) are built and wait for the owner's report. Phase 7, re-planned by Appendix E as **four
+  different engines**, one per slot in the owner's order: 1 FRACTAL, 2 STRING (Karplus–Strong), 3 CHAOS (strange
+  attractors), 4 DRUMS (the plan's section 8 and its P7a–P7e checklist). **P7a** (the four-slot framework: ALGO,
+  presets and pages per engine, slots 2–4 silent stubs) is built and waits for the owner's report; next is P7b STRING.
+  The pool has only ~16 KB left, so the new engines' buffers go to RAM (plan section 10). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions

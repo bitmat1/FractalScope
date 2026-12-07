@@ -14,6 +14,10 @@ const char *const SYN_KEYS_NAME[KEYS_NMODE] = {"TRANSPOSE", "PLAY"};
 const char *const SYN_ARP_ORDER_NAME[AM_N] = {"FRACTAL", "FRAC CHG", "UP", "DOWN", "UP-DOWN", "CONVERGE", "DIVERGE",
                                               "RANDOM"};
 const char *const SYN_OM_NAME[OM_N] = {"MIX", "RING", "PM"};
+const uint8_t SYN_ENGINE[NSLOTS] = {ENG_FRACTAL, ENG_STRING, ENG_CHAOS, ENG_DRUMS};
+const char *const SYN_ENGINE_NAME[ENG_N] = {"FRACTAL", "STRING", "CHAOS", "DRUMS"};
+int syn_engine_live(int engine) { return engine == ENG_FRACTAL; }
+float syn_dly_max(int slot) { return slot ? SYN_DLY_MAX2 : SYN_DLY_MAX; }
 
 syn_clock_t syn_clk;
 syn_params_t syn_par[NSLOTS];
@@ -53,8 +57,8 @@ typedef struct {                       /* a slot's engine state (the render's ow
     float press;                       /* the keys' pressure, 0..1 (the matrix's PRESS) */
     float agate, sgate;                /* the ARP's and SEQ's gates now (modulated) */
     float glide_from;                  /* the last note's pitch, for the next note's glide (-1: none) */
-    int16_t *dly;                      /* the delay line (SYN_DLY_N at 22.05 kHz), its write place, the pair's first */
-    uint32_t dly_w, dly_odd;
+    int16_t *dly;                      /* the delay line (dly_n at 22.05 kHz), its write place, the pair's first */
+    uint32_t dly_n, dly_w, dly_odd;
     float dly_in, dly_lp;
     float *cho;                        /* the chorus line (SYN_CHO_N), its write place, its LFO */
     uint32_t cho_w;
@@ -186,7 +190,7 @@ static int voice_pick(int s, int note, int src)
 static void voice_on(int s, int note, int vel, int src, int32_t gate_samples, int echo)
 {
     voice_t *v;
-    if (note < 0 || note > 127)
+    if (note < 0 || note > 127 || SYN_ENGINE[s] != ENG_FRACTAL)   /* (the pool is FRACTAL's; stubs are silent) */
         return;
     v = &vc[voice_pick(s, note, src)];
     if (v->stage != ST_IDLE && v->stage < ST_REL) {
@@ -488,9 +492,10 @@ void synth_init(int16_t *delay_buf, float *cho_buf)
     for (s = 0; s < NSLOTS; s++) {
         slot_state_t *t = &ss[s];
         t->osc[0].pub_gap = t->osc[1].pub_gap = 2048.0f;   /* (a first table: the longest fade) */
-        t->dly = delay_buf ? delay_buf + (uint32_t)s * SYN_DLY_N : 0;
+        t->dly_n = s ? SYN_DLY_N2 : SYN_DLY_N;
+        t->dly = delay_buf ? delay_buf + (s ? SYN_DLY_N + (uint32_t)(s - 1) * SYN_DLY_N2 : 0u) : 0;
         t->cho = cho_buf ? cho_buf + (uint32_t)s * SYN_CHO_N : 0;
-        for (i = 0; t->dly && i < SYN_DLY_N; i++)
+        for (i = 0; t->dly && i < t->dly_n; i++)
             t->dly[i] = 0;
         for (i = 0; t->cho && i < SYN_CHO_N; i++)
             t->cho[i] = 0.0f;
@@ -806,7 +811,7 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
     r->dmix = p->dly_on ? f_clamp(p->dly_mix + sm[MD_DMIX], 0.0f, 1.0f) : 0.0f;
     r->dfeed = p->dly_on ? 0.5f : 0.0f;   /* off: nothing new goes in (what is in dies away unheard) */
     r->dfb = f_clamp(p->dly_fb + sm[MD_DFB], 0.0f, 0.95f);
-    r->dtime = f_clamp(p->dly_time + sm[MD_DTIME], 0.01f, SYN_DLY_MAX) * (SYN_SR * 0.5f);   /* in the line's samples */
+    r->dtime = f_clamp(p->dly_time + sm[MD_DTIME], 0.01f, syn_dly_max(s)) * (SYN_SR * 0.5f);   /* in the line's samples */
     {
         float lv = f_clamp(p->level + sm[MD_LEVEL], 0.0f, 2.0f), pan = f_clamp(p->pan + sm[MD_PAN], -1.0f, 1.0f);
         r->gl = lv * (pan > 0.0f ? 1.0f - pan : 1.0f);
@@ -1106,11 +1111,11 @@ static void slot_out(int s, slot_run_t *r, float *outl, float *outr, uint32_t m)
             float rp = (float)t->dly_w - 1.0f + 0.5f * (float)t->dly_odd - r->dtime, fr, in;
             uint32_t i0, i1;
             if (rp < 0.0f)
-                rp += (float)SYN_DLY_N;
+                rp += (float)t->dly_n;
             i0 = (uint32_t)rp;
             fr = rp - (float)i0;
-            i0 &= SYN_DLY_N - 1u;
-            i1 = (i0 + 1u) & (SYN_DLY_N - 1u);
+            i0 &= t->dly_n - 1u;
+            i1 = (i0 + 1u) & (t->dly_n - 1u);
             wet = ((float)dly[i0] + (float)(dly[i1] - dly[i0]) * fr) * (1.0f / 8192.0f);
             t->dly_lp += (wet - t->dly_lp) * 0.45f;   /* each repeat a little darker (and the half rate's images) */
             wet = t->dly_lp;
@@ -1121,7 +1126,7 @@ static void slot_out(int s, slot_run_t *r, float *outl, float *outr, uint32_t m)
             } else {
                 float q = f_clamp(0.5f * (t->dly_in + in) * 8192.0f, -32767.0f, 32767.0f);
                 dly[t->dly_w] = (int16_t)(int32_t)q;
-                t->dly_w = (t->dly_w + 1u) & (SYN_DLY_N - 1u);
+                t->dly_w = (t->dly_w + 1u) & (t->dly_n - 1u);
                 t->dly_odd = 0u;
             }
             if (f_abs(t->dly_lp) < 1e-20f)
@@ -1165,7 +1170,8 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
         for (i = 0; i < m; i++)
             outl[i] = outr[i] = 0.0f;
         for (s = 0; s < NSLOTS; s++) {
-            slot_out(s, &run[s], outl, outr, m);
+            if (syn_engine_live(SYN_ENGINE[s]))   /* (a stub engine: nothing to send through its effects) */
+                slot_out(s, &run[s], outl, outr, m);
             for (int o = 0; o < 2; o++) {   /* the fades move on; at the end the old table is free */
                 osc_state_t *os = &ss[s].osc[o];
                 if (os->prev) {

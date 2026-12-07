@@ -42,6 +42,8 @@ enum {                                   /* the registry IDs: never renumber */
     P_OMIX, P_OMODE, P_O2SEMI, P_O2DET,  /* the MIX page: how much OSC2, how (OM_*), its pitch and detune */
     /* before phase 7: the SEQ's FUNCTION is RECORD (the recorded steps play) or the window's function (all GEN) */
     P_SSRC,
+    /* phase 7a: the engine a preset is for (ENG_*; slot n always runs one engine, synth.h SYN_ENGINE) */
+    P_ENGINE,
     NPARAM
 };
 

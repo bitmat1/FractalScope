@@ -30,9 +30,9 @@ shot glo_lydian_d
 press GLO
 expect page 23
 enc K4 1
-expect theme 3
+expect theme 4
 frames 5
-shot glo_theme_red
+shot glo_theme_mono
 # save on the SAVE page, change, reboot: the saved settings come back
 expect dirty 1
 press SAVE
@@ -49,7 +49,7 @@ reboot
 frames 12
 expect func 0
 expect page 0
-expect theme 3
+expect theme 4
 expect p38 1
 shot after_reboot
 # MIDI in plays (and the voices free up after)

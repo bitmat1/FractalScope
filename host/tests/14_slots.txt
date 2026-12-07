@@ -1,0 +1,114 @@
+# Phase 7a (docs/PLAN-V2.md section 8): four slots, an engine each (1 FRACTAL, 2 STRING, 3 CHAOS, 4 DRUMS). ALGO
+# picks the slot: its colour, its pages, its presets (FRACTAL 64, the others 16) and its matrix destinations. The
+# engines after FRACTAL are silent stubs until phases 7b-7d.
+frames 10
+expect nslots 4
+expect slot 0
+expect engine 0
+expect n_pre 64
+expect n_dst 96
+expect themes_differ 1
+# slot 2: STRING, on its first preset (INIT), its own colour
+enc ALGO 1
+expect slot 1
+expect engine 1
+expect p132 1
+expect n_pre 16
+expect preset 1
+expect name_init 1
+expect page 0
+atmost n_dst 90
+frames 5
+shot slot2_home
+# no EDIT pages yet: EDIT says so; SELECT steps past them (LFO2 SET 16, GLO1 22, GLO2 23)
+press EDIT
+expect page 0
+enc SELECT -1 slow
+expect page 23
+enc SELECT -1 slow
+expect page 22
+enc SELECT -1 slow
+expect page 16
+# a long EDIT on its LFO page edits that window (EDIT1 / EDIT2)
+press LFO
+expect page 13
+long EDIT
+expect page 17
+expect edit_view 1
+press EDIT
+expect page 18
+frames 5
+shot slot2_lfo_edit2
+press EDIT
+expect page 17
+# keys play the edited slot: STRING's stub is silent
+press HOME
+key 7 down 100
+frames 10
+expect voices 0
+key 7 up
+frames 5
+# MIDI channel 1 plays slot 1 (FRACTAL) whichever slot is edited
+midi on 60 100
+frames 10
+expect voices 1
+midi off 60
+frames 60
+# slot 4: DRUMS: no ARP, SEQ, REC or ENV pages (its sequencer comes in 7d)
+enc ALGO 2
+expect slot 3
+expect engine 3
+press ARP
+expect page 0
+press ENV
+expect page 0
+enc SELECT 1 slow
+expect page 1
+enc SELECT 1 slow
+expect page 7
+frames 5
+shot slot4_fx1
+# its presets wrap at 16; a quick save writes DRUMS' own bank (object 29: presets 13-16)
+press HOME
+enc PRESET -1
+frames 25
+expect preset 16
+long SAVE
+frames 5
+expect saves_29 1
+expect saves_2 1
+# the slot and its preset come back after a power cut
+reboot
+frames 10
+expect slot 3
+expect engine 3
+expect preset 16
+# back to slot 1: FRACTAL as it was; a latched chord keeps sounding while slot 2 is edited
+enc ALGO 1
+expect slot 0
+expect engine 0
+expect n_dst 96
+press GLO
+enc K4 1
+expect p45 1
+key 7 down 100
+key 11 down 100
+key 14 down 100
+frames 10
+key 7 up
+key 11 up
+key 14 up
+frames 10
+expect voices 3
+enc ALGO 1
+expect slot 1
+key 4 down 100
+frames 10
+key 4 up
+frames 10
+expect voices 3
+frames 5
+shot slot2_while_slot1_plays
+long HOME
+frames 60
+expect voices 0
