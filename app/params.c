@@ -11,14 +11,24 @@ static const char *const OFF_ON[] = {"OFF", "ON"};
 static const char *const FTYPE_NAME[] = {"LOW", "HIGH", "BAND", "NOTCH", "PEAK", "LOW24"};
 static const char *const CTYPE_NAME[] = {"CHORUS", "FLANGER"};
 static const char *const RETRIG_NAME[] = {"FREE", "NOTE", "FIRST"};
+static const char *const EXC_NAME[] = {"OSC1", "OSC2"};   /* P_SEXC: the window that plucked the string */
 static const char *const SSRC_NAME[] = {"WINDOW", "RECORD"};   /* P_SSRC: shown as the SEQ window's FUNCTION */
 #define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
+static const char *const XTYPE_NAME[XT_N] = {"FUZZ", "FOLD", "CRUSH"};
+static const char *const SPK_NAME[SPK_N] = {"STEREO", "MONO", "MONO INV"};
+static const char *const CH_NAME[17] = {"OFF", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
+                                        "14", "15", "16"};   /* GLO4 MIDI: a slot's channel */
 
 /* An entry: R(id, name, page, lo, hi, def, rlo, rhi, coarse, fmt, cls, scope, list). The random ranges are a first
  * guess, for phase 2 (factory presets) to tune; NR = no random range (always the default). */
 #define R(id, ...) [id] = {id, __VA_ARGS__}
 #define NR 1, 0
+const uint8_t PW_OSCN[4] = {PW_OSC, PW_OSC2, PW_OSC3, PW_OSC4};
+const int16_t P_OLEV[4] = {P_OLEV1, P_OMIX, P_OLEV3, P_OLEV4};
+const int16_t P_OPIT[4] = {P_OPIT1, P_O2SEMI, P_OPIT3, P_OPIT4};
+const int16_t P_ODET[4] = {P_ODET1, P_O2DET, P_ODET3, P_ODET4};
+const int16_t P_OMOD[4] = {-1, P_OMODE, P_OMODE3, P_OMODE4};
 const param_t REG[NPARAM] = {
     R(P_ATK, "ATTACK", "ENV1", 0, 127, 24, 0, 60, 8, F_TIME, MOD_V, SC_PRESET, 0),
     R(P_DEC, "DECAY", "ENV1", 0, 127, 85, 30, 110, 8, F_TIME, MOD_V, SC_PRESET, 0),
@@ -51,9 +61,10 @@ const param_t REG[NPARAM] = {
     R(P_SCALE, "SCALE", "GLO1", 0, NSCALES - 1, 1, NR, 1, F_LIST, MOD_S, SC_PRESET, SCALE_NAME),
     R(P_ROOT, "ROOT", "GLO1", 0, 11, 0, 0, 11, 1, F_LIST, MOD_S, SC_PRESET, NOTE_NAME),
     R(P_TEMPO, "TEMPO", "GLO1", 30, 300, 120, NR, 16, F_BPM, MOD_NONE, SC_GLOBAL, 0),
-    R(P_KLOCK, "KEY LOCK", "GLO2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_KLOCK, "KEY LOCK", "ARP", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_SWING, "SWING", "GLO2", 0, 100, 0, NR, 4, F_PCT, MOD_NONE, SC_GLOBAL, 0),
-    R(P_VOICES, "VOICES", "GLO2", 1, SYN_VOICES, SYN_VOICES, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_VOICES, "VOICES", "OLD", 1, SYN_VOICES, SYN_VOICES, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* (Appendix H:
+                                                                                         always the whole pool) */
     R(P_THEME, "THEME", "GLO2", 0, NTHEME - 1, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, THEME_NAME),
     R(P_OCT, "OCTAVE", "HOME", -3, 3, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     /* the on/off states (section 4.1). Defaults: INIT's (ARP, SEQ, delay, chorus off); a v1 sound turns SEQ and
@@ -68,7 +79,7 @@ const param_t REG[NPARAM] = {
     R(P_LFO1_ON, "LFO1", "LFO1", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_LFO2_ON, "LFO2", "LFO2", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_SCALE_ON, "SCALE", "GLO1", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    R(P_LATCH, "LATCH", "GLO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_LATCH, "LATCH", "ARP", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     /* phase 2: HOME's values (effect in phase 3; LEVEL stays 80 in factory presets and RANDOMIZE) and the matrix's
      * virtual destinations (phase 4: PITCH in semitones, AMP a gain, WARP v1's phase distortion) */
     R(P_LEVEL, "LEVEL", "HOME", 0, 100, 80, NR, 8, F_PCT, MOD_V, SC_PRESET, 0),
@@ -78,7 +89,7 @@ const param_t REG[NPARAM] = {
     R(P_AMP, "AMP", "VOICE", 0, 200, 100, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
     R(P_WARP, "WARP", "VOICE", -100, 100, 0, NR, 1, F_PCT, MOD_V, SC_VIRT, 0),
     /* the windows' values, for the matrix (phase 4) and the footer: the ranges are the editing steps phase 3 sets */
-#define WIN(w, pg) \
+#define WIN(w, pg, nf) \
     R(P_WIN(w, WF_ZOOM), "ZOOM", pg, 0, 384, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
     R(P_WIN(w, WF_X), "X", pg, -512, 512, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
     R(P_WIN(w, WF_Y), "Y", pg, -256, 256, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
@@ -86,8 +97,10 @@ const param_t REG[NPARAM] = {
     R(P_WIN(w, WF_MORPH), "MORPH", pg, 0, FR_MORPH_MAX, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
     R(P_WIN(w, WF_MORPH2), "MORPH2", pg, 0, FR_MORPH_MAX, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
     R(P_WIN(w, WF_EDGE), "EDGE", pg, 0, FR_NEDGE - 1, FR_FOLD, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_EDGE_NAME), \
-    R(P_WIN(w, WF_FUNC), "FUNCTION", pg, 0, FR_NFUNC - 1, FR_WEIER, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_SHORT)
-    WIN(PW_OSC, "OSC"), WIN(PW_LFO1, "LFO1"), WIN(PW_LFO2, "LFO2"), WIN(PW_ARP, "ARP"), WIN(PW_SEQ, "SEQ"),
+    R(P_WIN(w, WF_FUNC), "FUNCTION", pg, 0, (nf) - 1, FR_WEIER, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_SHORT)
+    /* (an oscillator's FUNCTION: every function; an LFO's, ARP's or SEQ's: not the live ones) */
+    WIN(PW_OSC, "OSC1", FR_NFUNC), WIN(PW_LFO1, "LFO1", FR_NWIN), WIN(PW_LFO2, "LFO2", FR_NWIN),
+    WIN(PW_ARP, "ARP", FR_NWIN), WIN(PW_SEQ, "SEQ", FR_NWIN),
     /* phase 3 */
     R(P_FTYPE, "TYPE", "FX1", 0, 5, 0, NR, 1, F_LIST, MOD_S, SC_PRESET, FTYPE_NAME),
     R(P_DSYNC, "SYNC", "FX2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
@@ -115,37 +128,38 @@ const param_t REG[NPARAM] = {
     /* phase 5 */
     R(P_AORDER, "MODE", "ARP", 0, AM_N - 1, AM_FRACTAL, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ARP_ORDER_NAME),
     /* the second oscillator */
-    WIN(PW_OSC2, "OSC2"),
-#undef WIN
-    R(P_OMIX, "MIX", "MIX", 0, 100, 0, 0, 70, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_OMODE, "MODE", "MIX", 0, OM_N - 1, OM_MIX, 0, OM_N - 1, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_OM_NAME),
-    R(P_O2SEMI, "PITCH", "MIX", -24, 24, 0, NR, 4, F_SEMI, MOD_V, SC_PRESET, 0),
-    R(P_O2DET, "DETUNE", "MIX", -50, 50, 0, 0, 12, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
+    WIN(PW_OSC2, "OSC2", FR_NFUNC),
+    /* (Appendix G: OSC2's LEVEL, MODE, PITCH, DETUNE) */
+    R(P_OMIX, "LEVEL", "OSC2", 0, 100, 0, 0, 70, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_OMODE, "MODE", "OSC2", 0, OM_N - 1, OM_MIX, 0, OM_N - 1, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_OM_NAME),
+    R(P_O2SEMI, "PITCH", "OSC2", -24, 24, 0, NR, 4, F_SEMI, MOD_V, SC_PRESET, 0),
+    R(P_O2DET, "DETUNE", "OSC2", -50, 50, 0, 0, 12, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
     R(P_SSRC, "SOURCE", "SEQ", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SSRC_NAME),
     R(P_ENGINE, "ENGINE", "HOME", 0, ENG_N - 1, ENG_FRACTAL, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ENGINE_NAME),
-    /* phase 7b: STRING */
-    R(P_SDECAY, "DECAY", "STRING", 0, 127, 70, 40, 110, 8, F_RING, MOD_V, SC_PRESET, 0),
-    R(P_SDAMP, "DAMP", "STRING", 0, 100, 40, 5, 85, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_SPOS, "POSITION", "STRING", 0, 100, 25, 5, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_SSTIFF, "STIFF", "STRING", 0, 100, 0, 0, 30, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_SNOISE, "NOISE", "EXCITE", 0, 100, 10, 0, 50, 8, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_SBOW, "BOW", "BODY", 0, 100, 0, NR, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_SBODY, "BODY", "BODY", 0, 100, 30, 0, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_SSIZE, "SIZE", "BODY", 0, 100, 50, 0, 100, 8, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_SSPREAD, "SPREAD", "BODY", 0, 100, 50, 20, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_STRUM, "STRUM", "STRUM", 0, 100, 0, NR, 8, F_STRUM, MOD_NONE, SC_PRESET, 0),
-    R(P_STROKE, "STROKE", "STRUM", 0, STK_N - 1, STK_DOWN, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_STROKE_NAME),
-    R(P_SCHORD, "CHORD", "STRUM", 0, CHD_N - 1, CHD_NOTE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_CHORD_NAME),
-    R(P_SRING, "RING", "STRUM", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    /* phase 7c: CHAOS */
-    R(P_CSYS, "SYSTEM", "ATTRACTOR", 0, 3, 0, 0, 3, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_CSYS_NAME),
-    R(P_CCHAOS, "CHAOS", "ATTRACTOR", 0, 1000, 100, 0, 1000, 16, F_PERMIL, MOD_V, SC_PRESET, 0),
-    R(P_CSHAPE, "SHAPE", "ATTRACTOR", 0, 100, 50, 20, 80, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_CVIEW, "VIEW", "ATTRACTOR", 0, 100, 0, 0, 100, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_CLOCK, "LOCK", "ORBIT", 0, 100, 70, 50, 100, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_CSYNC, "SYNC", "ORBIT", 0, 16, 0, NR, 1, F_TURNS, MOD_NONE, SC_PRESET, 0),
-    R(P_CFOLD, "FOLD", "ORBIT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_CDRIFT, "DRIFT", "ORBIT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    /* phase 7b: STRING (Appendix G: "OLD", not used but by an old preset's loading; the strum is ARP STRUM's) */
+    R(P_SDECAY, "DECAY", "OLD", 0, 127, 70, NR, 8, F_RING, MOD_NONE, SC_PRESET, 0),
+    R(P_SDAMP, "DAMP", "OLD", 0, 100, 40, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_SPOS, "POSITION", "OLD", 0, 100, 25, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_SSTIFF, "STIFF", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_SNOISE, "NOISE", "OLD", 0, 100, 10, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_SBOW, "BOW", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_SBODY, "BODY", "OLD", 0, 100, 30, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_SSIZE, "SIZE", "OLD", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_SSPREAD, "SPREAD", "OLD", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_STRUM, "STRUM", "ARP", 0, 100, 0, NR, 8, F_STRUM, MOD_NONE, SC_PRESET, 0),
+    R(P_STROKE, "STROKE", "ARP", 0, STK_N - 1, STK_DOWN, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_STROKE_NAME),
+    R(P_SCHORD, "CHORD", "ARP", 0, CHD_N - 1, CHD_NOTE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_CHORD_NAME),
+    R(P_SRING, "RING", "ARP", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    /* phase 7c: CHAOS ("OLD") */
+    /* Appendix H: DIST and COMP (phase 7c's CHAOS IDs). Their draws: pre_randomize */
+    R(P_XTYPE, "TYPE", "FX4", 0, XT_N - 1, XT_FUZZ, NR, 1, F_LIST, MOD_NONE, SC_PRESET, XTYPE_NAME),
+    R(P_XAMT, "AMOUNT", "FX4", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_XTONE, "TONE", "FX4", 0, 100, 70, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_XMIX, "MIX", "FX4", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_KAMT, "AMOUNT", "FX5", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_KATK, "ATTACK", "FX5", 0, 100, 41, NR, 8, F_CATK, MOD_NONE, SC_PRESET, 0),
+    R(P_KREL, "RELEASE", "FX5", 0, 100, 51, NR, 8, F_CREL, MOD_NONE, SC_PRESET, 0),
+    R(P_KMIX, "MIX", "FX5", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
     /* phase 7d: DRUMS, each track (the page: the track's name, for the matrix's DEST) */
     R(P_DTUNE0 + 0, "TUNE", "KICK", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
     R(P_DTUNE0 + 1, "TUNE", "SNARE", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
@@ -219,6 +233,91 @@ const param_t REG[NPARAM] = {
     R(P_DROT0 + 5, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 6, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 7, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    /* Appendix F: the layers of slots 1-3's voices ("OLD") */
+    R(P_LFRAC, "FRACTAL", "OLD", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_LSTR, "STRING", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_LCHA, "CHAOS", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_MCHD, "DRUMS", "GLO4", 0, 16, 10, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),   /* (Appendix J: was FEED) */
+    R(P_STRSEMI, "STR PITCH", "OLD", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),
+    R(P_CHASEMI, "CHA PITCH", "OLD", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),
+    R(P_SEXC, "EXCITE", "OLD", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, EXC_NAME),
+    /* Appendix F: DRUMS, each track's SHAPE and COLOR (bipolar ones: 0 is the sound as phase 7d made it) */
+    R(P_DSWP0 + 0, "SWEEP", "KICK", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 1, "SWEEP", "SNARE", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 2, "SWEEP", "CLAP", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 3, "SWEEP", "C-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 4, "SWEEP", "O-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 5, "SWEEP", "TOM", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 6, "SWEEP", "PERC", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 7, "SWEEP", "FRACTAL", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 0, "BEND", "KICK", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 1, "BEND", "SNARE", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 2, "BEND", "CLAP", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 3, "BEND", "C-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 4, "BEND", "O-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 5, "BEND", "TOM", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 6, "BEND", "PERC", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 7, "BEND", "FRACTAL", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 0, "SNAP", "KICK", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 1, "SNAP", "SNARE", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 2, "SNAP", "CLAP", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 3, "SNAP", "C-HAT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 4, "SNAP", "O-HAT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 5, "SNAP", "TOM", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 6, "SNAP", "PERC", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 7, "SNAP", "FRACTAL", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 0, "NOISE", "KICK", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 1, "NOISE", "SNARE", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 2, "NOISE", "CLAP", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 3, "NOISE", "C-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 4, "NOISE", "O-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 5, "NOISE", "TOM", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 6, "NOISE", "PERC", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 7, "NOISE", "FRACTAL", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 0, "ATTACK", "KICK", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 1, "ATTACK", "SNARE", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 2, "ATTACK", "CLAP", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 3, "ATTACK", "C-HAT", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 4, "ATTACK", "O-HAT", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 5, "ATTACK", "TOM", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 6, "ATTACK", "PERC", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 7, "ATTACK", "FRACTAL", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 0, "VELO", "KICK", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 1, "VELO", "SNARE", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 2, "VELO", "CLAP", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 3, "VELO", "C-HAT", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 4, "VELO", "O-HAT", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 5, "VELO", "TOM", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 6, "VELO", "PERC", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 7, "VELO", "FRACTAL", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    /* Appendix G: OSC3 and OSC4's windows, and each oscillator's LEVEL, PITCH, DETUNE and MODE */
+#undef WIN
+#define WIN(w, pg) \
+    R(P_WIN(w, WF_ZOOM), "ZOOM", pg, 0, 384, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_X), "X", pg, -512, 512, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_Y), "Y", pg, -256, 256, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_DETAIL), "DETAIL", pg, 0, FR_DETAIL_MAX, FR_DETAIL_DEFAULT, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_MORPH), "MORPH", pg, 0, FR_MORPH_MAX, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_MORPH2), "MORPH2", pg, 0, FR_MORPH_MAX, 0, NR, 16, F_NUM, MOD_T, SC_VIEW, 0), \
+    R(P_WIN(w, WF_EDGE), "EDGE", pg, 0, FR_NEDGE - 1, FR_FOLD, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_EDGE_NAME), \
+    R(P_WIN(w, WF_FUNC), "FUNCTION", pg, 0, FR_NFUNC - 1, FR_WEIER, NR, 1, F_LIST, MOD_T, SC_VIEW, FR_SHORT)
+    WIN(PW_OSC3, "OSC3"), WIN(PW_OSC4, "OSC4"),
+#undef WIN
+    R(P_OLEV1, "LEVEL", "OSC1", 0, 100, 100, 60, 100, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_OPIT1, "PITCH", "OSC1", -24, 24, 0, NR, 4, F_SEMI, MOD_V, SC_PRESET, 0),
+    R(P_ODET1, "DETUNE", "OSC1", -50, 50, 0, NR, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
+    R(P_OLEV3, "LEVEL", "OSC3", 0, 100, 0, 0, 50, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_OPIT3, "PITCH", "OSC3", -24, 24, 0, NR, 4, F_SEMI, MOD_V, SC_PRESET, 0),
+    R(P_ODET3, "DETUNE", "OSC3", -50, 50, 0, 0, 12, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
+    R(P_OMODE3, "MODE", "OSC3", 0, OM_N - 1, OM_MIX, 0, OM_N - 1, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_OM_NAME),
+    R(P_OLEV4, "LEVEL", "OSC4", 0, 100, 0, 0, 40, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_OPIT4, "PITCH", "OSC4", -24, 24, 0, NR, 4, F_SEMI, MOD_V, SC_PRESET, 0),
+    R(P_ODET4, "DETUNE", "OSC4", -50, 50, 0, 0, 12, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
+    R(P_OMODE4, "MODE", "OSC4", 0, OM_N - 1, OM_MIX, 0, OM_N - 1, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_OM_NAME),
+    R(P_SPEAKER, "SPEAKER", "GLO3", 0, SPK_N - 1, SPK_STEREO, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, SPK_NAME),
+    R(P_MCH1, "SLOT 1", "GLO4", 0, 16, 1, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
+    R(P_MCH2, "SLOT 2", "GLO4", 0, 16, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
+    R(P_MCH3, "SLOT 3", "GLO4", 0, 16, 3, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
 };
 #undef R
 #undef NR
@@ -230,6 +329,8 @@ static float lfohz_of(int p) { return 0.05f * f_exp2((float)p / 14.6f); }   /* 0
 static float dms_of(int p) { return 10.0f + 3.6f * (float)p; }              /* 10 .. 737 ms (0..202) */
 static float ring_of(int p) { return 0.1f * f_exp2((float)p / 16.6f); }     /* STRING's DECAY: 0.1 .. 20 s */
 /* STRING's STRUM: 0 off, 1..100 -> 2 .. 60 ms from one string to the next (seconds) */
+static float catk_of(int p) { return 0.0001f * f_exp2((float)p * 0.08966f); }   /* 0.1 .. 50 ms (0..100) */
+static float crel_of(int p) { return 0.02f * f_exp2((float)p * 0.05644f); }     /* 20 ms .. 1 s (0..100) */
 static float strum_of(int p) { return p > 0 ? 0.002f * f_exp2((float)(p - 1) * (4.907f / 99.0f)) : 0.0f; }
 
 /* --------------------------------------------------------------- text */
@@ -262,6 +363,12 @@ static int t_eq(const char *a, const char *b)
     while (*a && *a == *b)
         a++, b++;
     return *a == *b;
+}
+
+/* a page of FRACTAL's own values (slots 1-3, Appendix F): the oscillators, the layers, the string, the attractor */
+static int par_layer_page(const char *g)   /* the FRACTAL engine's own values (its oscillators') */
+{
+    return t_eq(g, "OSC1") || t_eq(g, "OSC2") || t_eq(g, "OSC3") || t_eq(g, "OSC4");
 }
 
 static void t_fix(char *b, float v, int dec, int sign)   /* fixed point, dec decimals */
@@ -366,6 +473,13 @@ void par_fmt(int id, int v, char *o)
         else
             t_cat(o, "OFF");
         break;
+    case F_CATK:
+    case F_CREL: {
+        float ms = (d->fmt == F_CATK ? catk_of(v) : crel_of(v)) * 1000.0f;
+        t_fix(o, ms, ms < 10.0f ? 1 : 0, 0);
+        t_cat(o, " MS");
+        break;
+    }
     case F_PERMIL:
         t_fix(o, (float)v * 0.1f, 1, 0);
         t_cat(o, "%");

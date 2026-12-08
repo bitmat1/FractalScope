@@ -6,6 +6,7 @@ usb_product = "FRACTAL FM-1"
 o2 = ["dsp/*.c"]               # the DSP (fractals, voices, scales) at -O2, apart from the unity build
 words = "words.tsv"
 backup = true                  # the presets and settings to a file and back over USB (tools/fm1_backup.py)
+headphones = true              # the jack read (plat_headphones): GLO3 SPEAKER applies only to the speaker
 # the site and firmware.json (a release build needs every one of these)
 author = "bitmat1"
 repo = "https://github.com/bitmat1/FractalFm1"
@@ -14,5 +15,5 @@ screenshot = "docs/img/screen.png"
 tagline = "four instruments made of fractals and chaos"
 licence = "MPL-2.0"
 credits = "Built on fm1-base and felucca-bsp."
-description = "Fractal synthesis for the FM-1, four instruments at once, one per slot: FRACTAL, whose waveform is a window onto a fractal function (Weierstrass, Takagi, Cantor, Riemann, Mandelbrot, Julia, Burning Ship) you zoom and pan with the knobs; STRING, strings plucked by a fractal; CHAOS, strange attractors played in tune; DRUMS, eight synthesized drums on a fractal and Euclidean step sequencer. 64 presets, a modulation matrix, filter, delay and chorus, and fractal LFOs, arpeggiator and sequencer that keep every note in key."
+description = "Fractal synthesis for the FM-1, four instruments at once, one per slot. Slots 1-3: four oscillators a voice, each a window onto a fractal (Weierstrass, Takagi, Cantor, Riemann, Mandelbrot, Julia, Burning Ship) you zoom and pan, a simple shape, a hand-drawn ETCHSKETCH wave, a plucked STRING or a CHAOS attractor in tune, mixed, ring- or phase-modulated or fed into each other. Slot 4: DRUMS, eight synthesized drums on a fractal and Euclidean sequencer. 32 presets a slot, a modulation matrix, filter, distortion, compressor, delay and chorus, and fractal LFOs, arpeggiator and sequencer in key."
 tags = ["synth", "drum-machine", "sequencer", "generative"]

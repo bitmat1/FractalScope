@@ -4,9 +4,11 @@
 #include "fmath.h"
 
 const char *const FR_NAME[FR_NFUNC] = {"WEIERSTRASS", "TAKAGI", "CANTOR", "RIEMANN", "FBM", "MANDELBROT", "JULIA",
-                                       "BURNING SHIP", "SINE", "TRIANGLE", "SAW", "SQUARE", "STAIRS", "NOISE"};
+                                       "BURNING SHIP", "SINE", "TRIANGLE", "SAW", "SQUARE", "STAIRS", "NOISE", "ETCHSKETCH",
+                                       "STRING", "CHAOS"};
 const char *const FR_SHORT[FR_NFUNC] = {"WEIER", "TAKAGI", "CANTOR", "RIEMANN", "FBM", "MANDEL", "JULIA", "SHIP",
-                                        "SINE", "TRI", "SAW", "SQUARE", "STAIRS", "NOISE"};
+                                        "SINE", "TRI", "SAW", "SQUARE", "STAIRS", "NOISE", "SKETCH", "STRING",
+                                        "CHAOS"};
 const char *const FR_EDGE_NAME[FR_NEDGE] = {"FOLD", "CLIP", "WRAP"};
 
 /* the starting window of each function: x, y, zoom, morph, morph2 */
@@ -25,21 +27,54 @@ static const struct { uint32_t x; float y; int16_t zoom; uint16_t morph, morph2;
     {0x00000000u, 0.0f, 0, 0, 0},      /* SQUARE: 50 % */
     {0x00000000u, 0.0f, 0, 150, 0},    /* STAIRS: 4 steps */
     {0x00000000u, 0.0f, 0, 500, 0},    /* NOISE: 67 values a period */
+    {0x00000000u, 0.0f, 0, 0, 0},      /* SKETCH: (fr_defaults draws a sine) */
+    {0x40000000u, 0.0f, 0, 600, 400},  /* STRING: plucked a quarter along, 2.4 s, a little damped */
+    {0x20000000u, 0.0f, 0, 250, 200},  /* CHAOS: period 2, mostly x */
 };
-static const float RE_OFF[FR_NFUNC] = {0, 0, 0, 0, 0, -0.75f, 0.0f, -0.5f, 0, 0, 0, 0, 0, 0};
+static const float RE_OFF[FR_NFUNC] = {0, 0, 0, 0, 0, -0.75f, 0.0f, -0.5f, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 int fr_is2d(int func) { return func >= FR_MANDEL && func <= FR_SHIP; }
-int fr_is_basic(int func) { return func >= FR_SINE && func < FR_NFUNC; }
+int fr_is_basic(int func) { return func >= FR_SINE && func <= FR_SKETCH; }
+int fr_is_live(int func) { return func == FR_STRING || func == FR_CHAOS; }
 
 const char *fr_morph_name(int func, int second)
 {
-    static const char *const M1[] = {"BEND", "SKEW", "SYNC", "PWM", "STEPS", "RATE"};
+    static const char *const M1[] = {"BEND", "SKEW", "SYNC", "PWM", "STEPS", "RATE", "DECAY", "CHAOS"};
+    if (fr_is_live(func))
+        return second ? (func == FR_STRING ? "DAMP" : "SHAPE") : M1[func - FR_STRING + 6];
+    if (func == FR_SKETCH)               /* (Appendix J: EDIT2's K1 and K2 draw a new one or start again) */
+        return second ? "RESET" : "RANDOM";
     if (!fr_is_basic(func))
         return 0;
     if (second)
         return func == FR_NOISE ? "SEED" : "FOLD";
     return M1[func - FR_SINE];
 }
+
+const char *fr_ctl_name(int func, int wf)
+{
+    static const char *const S[4] = {"-", "POSITION", "DRIVE", "PLUCK"}, *const C[4] = {"-", "SEED", "DRIVE",
+                                                                                       "TEXTURE"};
+    static const char *const K[4] = {"PEN X", "PEN Y", "SMOOTH", "SHAKE"};
+    if (func == FR_SKETCH)
+        return wf >= 0 && wf <= 3 ? K[wf] : "-";   /* (MORPH, MORPH2, EDGE: nothing) */
+    if (wf < 0 || wf > 3)
+        return 0;
+    return func == FR_STRING ? S[wf] : func == FR_CHAOS ? C[wf] : 0;
+}
+
+static float x_turns(const fr_view_t *v) { return (float)(v->x >> 8) * (1.0f / 16777216.0f); }
+float fr_str_decay(const fr_view_t *v)   /* MORPH: 0.1 .. 20 s */
+{
+    return 0.1f * f_exp2(7.644f * (float)(v->morph > FR_MORPH_MAX ? FR_MORPH_MAX : v->morph) * 0.001f);
+}
+float fr_str_pos(const fr_view_t *v)     /* X: 0 .. 0.5 .. 0 turns along, as a triangle (X wraps) */
+{
+    float t = x_turns(v);
+    return f_clamp(t <= 0.5f ? t : 1.0f - t, 0.02f, 0.5f);
+}
+float fr_seed(const fr_view_t *v) { return x_turns(v); }
+float fr_drive(const fr_view_t *v) { return 1.0f + 0.5f * f_min(f_abs(v->y), 8.0f); }
 
 static uint32_t noise_segs(float m) { return 4u + (uint32_t)(m * m * 252.0f); }   /* MORPH 0..1: 4 .. 256 */
 uint32_t fr_noise_segs(const fr_view_t *v)
@@ -51,14 +86,89 @@ int fr_zoom_max(int func)
 {
     /* how deep a window still holds detail: the phase sums are exact, but the sum of the terms is a float, so the
      * depth ends where the window's height (width^H) nears the float resolution of the function's value */
-    static const uint8_t OCT[FR_NFUNC] = {24, 16, 12, 16, 20, 12, 12, 12, 6, 6, 6, 6, 6, 6};
+    static const uint8_t OCT[FR_NFUNC] = {24, 16, 12, 16, 20, 12, 12, 12, 6, 6, 6, 6, 6, 6, 0, 0, 0};
     return (int)OCT[func < FR_NFUNC ? func : 0] * FR_ZOOM_PER_OCT;
+}
+
+static int clampi_s(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+/* ETCHSKETCH: the points in the window's first 16 bytes, two to a byte */
+static uint8_t *sk_bytes(fr_view_t *v) { return (uint8_t *)v; }
+int fr_sk_get(const fr_view_t *v, int i)
+{
+    uint8_t b = ((const uint8_t *)v)[(i & (FR_SK_N - 1)) >> 1];
+    return i & 1 ? b >> 4 : b & 15;
+}
+void fr_sk_set(fr_view_t *v, int i, int lv)
+{
+    uint8_t *b = &sk_bytes(v)[(i & (FR_SK_N - 1)) >> 1];
+    lv = lv < 0 ? 0 : lv >= FR_SK_LV ? FR_SK_LV - 1 : lv;
+    *b = (uint8_t)(i & 1 ? (*b & 15) | lv << 4 : (*b & 0xF0) | lv);
+}
+void fr_sk_pen(fr_view_t *v, int dx, int dy)
+{
+    int c = v->detail % FR_SK_N, lv = fr_sk_get(v, c);
+    while (dx) {                         /* across: each column passed takes the pen's level (the period wraps) */
+        c = (c + (dx > 0 ? 1 : FR_SK_N - 1)) % FR_SK_N;
+        fr_sk_set(v, c, lv);
+        dx += dx > 0 ? -1 : 1;
+    }
+    fr_sk_set(v, c, lv + dy);
+    v->detail = (uint8_t)c;
+}
+void fr_sk_shake(fr_view_t *v)
+{
+    int i;
+    for (i = 0; i < FR_SK_N; i++) {
+        int lv = fr_sk_get(v, i), d = 2 * lv - (FR_SK_LV - 1);   /* (2 x from the middle, 7.5) */
+        d -= d > 0 ? (d + 3) / 4 : d < 0 ? -((-d + 3) / 4) : 0;
+        fr_sk_set(v, i, (d + FR_SK_LV - 1 + (d > 0)) / 2);
+    }
+}
+void fr_sk_smooth(fr_view_t *v, int d) { v->rsv = (uint8_t)clampi_s((int)v->rsv + d, 0, 2); }
+void fr_sk_draw(fr_view_t *v, int shape)
+{
+    int i;
+    for (i = 0; i < FR_SK_N; i++)
+        fr_sk_set(v, i, shape ? FR_SK_LV / 2 : (int)(7.5f + 7.49f * f_sin_turn((float)i / (float)FR_SK_N) + 0.5f));
+    v->detail = 0;
+    v->rsv = 2;
+}
+
+void fr_sk_random(fr_view_t *v, uint32_t *rng)
+{
+    /* 3 to 8 random levels spaced around the period, joined by cosine curves (it wraps), then the pen's levels */
+    float lv[8];
+    int n, i;
+    *rng = *rng * 1664525u + 1013904223u;
+    n = 3 + (int)((*rng >> 24) % 6u);
+    for (i = 0; i < n; i++) {
+        *rng = *rng * 1664525u + 1013904223u;
+        lv[i] = (float)(*rng >> 8) * (1.0f / 16777216.0f);
+    }
+    for (i = 0; i < FR_SK_N; i++) {
+        float t = (float)i * (float)n / (float)FR_SK_N, f = t - f_floor(t);
+        int a = (int)t % n, b = (a + 1) % n;
+        float w = 0.5f - 0.5f * f_cos_turn(0.5f * f), y = lv[a] + (lv[b] - lv[a]) * w;
+        fr_sk_set(v, i, (int)(y * (float)(FR_SK_LV - 1) + 0.5f));
+    }
 }
 
 void fr_defaults(fr_view_t *v, int func)
 {
     if (func < 0 || func >= FR_NFUNC)
         func = 0;
+    if (func == FR_SKETCH) {             /* (its bytes are the drawing: none of the others) */
+        uint8_t e = v->edge < FR_NEDGE ? v->edge : FR_FOLD;
+        v->func = FR_SKETCH;
+        fr_sk_draw(v, 0);
+        v->edge = e;
+        return;
+    }
+    if (v->func == FR_SKETCH) {          /* from a drawing: its bytes were no detail */
+        v->detail = FR_DETAIL_DEFAULT;
+        v->rsv = 0;
+        v->rsv2 = 0;
+    }
     v->func = (uint8_t)func;
     v->x = DEF[func].x;
     v->y = DEF[func].y;
@@ -113,6 +223,16 @@ void fr_prep(fr_ctx_t *c, const fr_view_t *v)
     c->v = *v;
     if (c->v.func >= FR_NFUNC)
         c->v.func = 0;
+    if (c->v.func == FR_SKETCH) {        /* the drawing: its points as -1..1 (none of the clamps below: its bytes) */
+        c->is2d = c->live = 0;
+        c->basic = 1;
+        c->width = 1.0f;
+        c->hexp = 1.0f;
+        c->oct = (int)(c->v.rsv > 2 ? 2 : c->v.rsv);   /* SMOOTH */
+        for (n = 0; n < FR_SK_N; n++)
+            c->ramp[n] = (float)(2 * fr_sk_get(&c->v, n) - (FR_SK_LV - 1)) * (1.0f / (float)(FR_SK_LV - 1));
+        return;
+    }
     if (c->v.zoom < 0)
         c->v.zoom = 0;
     if (c->v.zoom > fr_zoom_max(c->v.func))
@@ -130,6 +250,7 @@ void fr_prep(fr_ctx_t *c, const fr_view_t *v)
     c->width = f_exp2(-zo);
     c->is2d = fr_is2d(c->v.func);
     c->basic = fr_is_basic(c->v.func);
+    c->live = fr_is_live(c->v.func);
     c->hexp = 1.0f;
     c->oct = 1;
     c->oct2 = 0;
@@ -232,6 +353,39 @@ void fr_prep(fr_ctx_t *c, const fr_view_t *v)
         c->oct = (int)noise_segs(m);
         c->seed0 = (uint32_t)(m2 * 15.0f + 0.5f) * 0x632BE5ABu + 0x1234567u;
         break;
+    case FR_STRING:                    /* the picture: the string's shape as plucked, at POSITION */
+        c->cR = fr_str_pos(&c->v);
+        break;
+    case FR_CHAOS: {                   /* the picture: about two turns of the orbit (synth.c's flow, after 8 to
+                                          settle), 160 points from a turn's start */
+        float cc = 2.0f + 4.5f * m, a2 = 0.1f + 0.2f * (float)c->v.detail * 0.01f, x = -1.0f - 6.0f * fr_seed(&c->v);
+        float y = 0.0f, z = 0.05f, h = 0.02f, yl = 0.0f, pk = 1e-6f, mean = 0.0f;
+        int turns = 0, i = 0, k, steps = 0;
+        while (i < FR_RIEMANN_MAX && steps < 40000) {   /* (40000: a bound, should the orbit not turn) */
+            float e;
+            x += h * (-y - z);
+            y += h * (x + a2 * y);
+            e = h * (x - cc);
+            z = e < 0.0f ? (z + h * 0.2f) / (1.0f - e) : z + h * 0.2f + z * e;
+            steps++;
+            if (yl < 0.0f && y >= 0.0f)
+                turns++;
+            yl = y;
+            if (turns >= 8 && !(steps & 3))   /* (about 314 steps a turn: 2 turns in 160) */
+                c->ramp[i++] = x + m2 * (0.6f * z - x);
+        }
+        for (k = i; k < FR_RIEMANN_MAX; k++)
+            c->ramp[k] = i ? c->ramp[i - 1] : 0.0f;
+        for (k = 0; k < FR_RIEMANN_MAX; k++)
+            mean += c->ramp[k] * (1.0f / FR_RIEMANN_MAX);
+        for (k = 0; k < FR_RIEMANN_MAX; k++) {
+            c->ramp[k] -= mean;
+            pk = f_max(pk, f_abs(c->ramp[k]));
+        }
+        for (k = 0; k < FR_RIEMANN_MAX; k++)
+            c->ramp[k] /= pk;
+        break;
+    }
     default: {                         /* 2-D */
         float tilt = 0.0f;
         c->re_w = 4.0f * c->width;
@@ -381,6 +535,26 @@ float fr_raw(const fr_ctx_t *c, float u)
     uint32_t xq;
     float s = 0.0f;
     int n;
+    if (c->v.func == FR_SKETCH) {      /* the drawing, point i at i/32 of the period: steps, lines or curves */
+        float q = f_clamp(u + 0.5f, 0.0f, 0.99999f) * (float)FR_SK_N, t, a, b;
+        n = (int)q;
+        t = q - (float)n;
+        a = c->ramp[n];
+        b = c->ramp[(n + 1) & (FR_SK_N - 1)];
+        if (c->oct == 0)
+            return a;
+        if (c->oct == 2)
+            t = t * t * (3.0f - 2.0f * t);
+        return a + (b - a) * t;
+    }
+    if (c->live) {                     /* a picture across the window (X and ZOOM are the function's own) */
+        float p = f_clamp(u + 0.5f, 0.0f, 0.99999f);
+        if (c->v.func == FR_STRING)
+            return p < c->cR ? 2.0f * p / c->cR - 1.0f : 2.0f * (1.0f - p) / (1.0f - c->cR) - 1.0f;
+        p *= (float)(FR_RIEMANN_MAX - 1);
+        n = (int)p;
+        return c->ramp[n] + (c->ramp[n + 1 < FR_RIEMANN_MAX ? n + 1 : n] - c->ramp[n]) * (p - (float)n);
+    }
     if (c->is2d) {
         float d = u * c->re_w;
         return value_at(c, c->re_c + d * c->tc, c->im + d * c->ts);
@@ -450,7 +624,7 @@ fr_norm_t fr_measure(const fr_ctx_t *c, const float *raw, uint32_t n)
     fr_norm_t nm = {0.0f, 1.0f};
     uint32_t i;
     float s = 0.0f, s2 = 0.0f;
-    if (c->is2d || c->basic || !n)       /* (a basic shape: its own -1..1) */
+    if (c->is2d || c->basic || c->live || !n)   /* (a basic shape, a live one: its own -1..1) */
         return nm;
     for (i = 0; i < n; i++)
         s += raw[i];
@@ -467,6 +641,10 @@ float fr_window(const fr_ctx_t *c, float raw, const fr_norm_t *nm)
 {
     if (c->is2d)
         return raw;
+    if (c->v.func == FR_SKETCH)        /* (its Y bytes are the drawing) */
+        return raw;
+    if (c->live)                       /* Y: the DRIVE into EDGE */
+        return raw * fr_drive(&c->v);
     return (raw - nm->mean) / nm->height - c->v.y;
 }
 

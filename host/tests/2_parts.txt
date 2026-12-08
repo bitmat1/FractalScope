@@ -1,15 +1,15 @@
 # The LFO, the arpeggiator and the sequencer, each with its own fractal window; the scale keeps them in key.
-# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
-enc PRESET -32
+# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -16
 frames 25
 frames 10
 # LFO1: its window, then its settings (K3 DEPTH and K4 DEST until the matrix)
 press LFO
-expect page 13
+expect page 23
 frames 10
 shot lfo_window
 press LFO
-expect page 14
+expect page 24
 enc K3 20
 enc K4 -1 slow
 frames 5
@@ -45,11 +45,9 @@ expect page 3
 shot arp_settings
 long ARP
 expect p35 0
-# SEQ: on with a long press; a melody in key from its window; PLAY starts the transport
+# SEQ: a melody in key from its window; PLAY starts the slot's sequence (Appendix H: no long SEQ)
 press SEQ
-expect page 4
-long SEQ
-expect p36 1
+expect page 5
 frames 5
 press PLAY
 expect seq 1
@@ -67,34 +65,34 @@ enc K4 2
 frames 60
 shot seq_window_new
 press SEQ
-expect page 5
+expect page 6
 shot seq_settings
 press PLAY
 expect seq 0
-# EDIT always opens the oscillator; a long EDIT on a window's page edits that window (the SEQ's, the LFO's),
-# and EDIT then steps between its EDIT1 and EDIT2
+# SEL always opens the oscillator; a long SEL on a window's page edits that window (the SEQ's, the LFO's),
+# and SEL then steps between its EDIT1 and EDIT2
 press SEQ
-press EDIT
-expect page 17
+press SEL
+expect page 13
 expect edit_view 0
 press SEQ
-long EDIT
-expect page 17
+long SEL
+expect page 13
 expect edit_view 4
 shot edit_seq
-press EDIT
-expect page 18
+press SEL
+expect page 14
 expect edit_view 4
-press EDIT
-expect page 17
+press SEL
+expect page 13
 expect edit_view 4
 press LFO
-press EDIT
-expect page 17
+press SEL
+expect page 13
 expect edit_view 0
 press LFO
-long EDIT
+long SEL
 expect edit_view 1
 press HOME
-press EDIT
+press SEL
 expect edit_view 0

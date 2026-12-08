@@ -1,7 +1,7 @@
 # v2 phase 3: the effects (docs/PLAN-V2.md sections 6.1-6.3). host/fx_check.py measures the recordings: the filter
 # types against the bypassed filter, and the chorus's stereo.
-# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
-enc PRESET -32
+# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -16
 frames 25
 frames 5
 # a steady tone: no attack, full sustain
@@ -10,7 +10,7 @@ enc K1 -60
 enc K3 60
 # FX1: the reference, the filter bypassed (A3: 220 Hz)
 press FX
-expect page 7
+expect page 8
 long FX
 expect p37 0
 rec fx_bypass
@@ -57,7 +57,7 @@ enc K4 -5
 expect ftype 0
 # FX2: the delay on; TIME 226 ms; SYNC on: 1/8 at 120 BPM = 250 ms; 1/2 (1 s) halved to fit = 500 ms
 press FX
-expect page 8
+expect page 9
 long FX
 expect p38 1
 expect dly_ms 226
@@ -87,7 +87,7 @@ frames 90
 recstop 0.005
 # FX3: the chorus on: left and right differ
 press FX
-expect page 9
+expect page 10
 long FX
 expect p39 1
 frames 5

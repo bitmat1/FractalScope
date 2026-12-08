@@ -1,0 +1,231 @@
+# Appendix H (docs/PLAN-V2.md): DIST (FX4) and COMP (FX5), the SPEAKER (GLO3), the four slots' levels (GLO2), LATCH (a
+# long HOME; turned off: the slot silent at once), PLAY per slot (a second slot started joins the first in step), and a
+# delay's tail heard out after the notes (the render skips a silent slot only once its effects are quiet).
+# host/extras_check.py measures the recordings.
+frames 10
+enc PRESET 16 slow
+frames 25
+expect preset 17
+# a dry sound: the filter open, ENV1 holding
+press FX
+enc K1 60
+enc K2 -60
+enc K3 -60
+press ENV
+enc K1 -60
+enc K3 60
+rec x_dry
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.005
+# FX4 DIST: FUZZ, FOLD and CRUSH at full AMOUNT, TONE open
+press FX
+press FX
+press FX
+press FX
+expect page 11
+enc K2 30
+expect p147 100
+enc K3 30
+expect p148 100
+frames 5
+shot fx4_dist
+expect dim_FX 0
+rec x_fuzz
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.005
+enc K1 1 slow
+expect p146 1
+frames 5
+shot fx4_fold
+rec x_fold
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.005
+enc K1 1 slow
+expect p146 2
+frames 5
+shot fx4_crush
+rec x_crush
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.005
+# MIX 0: dry again
+enc K4 -30
+expect p149 0
+rec x_distmix0
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.005
+enc K2 -30
+expect p147 0
+enc K4 30
+# FX5 COMP: velocity 120 then 30, without and with (AMOUNT 100: -30 dB, 8:1): the soft note comes up to the loud one
+press FX
+expect page 12
+rec x_vel_dry
+key 7 down 120
+frames 40
+key 7 up
+frames 20
+key 7 down 30
+frames 40
+key 7 up
+frames 20
+recstop 0.002
+enc K1 30
+expect p150 100
+frames 5
+shot fx5_comp
+rec x_vel_comp
+key 7 down 120
+frames 40
+shot fx5_comp_loud
+key 7 up
+frames 20
+key 7 down 30
+frames 40
+key 7 up
+frames 20
+recstop 0.002
+enc K1 -30
+expect p150 0
+# HOME PAN hard left: the left channel only (headphones: the jack in)
+jack in
+press HOME
+enc K2 -60
+expect p47 -50
+frames 5
+rec x_left
+key 7 down 100
+frames 40
+key 7 up
+frames 20
+recstop 0.002
+expect speaker 0
+# GLO3 SPEAKER (the jack out): MONO, both channels the mix; MONO INV, the right inverted; the jack in: stereo again
+jack out
+press GLO
+press GLO
+press GLO
+expect page 32
+enc K2 1 slow
+expect p308 1
+frames 2
+expect speaker 1
+frames 5
+shot glo3_speaker
+rec x_mono
+key 7 down 100
+frames 40
+key 7 up
+frames 20
+recstop 0.002
+enc K2 1 slow
+expect p308 2
+frames 2
+expect speaker 2
+rec x_monoinv
+key 7 down 100
+frames 40
+key 7 up
+frames 20
+recstop 0.002
+jack in
+frames 2
+expect speaker 0
+enc K2 -2 slow
+expect p308 0
+jack out
+press HOME
+enc K2 50 slow
+expect p47 0
+# GLO2 SLOTS: each slot's LEVEL (its HOME's), turned from here
+press GLO
+press GLO
+expect page 31
+expect slev_0 80
+expect slev_1 80
+enc K2 -10 slow
+expect slev_1 70
+expect slev_0 80
+frames 5
+shot glo2_slots
+enc ALGO 1
+expect slot 1
+expect p46 70
+enc ALGO -1
+expect slot 0
+enc K2 10 slow
+expect slev_1 80
+# LATCH (Appendix J: a long HOME with keys held) holds the chord after the keys go up; a long HOME with none held
+# turns it off and the slot is silent at once
+press HOME
+key 7 down 100
+key 11 down 100
+key 14 down 100
+frames 10
+long HOME
+expect p45 1
+key 7 up
+key 11 up
+key 14 up
+frames 20
+expect snotes_0 3
+long HOME
+expect p45 0
+frames 2
+expect snotes_0 0
+frames 60
+expect voices 0
+# PLAY: the edited slot's sequence only; slot 4's started later joins slot 1's in step; PLAY again stops each
+press HOME
+press PLAY
+frames 2
+expect seq_0 1
+expect seq_3 0
+frames 37
+enc ALGO 3
+expect slot 3
+press PLAY
+frames 1
+expect seq_3 1
+expect seq_0 1
+expect sstep_3 5
+expect sstep_0 5
+press PLAY
+frames 2
+expect seq_3 0
+expect seq_0 1
+enc ALGO 1
+expect slot 0
+press PLAY
+frames 2
+expect seq_0 0
+frames 60
+# a delay's tail: a short note, the delay at full feedback and mix; the tail goes on after the voice is free
+press FX
+press FX
+expect page 9
+long FX
+expect p38 1
+enc K2 30
+enc K3 30
+rec x_tail
+key 7 down 100
+frames 6
+key 7 up
+frames 180
+recstop 0.001
+expect voices 0

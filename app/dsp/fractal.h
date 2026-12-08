@@ -15,13 +15,25 @@
  * periodic like the fractals, but placed as they are: the window's height is the shape's own -1..1, so y offsets it.
  * MORPH is each shape's own parameter (fr_morph_name); MORPH2 folds it (NOISE: picks one of 16 noises). DETAIL does
  * nothing for them. NOISE holds random values for (4..256) segments a period; the oscillator plays it as fresh noise
- * at that rate (fr_noise_segs), the LFO, ARP and SEQ windows as stepped random values. */
+ * at that rate (fr_noise_segs), the LFO, ARP and SEQ windows as stepped random values.
+ *
+ * The live functions (Appendix G: STRING, CHAOS, after the shapes) are an oscillator's only: the voice plays them
+ * (synth.c), so the window shows a picture of each (the pluck's shape; two turns of the orbit) and its values are the
+ * function's own: STRING MORPH DECAY, MORPH2 DAMP, X POSITION, DETAIL PLUCK; CHAOS MORPH CHAOS, MORPH2 SHAPE, X SEED,
+ * DETAIL TEXTURE; for both Y is the DRIVE into the EDGE and ZOOM does nothing (fr_ctl_name).
+ *
+ * ETCHSKETCH (Appendix G) is a waveform drawn with two knobs, as on an Etch A Sketch: 32 points of 16 levels across
+ * the period, a pen at one of them. It is kept in the window's own bytes (its first 16: the points, 4 bits each;
+ * detail: the pen's column; rsv: SMOOTH), so a drawing is stored, copied and recalled as any window is; its X, Y,
+ * ZOOM, MORPH and MORPH2 are not numbers then (fr_sk_*: never read them as such). */
 #pragma once
 #include <stdint.h>
 
 enum { FR_WEIER, FR_TAKAGI, FR_CANTOR, FR_RIEMANN, FR_FBM, FR_MANDEL, FR_JULIA, FR_SHIP,
-       FR_SINE, FR_TRI, FR_SAW, FR_SQUARE, FR_STAIRS, FR_NOISE, FR_NFUNC };
+       FR_SINE, FR_TRI, FR_SAW, FR_SQUARE, FR_STAIRS, FR_NOISE, FR_SKETCH, FR_STRING, FR_CHAOS,
+       FR_NFUNC };
 #define FR_NFRACTAL FR_SINE            /* the fractals: 0 .. FR_NFRACTAL - 1 */
+#define FR_NWIN FR_STRING              /* the functions an LFO, ARP or SEQ window may have (not the live ones) */
 enum { FR_FOLD, FR_CLIP, FR_WRAP, FR_NEDGE };
 
 #define FR_ZOOM_PER_OCT 16             /* zoom steps per octave (v1: 4) */
@@ -46,7 +58,7 @@ typedef struct {                       /* v2's window (docs/PLAN-V2.md section 6
 
 typedef struct {                       /* a view, prepared for evaluation */
     fr_view_t v;
-    int is2d, basic;                   /* a 2-D function; a basic shape */
+    int is2d, basic, live;             /* a 2-D function; a basic shape; a live one (STRING, CHAOS) */
     float width;                       /* window width, in periods (1-D) */
     float hexp;                        /* the Hoelder exponent (shown; the height is measured) */
     int oct;                           /* terms / octaves / levels */
@@ -82,6 +94,25 @@ extern const char *const FR_EDGE_NAME[FR_NEDGE];
 
 int fr_is2d(int func);
 int fr_is_basic(int func);             /* SINE .. NOISE */
+int fr_is_live(int func);              /* STRING, CHAOS: an oscillator's, played by the voice */
+#define FR_SK_N 32                     /* ETCHSKETCH: its points */
+#define FR_SK_LV 16                    /* ... and each one's levels */
+int fr_sk_get(const fr_view_t *v, int i);         /* point i's level, 0 .. FR_SK_LV - 1 */
+void fr_sk_set(fr_view_t *v, int i, int lv);
+void fr_sk_pen(fr_view_t *v, int dx, int dy);     /* the pen moved: dx columns (drawing at its level), dy levels */
+void fr_sk_shake(fr_view_t *v);        /* each point a quarter of the way to the middle (the drawing fades) */
+void fr_sk_smooth(fr_view_t *v, int d);           /* SMOOTH: 0 steps, 1 lines, 2 curves */
+void fr_sk_draw(fr_view_t *v, int shape);         /* a starting drawing: 0 a sine, 1 flat (pen at column 0) */
+void fr_sk_random(fr_view_t *v, uint32_t *rng);   /* a random drawing: a few levels joined by curves (Appendix J) */
+/* a window value's name for the function (wf: params.h WF_ZOOM 0, WF_X 1, WF_Y 2, WF_DETAIL 3), 0: the usual, "-":
+ * it does nothing */
+const char *fr_ctl_name(int func, int wf);
+/* a live function's values, as the voice takes them: STRING's DECAY (seconds), POSITION (turns, 0.02..0.5); CHAOS's
+ * SEED (0..1); both: DRIVE (the gain into EDGE, 1..5) */
+float fr_str_decay(const fr_view_t *v);
+float fr_str_pos(const fr_view_t *v);
+float fr_seed(const fr_view_t *v);
+float fr_drive(const fr_view_t *v);
 const char *fr_morph_name(int func, int second);   /* MORPH's (second: MORPH2's) name for the function, 0: the usual */
 uint32_t fr_noise_segs(const fr_view_t *v);        /* NOISE: random values a period (0: not NOISE) */
 int fr_zoom_max(int func);

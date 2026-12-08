@@ -1,14 +1,15 @@
-# The oscillator: a fractal window played at the pitch of the held notes. Its window is edited on the EDIT pages:
+# The oscillator: a fractal window played at the pitch of the held notes. Its window is edited on the SEL pages:
 # EDIT1 K1 ZOOM, K2 X, K3 Y, K4 DETAIL; EDIT2 K1 MORPH, K3 EDGE, K4 FUNCTION.
-# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
-enc PRESET -32
+# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -16
 frames 25
 frames 20
 expect page 0
 expect func 0
 shot home
-press EDIT
-expect page 17
+# SEL: EDIT1 (Appendix H)
+press SEL
+expect page 13
 expect edit_view 0
 shot osc_weierstrass
 rec osc_chord
@@ -42,9 +43,9 @@ enc K1 -1 slow
 expect zoom 63
 enc K1 1 slow
 expect zoom 64
-# EDIT again: EDIT2, every function in turn (K4), a note on each
-press EDIT
-expect page 18
+# SEL again: EDIT2, every function in turn (K4), a note on each
+press SEL
+expect page 14
 expect edit_view 0
 enc K4 1
 frames 12
@@ -69,17 +70,14 @@ frames 40
 key 7 up
 frames 30
 recstop 0.01
-# EDIT steps EDIT1, EDIT2, EDIT3, EDIT4, MIX: four presses from EDIT2 back to EDIT1
-press EDIT
-press EDIT
-press EDIT
-press EDIT
-expect page 17
+# SELECT back from EDIT2 to EDIT1
+enc SELECT -1 slow
+expect page 13
 enc K1 6
 enc K3 -2
 frames 20
 shot osc_mandel_zoomed
-press EDIT
+press SEL
 enc K4 1
 frames 20
 shot osc_julia
@@ -87,7 +85,8 @@ enc K4 1
 frames 20
 expect func 7
 shot osc_ship
-# the basic shapes after the fractals: SINE, TRIANGLE, SAW, SQUARE, STAIRS, NOISE; then round to WEIERSTRASS
+# the basic shapes after the fractals: SINE, TRIANGLE, SAW, SQUARE, STAIRS, NOISE; then ETCHSKETCH, STRING, CHAOS
+# (Appendix G) and round to WEIERSTRASS
 enc K4 1
 frames 12
 expect func 8
@@ -114,11 +113,24 @@ expect func 13
 shot osc_noise
 enc K4 1
 frames 12
+expect func 14
+shot osc_sketch
+enc K4 1
+frames 12
+expect func 15
+shot osc_string
+enc K4 1
+frames 12
+expect func 16
+shot osc_chaos
+enc K4 1
+frames 12
 expect func 0
 # MORPH and EDGE on EDIT2, DETAIL on EDIT1
 enc K1 5
 enc K3 1 slow
-press EDIT
+enc SELECT -1 slow
+expect page 13
 enc K4 -3 slow
 frames 12
 shot osc_morph_detail_clip

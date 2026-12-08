@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Checks on 17_chaos's recordings (docs/PLAN-V2.md section 8.5): CHAOS's pitch at low CHAOS (LOCK on), a period
-doubling an octave down, LFO1 sweeping CHAOS without a gap, SYNC repeating the orbit, every system at both ends of
-CHAOS sounding."""
+"""Checks on 17_chaos's recordings (docs/PLAN-V2.md Appendix G): CHAOS's pitch at low CHAOS, a period doubling an
+octave down, LFO1 sweeping CHAOS without a gap, every corner of CHAOS, SHAPE and TEXTURE sounding."""
 import sys, wave
 import numpy as np
 
@@ -25,15 +24,6 @@ def peak(fr, sp, f, width):
 
 def db(x):
     return 20 * np.log10(x + 1e-12)
-
-def best_corr(x, a, b, lag_lo, lag_hi):  # the highest normalised correlation of x with itself lag samples on
-    seg = x[int(a * SR):int(b * SR)]
-    best = -1.0
-    for lag in range(int(lag_lo), int(lag_hi) + 1):
-        u, v = seg[:-lag], seg[lag:]
-        c = np.dot(u, v) / (np.sqrt(np.dot(u, u) * np.dot(v, v)) + 1e-12)
-        best = max(best, c)
-    return best
 
 d = sys.argv[1]
 fails = 0
@@ -58,12 +48,7 @@ x = load(f"{d}/ch_sweep.wav")
 lv = [np.sqrt(np.mean(x[i:i + 2205] ** 2)) for i in range(int(0.1 * SR), int(4.9 * SR), 2205)]
 report("ch_sweep", min(lv) > 0.01 and np.all(np.isfinite(x)), f"quietest 50 ms {min(lv):.4f} rms over 4.8 s")
 
-T = SR / C4
-cs, cf = best_corr(load(f"{d}/ch_sync.wav"), 0.3, 0.7, 3.5 * T, 4.5 * T), \
-    best_corr(load(f"{d}/ch_free.wav"), 0.3, 0.7, 3.5 * T, 4.5 * T)
-report("ch_sync", cs > 0.9 and cs > cf + 0.05, f"repeats after 4 turns: {cs:.3f} (SYNC OFF {cf:.3f})")
-
-for name in ["ch_r0", "ch_r1", "ch_r1_c7", "ch_l0", "ch_l1", "ch_t0", "ch_t1", "ch_h0", "ch_h1"]:
+for name in ["ch_r0", "ch_r1", "ch_r1_c7", "ch_s0", "ch_s1", "ch_t0", "ch_t1"]:
     x = load(f"{d}/{name}.wav")
     r = np.sqrt(np.mean(x[int(0.1 * SR):int(0.4 * SR)] ** 2))
     fr, sp = spectrum(x, 0.1, 0.4)

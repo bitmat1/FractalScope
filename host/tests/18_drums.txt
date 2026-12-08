@@ -1,19 +1,24 @@
-# Phase 7d (docs/PLAN-V2.md section 8.6): DRUMS, slot 4. Eight synthesized drums, one voice each, and a sequencer of 8
-# tracks x 32 steps, each track its own steps (RECORD), the GROOVE window above DENSITY or DENSITY's share spread
-# evenly (EUCLID). Its factory kits, the pads, the choke, the pages, step and real-time recording, and recordings for
-# host/drum_check.py (each drum decays, the drums differ, the open hat choked).
+# Phase 7d (docs/PLAN-V2.md section 8.6) and Appendix F: DRUMS, slot 4. Eight synthesized drums, one voice each, and a
+# sequencer of 8 tracks x 32 steps, each track its own steps (RECORD), the GROOVE window above DENSITY or DENSITY's
+# share spread evenly (EUCLID). Its 16 factory kits, the pads, the choke, the pages (EDIT1 KIT, EDIT2 MIX, EDIT3 SHAPE,
+# EDIT4 COLOR), step and real-time recording, and recordings for host/drum_check.py (each drum decays, the drums
+# differ, the open hat choked, SWEEP, SNAP, BEND, NOISE, ATTACK and VELO each change the kick as they should).
 frames 10
 enc ALGO 3
 expect slot 3
 expect engine 3
-expect n_pre 16
-# its factory set, made because the store had no DRUMS bank: 1 BASIC BEAT .. 8 JULIA SHUFFLE, then INIT
+expect n_pre 32
+# its factory set, made because the store had no bank: the 16 kits' patterns twice over, their sounds and names drawn
+# (Appendix H; objects 26..29, 30..33)
 expect preset 1
-expect pname_97 66
-expect pname_104 74
-expect pname_105 73
+atleast pname_97 65
+atmost pname_97 90
+atleast pname_113 65
+atmost pname_113 90
 expect saves_26 1
 expect saves_29 1
+expect saves_30 1
+expect saves_33 1
 expect p36 1
 expect dpat_0_0 2
 expect dpat_0_4 1
@@ -109,9 +114,9 @@ frames 2
 key 3 up
 frames 82
 recstop 0.00002
-# EDIT1 KIT and EDIT2 MIX: TRACK picks the drum the knobs edit
-press EDIT
-expect page 17
+# EDIT1 KIT and EDIT2 MIX: TRACK picks the drum the knobs edit (EDIT3 and EDIT4 too)
+press SEL
+expect page 13
 expect dtrack 3
 enc K1 -3
 expect dtrack 0
@@ -121,26 +126,108 @@ key 0 down 120
 frames 3
 shot drums_kit
 key 0 up
-press EDIT
-expect page 18
+press SEL
+expect page 14
 enc K3 -10 slow
 expect p186 -10
 frames 3
 shot drums_mix
 enc K3 10 slow
-press EDIT
-expect page 17
+# EDIT3 SHAPE and EDIT4 COLOR (Appendix F), on the kick: recordings for host/drum_check.py
+press SEL
+expect page 15
+expect dtrack 0
+frames 3
+shot drums_shape
+enc K2 50 slow
+expect p233 50
+rec dr_sweep
+key 0 down 100
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+enc K2 -50 slow
+expect p233 0
+enc K4 100 slow
+expect p249 100
+rec dr_snap
+key 0 down 100
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+enc K4 -100 slow
+expect p249 0
+enc K3 -40 slow
+expect p241 -40
+rec dr_bend
+key 0 down 100
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+enc K3 40 slow
+expect p241 0
+press SEL
+expect page 16
+frames 3
+shot drums_color
+enc K2 50 slow
+expect p257 50
+rec dr_noise
+key 0 down 100
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+enc K2 -50 slow
+expect p257 0
+enc K3 100 slow
+expect p265 100
+rec dr_attack
+key 0 down 100
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+enc K3 -100 slow
+expect p265 0
+rec dr_v100_lo
+key 0 down 30
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+enc K4 -100 slow
+expect p273 0
+rec dr_v0_lo
+key 0 down 30
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+rec dr_v0_hi
+key 0 down 120
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+enc K4 100 slow
+expect p273 100
+press SEL
+expect page 13
 enc K2 3 slow
 expect p154 0
-# PLAY: the kit's pattern; the kick on 4 steps of 16, a bar in 2 s at 120
+# PLAY: the kit's pattern; the kick on 4 steps of 16, a bar in 2 s at 120 (dhits counts since boot: 11 pad hits before)
 press PLAY
 frames 240
 expect seq 1
-atleast dhits_0 9
-atmost dhits_0 14
+atleast dhits_0 17
+atmost dhits_0 22
 expect lit_PLAYG 1
 press SEQ
-expect page 4
+expect page 5
 frames 3
 shot drums_seq_play
 press PLAY
@@ -148,7 +235,7 @@ frames 30
 expect seq 0
 # step recording: REC arms (stopped); keys 1-16 are the edited track's steps: off, hit, accent, off
 press REC
-expect page 6
+expect page 7
 expect armed 1
 enc K1 6
 expect dtrack 6
@@ -183,7 +270,7 @@ expect armed 0
 # SEQ SETTINGS: STEPS 8; TOM EUCLID at 3/8: steps 1, 4, 7
 press SEQ
 press SEQ
-expect page 5
+expect page 6
 enc K1 -8 slow
 expect p21 8
 press REC
@@ -192,7 +279,7 @@ expect dtrack 5
 press REC
 press SEQ
 press SEQ
-expect page 5
+expect page 6
 enc K3 2
 expect dfunc_5 2
 enc K4 -12 slow
@@ -216,7 +303,7 @@ enc K4 -50 slow
 atleast dcount_5 1
 atmost dcount_5 7
 press SEQ
-expect page 4
+expect page 5
 frames 3
 shot drums_seq_groove
 # an edited step on a generated track: its steps become its own (RECORD), the step changed

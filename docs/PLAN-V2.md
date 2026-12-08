@@ -70,6 +70,10 @@ interrupt, and so on). Where this plan says "proposed", it is a default chosen f
 
 ## 3. Navigation
 
+> **Appendix H (2026-12-08) changed sections 3, 4, 6.7 and 7's layout**: 34 pages; SEL has the oscillators' pages,
+> EDIT the mix, the tuning and the matrix; ARP KEYS (LATCH, KEY LOCK), FX4 DIST, FX5 COMP, GLO2 SLOTS and GLO3 are
+> new; SEQ has no long press (PLAY starts the edited slot's sequence); VOICES is gone. See H.3 for the ring as built.
+
 ### 3.1 The page ring (SELECT encoder)
 
 The SELECT encoder moves one page per detent and wraps at both ends. It does nothing else. The order follows the
@@ -237,6 +241,8 @@ limit is 900 bytes**, so 4 presets fit in one store object (`PLAT_STORE_MAX` = 3
   fm1-base `device/backup.c` for the hooks (`app_backup_playing`, `_flush`, `_hold`, `_restored`).
 
 ### 5.3 First run: 32 pun presets with random values, 32 INITs
+
+> **Appendix H**: every preset of every slot is now drawn at random (H.5); this section is the original plan.
 
 On boot, if `banks_made` is not set (or no bank object loads):
 
@@ -607,7 +613,7 @@ both for knob edits and for matrix modulation) chooses the cheapest path that gi
 
 ---
 
-## 7. The modulation matrix (SEL)
+## 7. The modulation matrix (SEL; EDIT since Appendix H)
 
 ### 7.1 The page
 
@@ -709,6 +715,16 @@ INIT has every row OFF.
 
 The owner's fourth request (Appendix E) changes phase 7: the four slots are not four copies of one synth but **four
 different instruments**, all running at once, sharing one clock. ALGO picks the one being played and edited.
+
+> **Changed by the owner's fifth request (Appendix F, 2026-12-08):** slots 1–3 now run one engine, FRACTAL, whose
+> voices carry STRING (8.4) and CHAOS (8.5) as layers beside the oscillators; slot 4 stays DRUMS (8.6) with more
+> controls per drum. Each slot has 32 presets, 16 factory and 16 INIT. Sections 8.1–8.7 describe phase 7 as first
+> built; Appendix F says what changed.
+
+> **Changed again by the owner's sixth request (Appendix G, 2026-12-08):** the layers are gone. A FRACTAL voice has
+> four identical oscillators, and STRING and CHAOS (simplified: one Rössler attractor) are functions any of them may
+> have, beside the fractals, the basic shapes and the new ETCHSKETCH. The EDIT group is MIX1, MIX2 and two pages per
+> oscillator.
 
 ### 8.1 The engines
 
@@ -1473,6 +1489,43 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
       `docs/img/` (`screen.png` the site's), fm1.toml author/repo/install/screenshot and the v2 description.
     - Not done: `15_smooth.txt` (section 14) is not written yet.
 
+- [ ] **P7f Appendix F: one layered engine in slots 1–3, more drum controls, 32 presets a slot**: built 2026-12-08,
+  host tests pass (sanitizers clean), device build ok. Waiting for the owner's report and CPU reading. As built: see
+  Appendix F. Tests changed with it: 6_ring (31 pages), 8_presets, 13_osc2 (the remake), 14_slots, 16_string (the
+  layer pages, FEED, `st_layers`), 17_chaos (EDIT11/EDIT12 in slot 3), 18_drums (16 kits, SHAPE and COLOR, six
+  recordings for `drum_check.py`), and every test that reached INIT as preset 33 (now 17).
+
+- [ ] **P7g Appendix G: four identical oscillators, STRING and CHAOS as functions, ETCHSKETCH**: built 2026-12-08,
+  host tests pass (sanitizers clean), device build ok. Waiting for the owner's report and, first, the CPU reading
+  (Appendix F's attractor layer caused XRUNS and SHED). As built: see Appendix G. Tests changed with it: every test
+  that counts pages (30 now; EDIT opens MIX1), 10_matrix (118 destinations), 13_osc2 (MIX1/MIX2), 16_string and
+  17_chaos rewritten for the functions (`string_check.py`, `chaos_check.py`), 20_sketch new (the drawing, its save,
+  an LFO skipping the live functions, an FRB2 bank converted).
+
+- [ ] **P7h Appendix H: CPU, the speaker, DIST and COMP, SEL/EDIT pages, PLAY per slot, all presets drawn**: built
+  2026-12-08, host tests pass, device build ok (every check). Waiting for the owner's report, CPU first (Appendix H's
+  numbers: 88 % and SHED 14 with 8 notes in slot 1). As built: see Appendix H. Tests changed with it: every test that
+  counts pages (34 now) or reached the oscillator pages with EDIT (now SEL) or the matrix with SEL (now EDIT); 7_long
+  and 2_parts (no long SEQ); 8_presets and 13_osc2 (drawn names, the whole remake); 16_string and 19_together (PLAY
+  per slot); 17_chaos builds its sounds from INIT; 19_together puts slots 1–3 on INIT with OSC1 a fractal, STRING and
+  CHAOS (`level_check.py`: STRING's pluck may sit 10 dB under the middle); 21_extras new (`extras_check.py`). Fixed on
+  the way: CRUSH was silent at full AMOUNT (2 bits of full scale), FUZZ and FOLD 12–16 dB louder than dry.
+  Owner's FM-1: all four slots and the drums 78 % peak, XRUNS 0, SHED 0; LATCH works; PAN still only gets louder.
+
+- [ ] **P7i Appendix I: GLO4 OUT TEST, long HOME latches**: built 2026-12-08, host tests pass, device build ok (every
+  check). Waiting for the owner's report: what each OUT TEST route sounds like on the speaker and on headphones. As
+  built: see Appendix I. Tests changed with it: 6_ring and 14_slots (35 pages); 22_outtest new (`out_check.py`).
+  Owner's FM-1: the cause was the minijack, not the firmware: pushed fully in, everything is mono (the cancelling);
+  pulled out a little, it is all properly stereo. OUT TEST was removed in P7j (Appendix J); long HOME stays.
+
+- [ ] **P7j Appendix J: the intro, the oscilloscope, the CHAOS LFO, GLO4 MIDI, kept sketches, long GLO**: built
+  2026-12-08, host tests pass, device build ok (every check). Waiting for the owner's report. As built: see Appendix
+  J. Tests changed with it: every test that counts pages (34 again: ARP KEYS and OUT TEST gone, MIDI new); 6_ring
+  regenerated; 7_long (long GLO sets SCALE and KEY LOCK); 14_slots and 21_extras (LATCH by long HOME); 20_sketch (the
+  LFO list has CHAOS); 22_outtest and `out_check.py` removed; 22_midi and 23_intro new. Documentation: the README
+  rewritten as the v2 manual, `docs/DEVELOPING.md` (building, the architecture, the rules, notes for people and AI),
+  `docs/PARAMS.md` (every registry ID, made by `host/param_table.c`).
+
 ### Build log (fill in per phase)
 
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
@@ -1490,6 +1543,11 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7b | 202,276 | 88,292 | 331,096 | not measured | STRING: the lines in RAM (`fz_str` 24,576 B), the EXCITE window in the pool (3 KB), voice state, the strum. Pool left: 12,968 B; RAM left: 10,012 B (section 10). |
 | P7c + P7d | 234,984 | 93,996 | 334,680 | not measured | CHAOS (the orbit ring 1 KB and seeds in RAM, `fz_bif` 1,920 B pool) and DRUMS (8 voices, `syn_drum`, the GROOVE tone 1 KB pool, single buffered); NPARAM 146 → 226. Pool left: 9,384 B; RAM left: 4,308 B (section 10). |
 | P7e (host) + P8 | 234,728 | 93,996 | 334,680 | not measured | CHAOS level 0.3, the STRING union fix, README/words/screenshots/fm1.toml. Pool left: 9,384 B; RAM left: 4,308 B. |
+| P7f (App. F) | 245,712 | 91,008 | 333,528 | not measured | slots 1–3 one engine with string and attractor layers; slots 2–3's tables 512 points; the canvas half the main area (drawn in two halves); int16 string lines (24,576 → 12,288 B RAM) with error feedback; 48 + 8 factory sounds; drum SHAPE/COLOR (48 values); NPARAM 226 → 281; banks of 32 per slot (objects 30–33 new). Pool left: 10,536 B; RAM left: 7,296 B. |
+| P7g (App. G) | 236,676 | 82,460 | 326,044 | 88 (8 notes, slot 1), SHED 14 | four identical oscillators (int16 512-point tables, 2 each + a shared third per oscillator), STRING and CHAOS as functions (simplified: one Rössler step a sample; a string line of 256 at ÷1–÷8), ETCHSKETCH, MIX1/MIX2, 30 pages, NPARAM 281 → 308, presets 912 B (FRB3; FRB2 converted). Pool left: 18,020 B; RAM left: 15,844 B. |
+| P7h (App. H) | 247,888 | 83,008 | 326,060 | 78 (all four slots and drums), XRUNS 0, SHED 0 | envelopes per chunk, `tab_chunk`, the filter per chunk, CHAOS without divisions, silent slots skipped, 5 render functions in RAM (15,212 B of RAMTEXT; 19,796 of 32,768 in all), DIST and COMP (reused IDs, `PRE_VERSION 6`), SPEAKER, 34 pages, voices 8, every preset drawn (`FAC_GEN 2`). Pool left: 18,004 B; RAM left: 15,296 B. |
+| P7i (App. I) | 250,688 | 83,040 | 326,076 | not measured | GLO4 OUT TEST (3 globals, NPARAM 309 → 312, 35 pages), long HOME latches or clears. Pool left: 17,988 B; RAM left: 15,264 B. |
+| P7j (App. J) | 253,816 | 86,272 | 326,076 | not measured | OUT TEST and ARP KEYS removed, GLO4 MIDI (IDs 309–311 and 229 reused, `SET_GEN 1`), the intro, the oscilloscope HOME (the LFO history 480 B), the CHAOS LFO (a Lorenz per LFO and slot), kept sketches in the settings (4 × 4 × 20 B), 34 pages. Pool left: 17,988 B; RAM left: 12,032 B. |
 
 ---
 
@@ -1497,7 +1555,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 
 | Test | Checks |
 | --- | --- |
-| `6_ring.txt` (done, P1) | SELECT through all 24 pages (21 before OSC2) forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
+| `6_ring.txt` (done, P1) | SELECT through all 34 pages (Appendix H; 21 in P1) forward and back (a screenshot of each). Button groups cycle. K1–K4 change the footer values. |
 | `7_long.txt` (done, P1) | A long press of each button toggles its state (`expect`), the LEDs, and that a short press doesn't toggle |
 | `8_presets.txt` (done, P2) | First run with the fixed seed: names 1–32 as listed, 33–64 "INIT" and identical, every random value inside its random range. PRESET loads after 300 ms. Edit → `*`. SAVE page rename → write → `reboot` → name and values persist. v1 "FRC1" migration. |
 | `9_fx.txt` (done, P3) | Each filter type's spectrum (audio_check: HP removes the fundamental, NOTCH dips at cutoff), delay SYNC time = division at the tempo, chorus makes L ≠ R |
@@ -1511,6 +1569,9 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `18_drums.txt` (done, P7d) | The factory kits made on first run (objects 26 and 29); the pads (General MIDI notes 36, 38 out), the FRACTAL track on keys 9 and up; KIT and MIX with TRACK; PLAY plays BASIC BEAT's kick 4 times a bar; step entry OFF → HIT → ACCENT with the key LEDs (half lit, lit); STEPS 8 with TOM EUCLID 3/8 on steps 1, 4, 7; GROOVE none at DENSITY 0, all at 100; an edited GROOVE track becomes RECORD; a pad recorded in real time; a long REC clears; the pattern survives a save and a reboot. `drum_check.py`: each drum peaks above −34 dB and falls 40 dB within 1.4 s, the kick's spectrum centred below 400 Hz and the hats' above 3 kHz, no two drums alike (spectra below 0.95), the choked open hat silent from 250 ms. |
 | `19_together.txt` (done, P7e) | All four slots at once: FRACTAL chord, STRING and CHAOS notes over MIDI channels 2 and 3, DRUMS on PLAY; every slot sounds, no NaN, `level_check.py` balances the engines and keeps the sum's peak under 0.95. |
 | `15_smooth.txt` (P8, not written) | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
+| `22_midi.txt` (done, P7j) | GLO4 MIDI: the default channels (1, 2, 3, drums 10); a note on channel 2 plays slot 2 while slot 1 is edited; two slots on channel 1 both play (layering); a channel no slot listens to plays the edited slot. Long GLO turns SCALE and KEY LOCK on, and off again. ETCHSKETCH kept: a drawing survives a change to another FUNCTION and back; RESET draws the flat line, RANDOM a new one. The LFO FUNCTION list reaches CHAOS (the Lorenz LFO on, and off on another function). |
+| `23_intro.txt` (done, P7j) | The intro runs on its own and ends on HOME after its time; a press ends it at once without acting (the page stays HOME). Screenshots of the zoom and the title. |
+| `21_extras.txt` (done, P7h) | DIST's three types and MIX 0, COMP on a loud and a soft note, PAN hard left with the jack in, SPEAKER MONO and MONO INV with the jack out (stereo again with it in), GLO2's faders set another slot's LEVEL, LATCH off silences the slot, PLAY per slot and a second slot joining in step, a delay's tail after the voice is free. `extras_check.py`: each DIST type moves the harmonics by 4 dB or more on average within 6 dB of the dry's loudness, MIX 0 dry, COMP narrows the loud−soft gap by 3 dB or more, MONO's L = R and MONO INV's L = −R to the bit, the tail above −40 dB from the note for 2.6 s. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
 
@@ -1601,3 +1662,416 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 > change phase 7 so that instead of 4 identical engines, there should be this algorithm, a synthesized drum machine and
 > sequencer, a karpluss strong stringed instrument synthesizer and one more synthesis method that is novel and
 > interesting. Make the above edits and then outline and change the plan for phase 7
+
+## Appendix F: the owner's fifth request (2026-12-08), as written, and what was built
+
+> rewrite this code so the first 3 algorithm engines are all the same and each of them incorporates the string
+> algorithm and the chaotic algorithm as well as the fractal algorithm adding more menu pages as necessary, keep the
+> drum engine the same but add more paramaters for editing the sound of each drum synth. make 16 presets for each
+> algorithm, with 16 init user presets for each as well
+
+### F.1 The engine (slots 1–3)
+
+- `SYN_ENGINE` is `{FRACTAL, FRACTAL, FRACTAL, DRUMS}`. ENG_STRING and ENG_CHAOS stay as numbers (presets store
+  P_ENGINE) but no slot runs them. A preset is loaded into a slot only if its engine is the slot's.
+- **A voice has three layers**, each with its level (EDIT6 LAYERS: P_LFRAC, P_LSTR, P_LCHA, IDs 226–228): OSC1 + OSC2
+  as before; the string (section 8.4), plucked by OSC1's or OSC2's current table (EXCITE on EDIT7, P_SEXC 232; the
+  separate EXCITE window of P7b is gone); the attractor (section 8.5). Velocity scales the oscillators and the
+  attractor (`vg`) and the string's pluck. The mix is `lf·osc + lc·cha + ls·str`, then ENV1 and the filter.
+- **FEED** (P_FEED 229) drives the string with the oscillators and the attractor, scaled like the bow
+  (`1.5 · FEED · (1 − G)`), so the string rings as a resonator; it runs while the note is held.
+- **TUNE** (EDIT7): STR PITCH and CHA PITCH (P_STRSEMI 230, P_CHASEMI 231, ±24 semitones) and the pluck's NOISE.
+- **Cost**: a layer whose level is 0 and that no matrix row moves is not computed (`layer_on`); the oscillators also
+  run when only FEED needs them. Polyphony: 6 voices while the string layer is on (the lines), 4 while the attractor
+  is (as CHAOS had). The CPU with all three layers in three slots is unmeasured: the first thing to read on the FM-1.
+- **Matrix**: LAYERS' four values and CHAOS, SHAPE, VIEW, FOLD are destinations (per voice). The destination list is
+  the same for slots 1–3 (113).
+- **The string line is int16** (`fz_str`, 6 lines × 1,024 × 2 B = 12,288 B, half of P7b's). A sample is written with
+  first-order error feedback (`serr`): plain truncation toward 0 damped high notes, which pass the line more often
+  (T60 at C6 1.0 s for a DECAY of 1.86 s); with the feedback C3 and C6 both measure 1.82–1.84 s. Below 4 LSBs (about
+  −72 dB) a string is dead and costs nothing.
+
+### F.2 Pages
+
+The EDIT group has twelve pages in slots 1–3: EDIT1–EDIT4 (OSC1, OSC2), MIX, EDIT6 LAYERS (each layer's level, its
+waveform drawn beside it), EDIT7 TUNE, EDIT8 STRING, EDIT9 BODY, EDIT10 STRUM, EDIT11 ATTRACTOR, EDIT12 ORBIT. The
+ring has 31 pages (PG_LAYER .. PG_ORBIT inserted before GLO1: GLO1 is page 29, GLO2 30). DRUMS shows four EDIT pages
+(KIT, MIX, SHAPE, COLOR) and skips the rest.
+
+### F.3 DRUMS' new controls
+
+Six more values per track (P_DSWP0 233 .. P_DVEL0 + 7 = 280), on EDIT3 SHAPE (SWEEP, BEND, SNAP) and EDIT4 COLOR
+(NOISE, ATTACK, VELO), each page with a bar per drum. SWEEP ±50 scales the pitch's fall ×¼..×4 (the kick, tom, snare,
+perc and FRACTAL tones; the clap's and hats' filter fall); BEND ±50 its time ×¼..×4; SNAP a 2 ms click; NOISE ±50 the
+noise ×¼..×4, and above 0 some noise in the tonal drums; ATTACK a fade-in of 0–50 ms; VELO velocity's share of the
+level (100: as before). At their defaults every kit sounds as it did. Not matrix destinations (MOD_NONE).
+
+### F.4 Presets and the store
+
+- **32 presets a slot**: 1–16 factory, 17–32 INIT. `PRE_VERSION 4`, `PRE_MAXVALS 296`, a preset 820 B, a bank of 4
+  3,288 B (`BANK_MAGIC` "FRB2"). Slot g's bank b: slot 1 objects 2–9, slot 2 10–17, slot 3 18–25, slot 4 26–29 and
+  30–33 (`OBJ_XBANK0`, new, at 0x9C000–0xA3FFF, free before). Old banks (FRB1) are not read: the first start of this
+  version makes every slot's factory set over them. The backup has the new objects (`APP_BACKUP_VERSION 2`).
+- **Factory sounds** (generated table `HYB_FACTORY`, 48 rows): slot 1's lead with the oscillators (MANDEL MADNESS ..
+  COASTLINE CRUISE), slot 2's with the string (MANDEL-LIN .. STRANGE GUITAR; the first 8 are P7b's), slot 3's with the
+  attractor (ROSSLER TONE .. DOUBLE SCROLL; the first 8 are P7c's, with their LOCK, SYNC and DRIFT). Each has a
+  matrix row or none. DRUMS adds 8 kits (TRAP FRACTAL, TECHNO RIEMANN, SNAPPY BREAKS, DUB CHAOS, SOFT BRUSH, HOUSE
+  CANTOR, ZAP KIT, GLITCH EUCLID) that use the new controls. The random factory draw of phase 2 is no longer used.
+- **The remake** (SAVE held at power-on) makes every slot's 1–16 again; 17–32 are kept.
+
+### F.5 Memory
+
+The layers needed slots 2 and 3 to have oscillator tables, and the int16 lines paid part of it:
+
+- **pool**: slots 2–3 keep their tables at 512 points (`SYN_SMALL`, from mip level 1; NMIP_S 2), and the canvas
+  became half the main area (`APP_CANVAS_PX 240 × 82`, `main_halves` draws the main area in two passes; the
+  pictures that move (scope, string, orbit) take their state on the first pass only).
+- **RAM**: the int16 string lines (−12,288 B).
+- Device build: image 245,712 B; RAM 91,008 of 98,304 (7,296 left); pool 333,528 of 344,064 (10,536 left, above the
+  8 KB the build wants).
+
+
+## Appendix G: the owner's sixth request (2026-12-08), as written, and what was built
+
+> dont push it yet. the chaotic algorithm is causing xruns and sheds, but the string and fractal functions are not.
+> Please rewrite this code so that there are four identical oscillators with two menu pages for each, the functions
+> are the same with string added as another function, not as a seperate layer, add a simple chaotic function too.
+> Have two main edit pages, one mix page that shows all 4 oscillator waveforms (2 above and 2 below), in the middle
+> is the mix of all four oscillators, the second mix page has pitch, detune, mode and feed or similar. simplify and
+> make faster the code for the string and chaos functions, remove any unnecessary edit menu pages to keep it simpler
+> to edit and less cpu intensive.
+
+> i'm not sure if i explained myself clearly, i meant 4 oscillators each of which can be fractal, sine, square,
+> string or chaos as the function chosen for that oscillator, (not 4osc and chaos and string)
+
+> add another function as well as the fractals etc. called etchsketch that works like an etch a sketch for drawing a
+> wavetable waveform
+
+### G.1 The engine (slots 1–3)
+
+- **Four identical oscillators** per voice (`SYN_OSC 4`). Each has a window (OSC1 `V_OSC`, OSC2 `V_OSC2`, OSC3
+  `V_OSC3`, OSC4 `V_OSC4`), a LEVEL, a PITCH (±24 semitones) and a DETUNE (±50 cents); OSC2–OSC4 have a MODE.
+  Appendix F's layers are gone: the string and the attractor are **functions** an oscillator may have.
+- **FUNCTION** (17): the 8 fractals, SINE, TRI, SAW, SQUARE, STAIRS, NOISE, **ETCHSKETCH** (14), **STRING** (15),
+  **CHAOS** (16). An LFO's, ARP's or SEQ's window has the first 15 only (`FR_NWIN`): STRING and CHAOS are played by a
+  voice, not read as a curve.
+- **MODE** (OSC2–OSC4): MIX (heard at its LEVEL), RING, PM or FEED: oscillator n acts on oscillator n − 1 with its
+  LEVEL as the depth, and is not heard itself. The render runs OSC4 first, then OSC3 .. OSC1. RING multiplies;
+  PM bends a table's phase; FEED bends a table's frequency (linear FM), goes into a string's loop (it rings as a
+  resonator, held while the key is) and forces an attractor. On a STRING or CHAOS oscillator PM acts as FEED.
+- **Cost**: an oscillator is computed only when it is heard (LEVEL above 0, or a matrix row on its LEVEL) or when it
+  modulates one that is (`osc_active`). INIT plays OSC1 alone. Every voice may play any function: 8 voices
+  (Appendix F's caps of 6 and 4 are gone).
+- **STRING** (simplified): a line of 256 int16 per voice per oscillator (8 × 4 × 512 B = 16,384 B, in RAM), run at
+  ÷1, ÷2, ÷4 or ÷8 of the sample rate for low notes (the output interpolated between steps), a 2-tap DAMP low-pass,
+  an allpass fraction with the low-pass's phase delay taken off the tuning, error-feedback writes (as F.1), and a
+  dead line costs nothing. The pluck is noise low-passed by PLUCK and combed at POSITION. No BOW, BODY, STIFFNESS or
+  SPREAD. Window values: MORPH DECAY (0.1–20 s), MORPH2 DAMP, X POSITION (0.02–0.5 of the string, X wraps as a
+  triangle), DETAIL PLUCK (dark .. bright), Y DRIVE (×1–5 into EDGE).
+- **CHAOS** (simplified): one system, Rössler (a = 0.1 + 0.2 TEXTURE, b = 0.2, c = 2 + 4.5 CHAOS: period 1 at 0,
+  doublings, chaos near 1), one semi-implicit Euler step a sample (z's decay implicit, so it never blows up; halved
+  while the step is over 0.2: high notes take 2–4). Its step is trimmed from the time between turns (y crossing 0
+  upward), so it plays in tune; the slot remembers the last trim, so the next note starts in tune. The output is
+  x blended toward z by SHAPE, a DC blocker and a level follower. Window values: MORPH CHAOS, MORPH2 SHAPE, X SEED,
+  DETAIL TEXTURE, Y DRIVE; ZOOM does nothing. No SYSTEM, LOCK, SYNC, FOLD or DRIFT, no orbit ring or bifurcation
+  picture (the window shows the orbit, worked out by `fr_prep`).
+- **ETCHSKETCH**: a wave drawn by hand, 32 points of 16 levels, held in the window's first 16 bytes (X, Y, ZOOM,
+  MORPH, MORPH2); DETAIL is the pen's column and the spare byte SMOOTH. EDIT1: K1 PEN X moves the pen across (each
+  column it passes takes the pen's level), K2 PEN Y moves it up and down, K3 SMOOTH (STEPS, LINES, CURVES), K4 SHAKE
+  (each point a quarter of the way to the middle). It starts as a sine. It is a basic shape (a table like SAW's);
+  the matrix never moves it (`want_view` leaves it); a slide is never used (each change a full build).
+- **Tables**: 512 points as int16 (`syn_tab_t`, `SYN_TQ` 8,192), 7 mip levels, 2 buffers per oscillator and a third
+  per oscillator index that any slot may take while no slot reads it (`fz_mipx`), so a gliding window (LFO → X)
+  always has one waiting as a fade ends (`x_no_zipper`: frame-rate part 2.7×).
+
+### G.2 Pages
+
+The EDIT group has ten pages: **MIX1** LEVELS (K1–K4 the four levels; the four windows small, OSC1 and OSC2 above,
+OSC3 and OSC4 below, and between them one period of the mix as the voice makes it, the modes included), **MIX2**
+TUNING (K1 OSC picks the oscillator, K2 PITCH, K3 DETUNE, K4 MODE; a table of all four), then EDIT1/EDIT2 (OSC1),
+EDIT3/EDIT4 (OSC2), EDIT5/EDIT6 (OSC3), EDIT7/EDIT8 (OSC4): the first of each pair K1 ZOOM, K2 X, K3 Y, K4 DETAIL,
+the second K1 MORPH, K2 MORPH2, K3 EDGE, K4 FUNCTION. Each knob's name follows the function (DECAY, POSITION, PEN X ..).
+EDIT goes to MIX1, then on through the group; a long EDIT on an LFO, ARP or SEQ page still opens EDIT1/EDIT2 for its
+window. The strum moved to the ARP group (**ARP STRUM**, page 4: STRUM, STROKE, CHORD, RING). The ring has 30 pages:
+HOME 0, SAVE 1, ARP 2–4, SEQ 5–6, REC 7, FX 8–10, MATRIX 11, ENV 12–13, LFO 14–17, MIX1 18, MIX2 19, EDIT1–EDIT8
+20–27, GLO 28–29. DRUMS keeps its EDIT1–EDIT4 and skips MIX1, MIX2 and the ARP pages.
+
+### G.3 Values, presets and the store
+
+- **Registry**: OSC2's values are the old MIX page's (P_OMIX its LEVEL, P_OMODE, P_O2SEMI its PITCH, P_O2DET). New:
+  OSC3's and OSC4's windows (P_W3_0 281 .. P_W4_0 + 7 = 296), P_OLEV1 297, P_OPIT1 298, P_ODET1 299, P_OLEV3 300 ..
+  P_OMODE3 303, P_OLEV4 304 .. P_OMODE4 307; NPARAM 308. Appendix F's layer, string and attractor values stay as
+  numbers on page "OLD" (not drawn, not destinations); the strum's four moved to page ARP. Every LEVEL and PITCH is a
+  matrix destination (per voice): the list has 118 for slots 1–3.
+- **Presets**: `PRE_VERSION 5`, `PRE_MAXVALS 312`, 8 windows, a preset 912 B, a bank of 4 3,656 B (`BANK_MAGIC`
+  "FRB3"). An Appendix F bank ("FRB2", 3,288 B) is converted as it loads (`pre_from_v4`, the last preset first so each
+  longer new one covers only old ones done): OSC1 and OSC2 take FRACTAL's level times their mix, the string layer
+  becomes OSC3 STRING (DECAY, DAMP, POSITION, PLUCK from its values), the attractor OSC4 CHAOS (CHAOS, SHAPE, FOLD as
+  DRIVE); rows to the old values are dropped. It is saved in the new layout the next time its bank is written.
+- **Factory sounds** (`HYB_FACTORY`, 48): slot 1's lead with the windows (MANDEL MADNESS .. FRACTAL FM, SKETCHY
+  BASS an ETCHSKETCH), slot 2's with STRING (MANDEL-LIN .. STRING QUARTET), slot 3's with CHAOS (ROSSLER TONE ..
+  FOUR BODIES). They are made at the first start of this version only where a bank is missing; the remake (SAVE held
+  at power-on) makes them again.
+
+### G.4 Memory
+
+Device build: image 236,676 B; RAM 82,460 of 98,304 (15,844 left); pool 326,044 of 344,064 (18,020 left). The float
+tables of slot 1 (4 × 1,024 × 4 B) and slots 2–3, the string layer's state, the orbit ring, `fz_bif`, the seeds and
+the EXCITE path are gone; the four oscillators' int16 tables (3 × 4 × 2 × 2,040 B + 4 × 2,040 B), their unfolded
+windows (3 × 4 × 512 × 4 B) and the string lines (16,384 B, RAM) replace them.
+
+## Appendix H: the owner's seventh request (2026-12-08), as written, and what was built
+
+> with nothing pressed, audio load is at 24%, on preset 1 slot 1, only one fractal osc, pressing 8 notes uses 88% cpu
+> and shed 14. Preset 1 slot 2, only one string osc 8 notes uses peak 72%. preset 1 slot 3, only one chaos osc, 8
+> notes uses peak is 66%.. The drums use 43% max when playing a sequence. slot3 preset 16 peaks at 88%, all 4 slots at
+> once is also about 88%.
+> suggest some methods to use less cpu, after 10 minutes of playing there were 7 xruns and shed was 47, what does shed
+> signify?
+> The drums sound very quiet when panned to the centre, as soon as i pan them left or right they become a lot louder
+> its as if the left and right signals are cancelling each other out.
+> move all the oscillator edit pages to the sel button instead and move the matrix to the edit button, so that edit
+> controls the mix of the four oscillators, the tuning page and the matrix assign page.
+> when latch is turned off all notes on that algorithm should be turned off so no sound is heard.
+> The pan on the home page doesnt pan left and right, it just makes it louder when moved away from the centre.
+> randomize all presets including saved ones and make new ones
+> add a couple more effects if they don't use much overhead like distortion or compression.
+> In the global menu have a slot page for mixing the levels from the home pages of each of the four slots and also
+> for changing the colour for the selected slot, and lose the option to change number of voices and fix it at eight
+> (or six if that would dramatically reduce cpu usage)
+> move the latch option back to the arp menu.
+> instead of holding seq to turn seq on or off, make it controlled only by the play button which starts and stops the
+> sequence.
+> fix these issues and i will test it, update the plan accordingly
+
+### H.1 CPU
+
+**SHED** counts the times the render ran late and fm1-base called `app_overload`, which kills the oldest voice
+quickly (`synth_shed`) so the next block is on time: a note cut short. **XRUNS** counts audio blocks that were not
+ready in time: a click. Both mean the render's peak went past the 5.8 ms block.
+
+What was done (measured on the host with the same presets before and after; the host's timing means nothing for the
+device, only the ratios):
+
+- **Envelopes per chunk**: ENV1 steps once per 32-sample chunk (ramped linearly across it), ENV2 once per chunk and
+  only when ENV2 is on; the per-sample coefficients went (`env_next`, `fall_coef_n`).
+- **The table oscillator** (`tab_chunk`): the common case (no NOISE, no WARP, no PM or FEED into it) in three tight
+  loops: one mip level, two levels crossfaded, or fading from the last table; the fade wraps with compares, not
+  `f_floor`.
+- **The voice's filter** is picked once a chunk (one loop per type, state in locals, `restrict` pointers); a bypassed
+  filter skips the SVF.
+- **CHAOS**: an explicit Euler step for z when the step is small (no division); the division only for a large step.
+  The level follower's division per sample became a gain ramped across the chunk.
+- **Silent slots skipped**: a slot with no voice and no drum sounding, whose effects (chorus, delay) have been below
+  1e-5 for longer than they could ring, is not run through `slot_out` at all. Idle: about a third of the load before.
+- **The drums**: one loop per drum type (the per-sample switch gone), division-free soft clip (`f_soft3`).
+- **RAM code** (`PLAT_RAM_CODE`): `tab_chunk`, `str_run`, `cha_run`, `drum_track` and `slot_out` run from RAM (15,212 B
+  of the 32 KB RAMTEXT), out of the way of the XIP cache's misses; they are called through `PLAT_FAR`, and every
+  helper they use is always inline (`F_AI` in fmath.h; `F_ALL_INLINE` in synth.c only, so the rest of the image does
+  not grow). The build checks they call nothing in the flash.
+- **Voices fixed at 8** (VOICES is gone): six would save a quarter of the voice work at full polyphony only, and
+  nothing when fewer notes sound. If the owner's FM-1 still sheds with 8 notes, SIX is a one-line change
+  (`slot_voices`).
+
+Host result: idle 3× lower; slot 1 and slot 2 with 8 notes about 28 % lower; slot 3 (CHAOS) about 8 % lower (its
+cost is the integration itself), before the RAM code, which the host cannot measure.
+
+**Further, if needed** (the owner's readings decide): the second core (`plat_cpu2_*`: slots 1–2 on one core, 3–4 on
+the other); six voices; CHAOS at half rate for low notes (as STRING's ÷2–÷8); the voice chunk loop (`voice_chunk`)
+itself in RAM (it is too big whole: split it).
+
+### H.2 The speaker
+
+The owner's two reports (centred drums quiet, panned loud; PAN on HOME acting as a volume) both fit a speaker that
+hears **L − R**: a centred sound has L = R and cancels; panned, one side wins. fm1-base gives no way to know how the
+speaker is wired, so **GLO3 SPEAKER** (global, `P_SPEAKER`) lets the owner try: **STEREO** (as before, the default),
+**MONO** (L = R = the mix), **MONO INV** (L = the mix, R = −the mix: an L − R speaker hears it all). It applies only
+while nothing is in the jack (`plat_headphones`, `headphones = true` in fm1.toml); headphones always get stereo. On a
+mono speaker PAN cannot be heard; it works on headphones.
+
+### H.3 Pages
+
+34 pages. **SEL** has the oscillators' pages EDIT1–EDIT8 (DRUMS: its EDIT1–EDIT4); a long SEL on a SEL or EDIT page
+RANDOMIZEs (again within 3 s: undo), on an LFO, ARP or SEQ page it opens EDIT1/EDIT2 for that window. **EDIT** has
+MIX1, MIX2 and the MATRIX; a long EDIT turns the matrix on and off. **ARP KEYS** (new, the ARP group's fourth page):
+LATCH, KEY LOCK, the keyboard with the slot's notes. **FX4 DIST** and **FX5 COMP** (new). **GLO1**: SCALE, ROOT,
+TEMPO, SWING; **GLO2 SLOTS** (new): the four slots' LEVELs as faders in their colours; **GLO3**: COLOUR, SPEAKER and
+the CPU meter. **SEQ** has no long press: **PLAY** starts and stops the edited slot's sequence (a second slot started
+while one plays takes its step and phase, so they run in step); `seq_on` is always 1 in the engine. LATCH turned off
+sends every note of the slot off (`EV_ALL_OFF`).
+
+The ring: HOME 0, SAVE 1, ARP 2, ARP SETTINGS 3, ARP STRUM 4, ARP KEYS 5, SEQ 6, SEQ SETTINGS 7, REC 8, FX1–FX5 9–13,
+EDIT1–EDIT8 14–21, ENV1–ENV2 22–23, LFO1, LFO1 SET, LFO2, LFO2 SET 24–27, MIX1 28, MIX2 29, MATRIX 30, GLO1–GLO3
+31–33.
+
+### H.4 DIST and COMP
+
+Per slot, after DRIVE, before the chorus and delay. **DIST** (FX4): TYPE FUZZ (`f_soft3`, gain 1 + 30 a²), FOLD (the
+window's fold, gain 1 + 7 a) or CRUSH (12 − 9 a bits of a quarter scale, each value held 1 + 23 a² samples); the level
+after it 0.7/√gain, so more AMOUNT changes the tone more than the loudness (FUZZ at 100 %: +1.7 dB, FOLD +3.6 dB);
+TONE a one-pole low-pass at 500·2^(5.3 tone) Hz; MIX with the dry. **COMP** (FX5): a peak follower (ATTACK 0.1–50 ms,
+RELEASE 20 ms–1 s), threshold −30 a dB, ratio 1 + 7 a, half the loss at the threshold made up, the gain worked out per
+chunk and ramped; MIX parallel. AMOUNT 0 skips either. Cost: a few multiplies a sample each, only when on.
+
+The registry had no free IDs below NPARAM without renumbering, so DIST and COMP **reuse Appendix F's attractor-layer
+IDs** (P_CSYS .. P_CDRIFT, unused since Appendix G: `P_XTYPE` .. `P_KMIX` in params.h). A version-5 preset's values
+there are reset to the defaults as it loads (`pre_v5`, `PRE_VERSION 6`); `pre_from_v4` does the same.
+
+### H.5 Presets
+
+Every preset of every slot is drawn at random (`slot_factory`, `FAC_GEN 2`): the first start of this version sees
+`banks_made` below 2 and remakes all 8 banks of every slot, **saved presets included**, as the owner asked. Each draw
+picks how many oscillators sound (one 25 %, two 40 %, three 25 %, four 10 %), DIST one in five, COMP one in three;
+slot 2's OSC1 is a STRING 60 % of the time, slot 3's CHAOS 60 %; DRUMS keep the 16 kits' patterns (twice) with drawn
+sounds. Names: two words, at most 16 letters. The seed mixes the tick count, so each FM-1 and each remake gets its own
+set; SAVE held at power-on remakes everything again. The harness keeps preset 17 INIT and drum preset 1 the first kit
+as it is (the tests' known sounds).
+
+### H.6 Memory
+
+Device build: image 247,888 B; RAM 83,008 of 98,304 (15,296 left); pool 326,060 of 344,064 (18,004 left); RAM code
+19,796 of 32,768 (the app's 15,212).
+
+---
+
+## Appendix I: the owner's eighth request (2026-12-08), as written, and what was built
+
+> all four slots playing and drums was 78% no xruns or shed.
+> However the pan controls on the home page of each slot does not work merely making it louder in the centre when
+> panning left or right. The same thing happens on the edit2 page of the drum slot but more pronounced as the signal
+> would be the same left and right, so must be cancelling out or something. please look online for further
+> documentation on the fm1 firmware coding sites and see what the path to making it stereo is. check the output and
+> make a simple test program that can try different output paths.
+> latch is working fine, but make a long press on the home button turn latch on if any notes are pressed otherwise if
+> no notes are pressed, a long press on home turns latch off and turns all notes off.
+
+### I.1 What the sources say about the output
+
+- **fm1-base** (`device/main_fm1.c` `render_block`): `app_render`'s frames go into the ALNK0 DMA half as they are,
+  L then R, after the USB mix (`uac_mix.h`), which only adds the computer's audio and MASTER. Nothing in the platform
+  sums, swaps or inverts the channels.
+- **felucca-bsp** (`bsp/boards/fm1/fm1_audio.h`, `docs/BOARD_IO.md`): "stereo L,R interleaved, signed Q23", ALNK0
+  I2S to an external codec; PC0 MCLK, PC1 BCLK, PC2 LRCK, PC6 data. The headphone switch is PB5 (`fm1_jack.h`);
+  the speaker mutes itself in hardware when a plug goes in. No codec registers are set: it has no control interface
+  the firmware uses.
+- **M-VAVE's own source** ([m-vave/fm1_open](https://github.com/m-vave/fm1_open), `app/board/audio.c`): the same
+  ALNK0 set-up (CON3 = 3 | 4 << 5, CON0 bits 7 and 8, the TX channel's mode bits 12 and 14 in CON1; it also runs an
+  RX channel for its interrupt clock), 24-bit stereo, and `fm1_output_mix` treats the two channels alike. Reviews say
+  the stock engine and effects are **mono**, the same signal on both channels of the stereo jack.
+- **Felucca** ([hugelton/Felucca](https://github.com/hugelton/Felucca), `firmware/src/audio.c`, `fx.c`): stereo
+  pan and a stereo reverb, written to the DMA as L, R; its issues mention the speaker only for a speaker EQ.
+- No source describes the speaker's wiring, and none mentions left and right cancelling.
+
+So the digital path is stereo end to end, as FRACTAL writes it (`synth.c` pans are right: a centred drum is g on
+both, hard left 2g on the left). If the speaker heard L − R, the stock firmware (L = R) would be silent on it, and it
+is not; yet the owner's reports (centred quiet, panned loud) fit L − R. Only a test on the FM-1 can tell. Whatever
+it shows, one speaker cannot play stereo: the best it can do is the whole mix, and stereo is for headphones.
+
+### I.2 GLO4 OUT TEST
+
+*Removed in P7j: the owner found the cause (the minijack's ground, Appendix J). Kept here as what was built.*
+
+A fourth GLO page (35 pages; GLO4 is page 34). While it is open and **ROUTE** is not OFF, `app_render` writes a test
+signal over the synth's output (`out_test`), past the slots, SPEAKER and everything else: what the codec gets is
+exactly the route. **ROUTE** (`P_OTROUTE`): OFF, LEFT, RIGHT, BOTH (L = R), INVERT (R = −L), SWEEP (equal power, left
+to right and back in 4 s), L THEN R (a second each). **SOUND** (`P_OTSOUND`): TONE (330 Hz sine), NOISE, BEEPS (the
+tone, 75 ms of every 250 ms). **LEVEL** (`P_OTLEVEL`, 0–100 → 0–0.5 of full scale; MASTER applies). The three are
+globals (IDs 309–311); ROUTE goes back to OFF as soon as the page is left. The screen: a meter per channel (amber and
+"−" when inverted), what the route should sound like, and whether the jack is in (headphones) or not (the speaker).
+
+What the owner's answers will mean:
+
+| Speaker hears | LEFT | RIGHT | BOTH | INVERT | SWEEP |
+| --- | --- | --- | --- | --- | --- |
+| L + R (a normal mono sum) | heard | heard | loudest | silent | a little louder in the middle |
+| L − R | heard | heard | silent | loudest | silent in the middle |
+| L only | heard | silent | heard | heard | fades to the right |
+
+And on headphones LEFT must be in the left ear only, RIGHT in the right; if both ears hear both, the jack is wired
+mono, or the codec is mixing.
+
+### I.3 Long HOME
+
+With keys held: the edited slot's LATCH on (`P_LATCH`, as ARP KEYS sets it), so the held notes stay after the keys go
+up (the synth checks LATCH at the note-off). On a DRUMS slot it says "LATCH: NOT ON DRUMS". With no key held: every
+FRACTAL slot's LATCH off, every slot's notes off and its sequence stopped ("LATCH OFF / ALL NOTES OFF").
+
+### I.4 Memory
+
+Device build: image 250,688 B; RAM 83,040 of 98,304 (15,264 left); pool 326,076 of 344,064 (17,988 left).
+
+---
+## Appendix J: the owner's ninth request (2026-12-08), as written, and what was built
+
+> i figured out what the problem was, when the minijack is pushed fully in everything goes mono, if i pull the
+> minijack out a bit then it all works in stereo properly.
+> it is starting to sound great now, please remove the glo4 stereo test.
+> Add a fractal zoom intro screen that has a colourful fractal animation zooming in to the name fractal scope.
+> Make the home page with the output wave look more like an oscilloscope.
+> add a chaos function to the lfo function choices.
+> add a midi settings page to the global menu and give it the ability to receive midi notes on 3 seperate channels for
+> the 1st slots and from channel 10 for the drums.
+> make it so the sketch lfo and osc is stored when you change to a different function and is still there when going
+> back to sketch, and add randomize and reset knobs in the 2nd sketch edit page.
+> Long pressing the global button should turn on scale and keylock and long press again should turn them off. latch is
+> controlled by the home key now, so the 3rd arpeggiator menu page is unnecessary.
+> once you have made these edits it is finished please commit and push to github
+> add a comprehensive usage manual on github and any id numbers needed. Also add notes for any ai or human that wishes
+> to improve the code or compile it themselves
+
+The stereo finding: a plug pushed fully home made the jack's contacts sum or cancel the channels (L − R across the
+earpieces is what the owner heard: centred sounds quiet, panned ones loud). The firmware's output was right all along
+(Appendix I.1). The SPEAKER setting stays; the README's troubleshooting describes the jack.
+
+### J.1 The intro
+
+At power-on (not on the remake started by SAVE held at power-on), before HOME: a Mandelbrot zoom on Seahorse Valley
+(−0.743643887, 0.131825904), 10.5 octaves in 3.6 s with an eased zoom, then the title "FRACTAL / SCOPE" in FONT_L with
+a shadow and "FOR THE M-VAVE FM-1" over the darkened picture until 5.2 s. Each frame is drawn in three bands of
+240 × 80 (the canvas limit), a point every 2 × 2 pixels; iterations rise from 48 to 208 with the zoom; colour is
+smooth (`it + 1 − log2(½ log2 |z|²)`) through a 64-step hue circle that turns as it zooms. Any button or key ends it
+at once: that press does nothing else (held buttons are marked done so their release does nothing). The fractal jobs
+keep running meanwhile (`jobs_run(2)`), so the first preset's tables are ready. The host's `intro` command runs it.
+
+### J.2 The oscilloscope HOME
+
+The scope fills x 6..234 from y 48: a bezel, a dark green screen, an 8 × 4 graticule with a ticked centre cross, the
+previous trace as a ghost, a soft halo under a bright phosphor-green trace. Readouts in the corners: CH1 L+R, the
+time base (the held note's name and "2 CYCLES" when triggered on the note, else "1 MS/DIV": 352.8 samples across),
+TRIG RISE or AUTO, and the peak in dB.
+
+### J.3 The CHAOS LFO
+
+The LFO FUNCTION list (`FR_NWIN` windows) gets one more choice at its end, CHAOS (`FR_CHAOS`): a Lorenz attractor
+per LFO and slot (σ 10, β 8/3, ρ = 25 + 0.03 × MORPH), integrated by Euler in at most 16 steps a chunk, its speed
+from RATE. The output mixes x (MORPH2 0) and z (MORPH2 full), scaled into ±1 and driven by DRIVE; SEED moves the
+start. It restarts where the LFO's phase would (a note's retrigger, SYNC), and from the start point again on a NaN
+or a blow-up. The LFO page draws its recent history (`lfo_hist`, a frame a point) with "LORENZ: NEVER REPEATS". The
+oscillators keep their own CHAOS (the Rössler of Appendix G).
+
+### J.4 GLO4 MIDI
+
+GLO4 is now **MIDI**: SLOT 1, SLOT 2, SLOT 3 and DRUMS, each OFF or channel 1–16 (defaults 1, 2, 3, 10). The
+registry is full (NPARAM 312 = `PRE_MAXVALS`), so the four reuse IDs: 309–311 (OUT TEST's, never in a preset) and 229
+(the retired FEED). A generation byte in the settings (`SET_GEN 1`) resets them to the defaults when older settings
+load. A note, bend, pressure or all-notes-off goes to every slot on its channel (two slots on one channel play
+together: layering); a channel no slot has goes to the edited slot, as before. The page shows each slot's channel in
+its colour and a light that flashes as its messages arrive. MIDI out sends each slot on its own channel.
+
+### J.5 ETCHSKETCH kept, RANDOM and RESET
+
+Each window (OSC1–4, LFO1–2 per slot) keeps its last drawing (`sk_keep`: 16 points, the pen and SMOOTH) when its
+FUNCTION leaves ETCHSKETCH and gets it back on return; the drawings live in the settings object (`SET_SK`), so they
+survive a power-off. On the second sketch page MORPH is **RANDOM** (each turn draws 3–8 levels joined by cosine
+curves) and MORPH2 **RESET** (the flat line); both show "TURN".
+
+### J.6 Long GLO, ARP KEYS removed
+
+A long GLO turns SCALE and KEY LOCK on for the edited slot, or off if both are on ("SCALE + KEY LOCK"); on DRUMS it
+says "NOT ON DRUMS". ARP KEYS (LATCH, KEY LOCK) is gone: LATCH is the long HOME, SCALE and KEY LOCK the long GLO (the
+three are no longer on any page; the long press says which way it went). The ring has 34 pages: HOME 0, SAVE 1, ARP 2–4, SEQ 5–6,
+REC 7, FX1–FX5 8–12, EDIT1–EDIT8 13–20, ENV1–2 21–22, LFO 23–26, MIX1–2 27–28, MATRIX 29, GLO1–GLO4 30–33.
+
+### J.7 Memory
+
+Device build: image 253,816 B; RAM 86,272 of 98,304 (12,032 left); pool 326,076 of 344,064 (17,988 left).

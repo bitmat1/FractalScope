@@ -1,6 +1,34 @@
 # Phase 7e's host side (docs/PLAN-V2.md section 13): all four slots at once, each on its own MIDI channel (1 FRACTAL,
-# 2 STRING, 3 CHAOS, 10 DRUMS) and PLAY running every slot's sequencer: no NaN, no silence, nothing clipped; each
+# 2 STRING, 3 CHAOS, 10 DRUMS) and PLAY running the drums' and slot 1's sequencers (Appendix H: PLAY is the edited
+# slot's; a second slot started joins the first in step): no NaN, no silence, nothing clipped; each
 # engine's level alone, for host/level_check.py. The CPU on the FM-1 and the levels by ear are the owner's.
+frames 10
+# slots 1-3 on INIT (preset 17; their factory sounds are drawn), OSC1 WEIERSTRASS, STRING and CHAOS (EDIT2 K4)
+enc PRESET 16 slow
+frames 25
+expect preset 17
+enc ALGO 1
+enc PRESET 16 slow
+frames 25
+expect preset 17
+press SEL
+press SEL
+enc K4 -2
+frames 12
+expect func 15
+press HOME
+enc ALGO 1
+enc PRESET 16 slow
+frames 25
+expect preset 17
+press SEL
+press SEL
+enc K4 -1
+frames 12
+expect func 16
+enc ALGO -2
+expect slot 0
+press HOME
 frames 10
 # each slot alone: a C major chord on its channel (DRUMS: its kit's beat)
 rec lv_fractal
@@ -41,10 +69,11 @@ frames 120
 press PLAY
 frames 30
 recstop 0.002
-# all four together: chords on 1-3, the drums on PLAY, for 4 s
+# all four together: chords on 1-3, the drums and slot 1's SEQ on PLAY, for 4 s
+rec together
+press PLAY
 enc ALGO 1
 expect slot 0
-rec together
 press PLAY
 midi on 48 100 1
 midi on 55 100 1
@@ -63,6 +92,8 @@ midi off 60 2
 midi off 64 2
 midi off 67 3
 midi off 71 3
+press PLAY
+enc ALGO -1
 press PLAY
 frames 60
 recstop 0.005

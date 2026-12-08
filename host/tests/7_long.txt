@@ -1,8 +1,8 @@
 # v2 phase 1: long presses (docs/PLAN-V2.md section 4.1). A button held 500 ms turns its function on or off, once,
 # while it is still held; a short press only changes the page. The LEDs follow (4.2): the current page's button lit
 # (which wins over dim), the others dim while their function is on.
-# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
-enc PRESET -32
+# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -16
 frames 25
 frames 10
 expect p35 0
@@ -19,9 +19,19 @@ expect dim_ARP 1
 press ARP
 long ARP
 expect p35 0
+# SEQ has no long press (Appendix H): PLAY starts and stops the slot's sequence, and SEQ is dim while it plays
 long SEQ
-expect p36 1
+expect seq 0
+expect page 5
+press HOME
+press PLAY
+frames 2
+expect seq 1
 expect dim_SEQ 1
+press PLAY
+frames 2
+expect seq 0
+expect dim_SEQ 0
 # FX: the effect of the FX page shown; away from the FX pages, all three
 press FX
 expect p37 1
@@ -48,11 +58,11 @@ expect p37 1
 expect p38 1
 expect p39 1
 expect dim_FX 1
-# the matrix, ENV2, the LFOs (the one of the LFO page shown), the scale
-expect dim_SEL 1
-long SEL
+# the matrix (EDIT's since Appendix H), ENV2, the LFOs (the one of the LFO page shown), the scale
+expect dim_EDIT 1
+long EDIT
 expect p40 0
-expect dim_SEL 0
+expect dim_EDIT 0
 long ENV
 expect p41 0
 expect dim_ENV 0
@@ -68,14 +78,20 @@ long LFO
 expect p43 0
 press HOME
 expect dim_LFO 0
+# long GLO (Appendix J): SCALE and KEY LOCK together (SCALE on and KEY LOCK off: both on first), then both off
+long GLO
+expect p44 1
+expect p30 1
 long GLO
 expect p44 0
+expect p30 0
 expect dim_GLO 0
 press GLO
 frames 5
 shot glo_scale_off
 long GLO
 expect p44 1
+expect p30 1
 # record arm: a REC press, its light on; another press, off. REC held: every step a rest
 press REC
 expect armed 1
@@ -98,7 +114,7 @@ expect lit_PLAYG 0
 expect dirty 1
 expect lit_SAVE 1
 long SAVE
-expect saves_10 2
+expect saves_6 2
 expect dirty 0
 expect lit_SAVE 0
 # v1's sound in the store: its ARP mode LATCH becomes ARP on + LATCH; SEQ and the delay on, as v1 had them
@@ -107,7 +123,7 @@ reboot
 frames 5
 expect name_v1 1
 expect migrated 1
-expect preset 33
+expect preset 17
 expect dirty 1
 expect p35 1
 expect p45 1

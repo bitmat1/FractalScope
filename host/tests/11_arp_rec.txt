@@ -1,7 +1,7 @@
 # v2 phase 5: the ARP plays only the pressed notes (docs/PLAN-V2.md section 6.9), REC records over the sequence (6.10).
 # The notes are checked in the MIDI out log. Keys: key 0 = F3 (53); C4 = key 7, E4 = key 11, G4 = key 14.
-# start on INIT (preset 33)
-enc PRESET -32
+# start on INIT (preset 17)
+enc PRESET -16
 frames 25
 frames 5
 # ARP on, its window page
@@ -42,7 +42,7 @@ expect p35 0
 # REC: a press arms it and opens the REC page, its light on (the transport stopped: step recording)
 expect p131 0
 press REC
-expect page 6
+expect page 7
 expect armed 1
 expect lit_REC 1
 expect lit_PLAY 0
@@ -126,7 +126,7 @@ expect dirty 1
 # SUSTAIN: step 1 C4 held through steps 2..4, the transport running (STEPS 8)
 press SEQ
 press SEQ
-expect page 5
+expect page 6
 enc K1 -8 slow
 expect p21 8
 press REC
@@ -145,8 +145,6 @@ enc K2 1
 expect rec_ties 3
 frames 5
 shot rec_sustain
-long SEQ
-expect p36 1
 press PLAY
 frames 150
 press PLAY
@@ -154,7 +152,7 @@ atleast seq_held10 33
 atmost seq_held10 37
 # the SEQ's FUNCTION: past RECORD, a function: every step GEN, the recorded ones kept for RECORD
 press SEQ
-expect page 4
+expect page 5
 frames 5
 shot seq_record
 enc K4 1

@@ -1,29 +1,30 @@
-# Before phase 7: the second oscillator (EDIT3, EDIT4, MIX), the basic shapes, the ARP's order modes, the EDIT key
-# from a window's page, RANDOMIZE leaving the ARP and SEQ alone, 16-letter names, 1-2 matrix rows in the factory
-# presets, and SAVE held at power-on remaking presets 1..32.
-# the factory presets: names of 16 letters at most, 1-2 rows
-expect names_max 16
+# Before phase 7: the second oscillator (EDIT3, EDIT4, MIX1, MIX2: Appendix G), the basic shapes, the ARP's order
+# modes, the SEL key from a window's page, RANDOMIZE leaving the ARP and SEQ alone, 16-letter names, matrix rows in
+# the factory presets, and SAVE held at power-on remaking every preset of every slot (Appendix H).
+# the factory presets: names of 16 letters at most, a row or two
+atmost names_max 16
+atleast names_max 5
 atmost rows_max 2
 atleast rows_max 1
-# start on INIT (preset 33): OSC2 a SAW, not heard (MIX 0)
-enc PRESET -32
+# start on INIT (preset 17): OSC2 a SAW, not heard (MIX 0)
+enc PRESET -16
 frames 25
-expect preset 33
+expect preset 17
 expect p127 0
 expect func2 10
-# EDIT always opens OSC1; then EDIT2, EDIT3 (OSC2), EDIT4 (OSC2), MIX
+# SEL always opens EDIT1 (OSC1 the edited window); then EDIT2 (OSC1), EDIT3, EDIT4 (OSC2) (Appendix H)
 press LFO
-press EDIT
-expect page 17
+press SEL
+expect page 13
 expect edit_view 0
-press EDIT
-press EDIT
-expect page 19
+press SEL
+press SEL
+expect page 15
 expect pview 5
 frames 10
 shot edit3_osc2
-press EDIT
-expect page 20
+press SEL
+expect page 16
 expect pview 5
 # OSC2's FUNCTION through the basic shapes: SQUARE (MORPH is its WIDTH), then NOISE
 enc K4 1
@@ -41,16 +42,23 @@ enc K4 -3
 frames 12
 expect func2 10
 expect osc2_noise 0
-# MIX: OSC2 at 50 %, an octave up
+# MIX1: OSC2 at 50 %; MIX2: OSC2 an octave up
+press HOME
 press EDIT
-expect page 21
-enc K1 50 slow
+expect page 27
+enc K2 50 slow
 expect p127 50
 expect osc_mix 50
-enc K3 12 slow
-expect p129 12
 frames 10
 shot mix_page
+press EDIT
+expect page 28
+enc K1 1 slow
+expect osel 2
+enc K2 12 slow
+expect p129 12
+frames 10
+shot mix2_page
 rec mix_saw
 key 4 down 100
 frames 60
@@ -58,7 +66,7 @@ key 4 up
 frames 20
 recstop 0.01
 # RING and PM
-enc K2 1
+enc K4 1
 expect p128 1
 frames 5
 shot mix_ring
@@ -68,7 +76,7 @@ frames 60
 key 4 up
 frames 20
 recstop 0.005
-enc K2 1
+enc K4 1
 expect p128 2
 frames 5
 shot mix_pm
@@ -78,10 +86,11 @@ frames 60
 key 4 up
 frames 20
 recstop 0.005
-enc K2 -2
+enc K4 -2
 expect p128 0
-# the footer's indicator: LFO1 -> MIX:MIX +50 %, the MIX page while a note sounds
-press SEL
+# the footer's indicator: LFO1 -> OSC2:LEVEL +50 %, the MIX1 page while a note sounds (the MATRIX: EDIT after MIX2)
+press EDIT
+expect page 29
 enc K2 3
 expect row_src 3
 enc K3 -200
@@ -101,15 +110,14 @@ enc K3 1 slow
 enc K3 1 slow
 enc K3 1 slow
 enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
 expect row_dst 127
 enc K4 50 slow
 expect row_depth 50
+press HOME
 press EDIT
-press EDIT
-press EDIT
-press EDIT
-press EDIT
-expect page 21
+expect page 27
 key 4 down 100
 frames 40
 shot mix_modulated
@@ -153,21 +161,21 @@ key 0 up
 key 4 up
 key 7 up
 frames 20
-# EDIT from the ARP page: the oscillator, not the ARP's window
+# SEL from the ARP page: the oscillator, not the ARP's window
 press ARP
-press EDIT
-expect page 17
+press SEL
+expect page 13
 expect edit_view 0
 frames 10
 shot edit_from_arp
-# a long EDIT on the EDIT pages: RANDOMIZE, the sound only; the ARP and SEQ keep their settings
+# a long SEL on the EDIT pages: RANDOMIZE, the sound only; the ARP and SEQ keep their settings
 press ARP
 press ARP
 enc K1 3
 long ARP
 expect p35 0
 press EDIT
-long EDIT
+long SEL
 expect p118 7
 expect undo 1
 frames 20
@@ -188,7 +196,7 @@ frames 5
 expect remake 1
 press HOME
 expect remake 0
-# asked again; SAVE remakes presets 1..32
+# asked again; SAVE remakes every slot's 32 presets (all 8 banks: objects 2..33)
 hold SAVE
 reboot
 frames 5
@@ -198,6 +206,14 @@ expect remake 1
 press SAVE
 frames 10
 expect remake 0
-expect names_max 16
+atmost names_max 16
 atmost rows_max 2
 expect saves_2 2
+expect saves_5 2
+expect saves_10 2
+expect saves_18 2
+expect saves_26 2
+expect saves_29 2
+expect saves_6 2
+expect saves_30 2
+expect saves_33 2
