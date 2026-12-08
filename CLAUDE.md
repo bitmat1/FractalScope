@@ -7,7 +7,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
 
 ## Current state
 
-- **v1 is done**. It builds and **runs on the owner's FM-1**, installed with M-Flasher. `README.md` is v1's manual; from v2 phase 1 the controls differ (see the note at its top and `docs/PLAN-V2.md` sections 3–4).
+- **v1 is done**. It builds and **runs on the owner's FM-1**, installed with M-Flasher. `README.md` is now the v2 manual (v1's is in git history, before commit 67b7076).
 - **v2 is under way.** Phase 0 is done and was tried on the owner's FM-1: CPU peak 30 %, no xruns. Phase 1 (the
   21-page ring, long presses, LEDs, acceleration, the new header) is done and tried: "all working well". Phase 2
   (presets: 64 in 16 bank objects, the SAVE page, RANDOMIZE, backup) is done and tried: "all phase 2 tests have
@@ -24,12 +24,29 @@ onto a fractal function is the oscillator's waveform. It is an app for
   Strong with a fractal pluck, EDIT1–EDIT5, the owner's strum for the ARP and SEQ on EDIT5), **P7c CHAOS** (strange
   attractors played in tune, the live orbit and the bifurcation picture) and **P7d DRUMS** (8 synthesized drums, the
   8-track grid with RECORD/GROOVE/EUCLID tracks, step and real-time recording) are built and wait for the owner's
-  report. P7e's host side (19_together, level_check) is done; its CPU and by-ear parts wait for the owner's FM-1. P8 (README for v2, words, screenshots, fm1.toml) is done, except the `15_smooth` test. The owner's fifth request
-  (**Appendix F**, P7f) is built and waits for their report: slots 1–3 now run **one engine**, FRACTAL, whose voices
-  carry the string and the attractor as **layers** beside the oscillators (EDIT6 LAYERS .. EDIT12 ORBIT, 31 pages in
-  the ring); DRUMS gained SHAPE and COLOR pages (six values per drum); every slot has 32 presets (16 factory, 16
-  INIT, banks in objects 2–33). Memory is tight: ~10.5 KB of pool (the build wants 8 KB spare) and ~7 KB of RAM
-  left; free memory before adding anything (plan section 10 and Appendix F.5). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  report. P7e's host side (19_together, level_check) is done; its CPU and by-ear parts wait for the owner's FM-1. P8
+  (README for v2, words, screenshots, fm1.toml) is done, except the `15_smooth` test. The owner's fifth request
+  (Appendix F, P7f: string and attractor as layers) was replaced by the **sixth (Appendix G, P7g)**: slots 1–3 run
+  one engine, FRACTAL, whose voices have **four identical oscillators**; each oscillator's FUNCTION is a fractal, a
+  basic shape, **ETCHSKETCH** (a hand-drawn wave), **STRING** or **CHAOS** (one Rössler attractor). OSC2–4 have a MODE
+  (MIX, RING, PM, FEED) acting on the oscillator before. DRUMS (slot 4) has KIT, MIX, SHAPE and COLOR. On the owner's
+  FM-1 G peaked at 88 % with SHED 14 for 8 notes in slot 1, so the **seventh request (Appendix H, P7h)** made the
+  render lighter (the owner: all four slots and the drums at 78 %, no XRUNS or SHED) (envelopes per chunk, `tab_chunk`, silent slots
+  skipped, five render functions in RAM with `PLAT_RAM_CODE`), added **FX4 DIST** and **FX5 COMP** (they reuse
+  Appendix F's attractor IDs: `PRE_VERSION 6`), a **SPEAKER** setting (STEREO, MONO, MONO INV), and moved the
+  pages: **SEL** has EDIT1–EDIT8, **EDIT** has MIX1, MIX2 and the MATRIX, GLO2 SLOTS (the four levels), GLO3
+  (COLOUR, SPEAKER, CPU). PAN only got louder on the owner's FM-1; the **eighth request (Appendix I, P7i)** added a
+  test page and a long HOME (LATCH on while keys are held, else LATCH off and every note off). The owner then found
+  the cause: the minijack pushed fully in makes everything mono; pulled out a little it is stereo. The **ninth request
+  (Appendix J, P7j)**, waiting for the owner's report, removed the test page and ARP KEYS, and added a **fractal zoom
+  intro** ("FRACTAL SCOPE"), an **oscilloscope HOME**, a **CHAOS LFO** (Lorenz), **GLO4 MIDI** (a channel per slot,
+  drums on 10, reusing IDs 309–311 and 229 with `SET_GEN 1`), **kept ETCHSKETCH drawings** (in the settings) with
+  RANDOM and RESET, and a **long GLO** for SCALE + KEY LOCK; 34 pages. **PLAY** starts the edited slot's sequence (no long SEQ);
+  voices are fixed at 8; **every preset is drawn at random** (`FAC_GEN 2`: the first start replaces saved ones too;
+  the harness keeps preset 17 INIT and drum preset 1 the first kit). Presets are FRB3 (912 B); Appendix F's FRB2
+  banks convert on load. Memory: ~18 KB of pool (the build wants 8 KB spare), ~12 KB of RAM and ~13 KB of RAMTEXT
+  left (plan section 10 and Appendix J.7). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
+  explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions
@@ -46,14 +63,13 @@ onto a fractal function is the oscillator's waveform. It is an app for
 | `app/params.[ch]` | The parameter registry: every control value by stable ID (never renumber), its range, format, random range, modulation class and scope. Included by `app.c`. |
 | `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the factory names and the random draw (first run and RANDOMIZE). Included by `app.c`. |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
-| `app/dsp/fractal.[ch]` | The 8 fractal functions and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
-| `app/dsp/chaos.h` | The four strange attractors (header only: the voices and the screen's pictures integrate the same flows) |
-| `app/dsp/synth.[ch]` | Voices with three layers (oscillators, int16 string line, attractor) and the drums, mip-mapped tables (crossfaded on a swap), two ADSRs, SVF filter types, two LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, chorus, int16 delay. Runs in the audio interrupt. |
+| `app/dsp/fractal.[ch]` | The 17 functions (8 fractals, 6 shapes, ETCHSKETCH, the STRING and CHAOS pictures) and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
+| `app/dsp/synth.[ch]` | Voices with four oscillators (int16 tables, int16 string lines, the Rössler attractor; MIX/RING/PM/FEED) and the drums, mip-mapped tables (crossfaded on a swap), two ADSRs, SVF filter types, two LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, DIST, COMP, chorus, int16 delay, the SPEAKER mode. Runs in the audio interrupt; its inner loops are `PLAT_RAM_CODE` (called through `PLAT_FAR`; every helper they use always inline, or the link fails). |
 | `app/dsp/music.[ch]` | Scales, quantising, ARP note choice, SEQ generation |
 | `app/dsp/fmath.h` | Freestanding float maths (the device has no libm): sin, exp2, log2, pow, tan, soft clip, hash |
 | `app/fm1.toml` | fm1-base build settings (`o2 = ["dsp/*.c"]`: the DSP compiles at -O2 outside the unity build) |
 | `app/words.tsv` | Screen-reader words |
-| `host/` | **Our own host harness**: `sim.c` stubs the platform and draws the screen. It runs `host/tests/*.txt` scripts and writes PNG screenshots and WAV recordings. `audio_check.py` measures pitch and aliasing; `fx_check.py` the filter types, chorus, delay and matrix (9_fx, 10_matrix); `string_check.py`, `chaos_check.py` and `drum_check.py` the engines (16_string, 17_chaos, 18_drums). |
+| `host/` | **Our own host harness**: `sim.c` stubs the platform and draws the screen. It runs `host/tests/*.txt` scripts and writes PNG screenshots and WAV recordings. `audio_check.py` measures pitch and aliasing; `fx_check.py` the filter types, chorus, delay and matrix (9_fx, 10_matrix); `string_check.py`, `chaos_check.py` and `drum_check.py` the STRING and CHAOS functions and the drums (16_string, 17_chaos, 18_drums); 20_sketch ETCHSKETCH and the FRB2 conversion; `extras_check.py` DIST, COMP, the SPEAKER modes and a delay's tail (21_extras); 22_midi GLO4 MIDI, long GLO and kept sketches; 23_intro the intro; `param_table.c` makes `docs/PARAMS.md`. |
 | `docs/img/` | Screenshots for the README (copied from `build/host/`) |
 | `base/` | (gitignored) an fm1-base checkout: `git clone --recursive https://github.com/charlesvestal/fm1-base base` |
 

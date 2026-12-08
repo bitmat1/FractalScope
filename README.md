@@ -1,41 +1,64 @@
-# FRACTAL: a fractal synthesizer firmware for the M-VAVE FM-1
+# FRACTAL SCOPE: a fractal synthesizer firmware for the M-VAVE FM-1
+
+*(The firmware's file and build name is FRACTAL; it greets you as FRACTAL SCOPE.)*
 
 FRACTAL replaces the FM-1's firmware with four instruments made of fractal mathematics and chaos, playing at once,
-one per slot. **Slots 1–3 run the same engine**, whose every voice has three layers you mix:
+one per slot. **Slots 1–3 run the same engine**: every voice has **four identical oscillators**, and each oscillator
+plays the FUNCTION you choose for it:
 
-* **the fractal oscillators**: the screen shows a window onto a fractal function, and **that window is the
-  oscillator's waveform**. Zoom in, pan, move it up and down, and the sound follows. A second oscillator, and simple
-  shapes, sit beside it.
-* **the string**: a plucked or bowed string (Karplus–Strong) excited by an oscillator's fractal window, with a body,
-  and a strum for the arpeggiator and the sequencer. FEED sends the other layers into it.
-* **the attractor**: a strange attractor (Rössler, Lorenz, Thomas, Halvorsen) played in tune. One turn round the
-  attractor is one period of the note. CHAOS walks the period-doubling road from a clean tone into chaos.
+* **a fractal window**: the screen shows a window onto a fractal function, and **that window is the oscillator's
+  waveform**. Zoom in, pan, move it up and down, and the sound follows.
+* **a simple shape**: SINE, TRIANGLE, SAW, SQUARE, STAIRS or NOISE.
+* **ETCHSKETCH**: a wave you draw with two knobs, like the toy: one moves the pen across, the other up and down.
+* **STRING**: a plucked string (Karplus–Strong) that rings for DECAY at every pitch.
+* **CHAOS**: a strange attractor (Rössler) played in tune: one turn round it is one period of the note, and CHAOS
+  walks the period-doubling road from a clean tone into chaos.
 
-The three slots differ in their factory sounds: slot 1's lead with the oscillators, slot 2's with the string, slot 3's
-with the attractor. **Slot 4 is DRUMS**: eight synthesized drums, each with its own shape and colour controls, and an
-8-track step sequencer whose tracks can be programmed, drawn from a fractal window or spread evenly (Euclidean).
+Each oscillator after the first can be mixed in, or RING-modulate, phase-modulate (PM) or FEED the one before it: a
+SQUARE feeding a STRING bows it, a SINE feeding CHAOS forces the orbit. The factory sounds are drawn at random on
+the first run (slot 2's mostly lead with a string, slot 3's with chaos). **Slot 4 is DRUMS**: eight
+synthesized drums, each with its own shape and colour controls, and an 8-track step sequencer whose tracks can be
+programmed, drawn from a fractal window or spread evenly (Euclidean).
 
-Every slot has 32 presets (16 factory sounds, 16 INIT), a filter, delay and chorus, two envelopes, two LFOs whose
-shapes are fractal windows, a fractal arpeggiator and sequencer that keep every note in key, and an 8-row modulation
-matrix.
+Every slot has 32 presets, a filter, distortion, compressor, delay and chorus, two envelopes, two LFOs whose shapes
+are fractal windows (or a Lorenz attractor that never repeats), a fractal arpeggiator and sequencer that keep every
+note in key, and an 8-row modulation matrix. It starts with a zoom into the Mandelbrot set, and its HOME page is an
+oscilloscope of what you hear.
+
+**Contents:** [Installing](#installing) · [Playing](#playing) · [The screen and the knobs](#the-screen-and-the-knobs)
+· [The four oscillators](#the-four-oscillators-slots-13) · [LFOs, ARP, SEQ](#lfos-arpeggiator-sequencer-and-recording)
+· [Effects](#effects-envelopes-matrix) · [DRUMS](#drums-slot-4) · [Slots and MIDI](#slots-midi-the-speaker-and-the-cpu-meter)
+· [Presets](#presets) · [Reference numbers](#reference-numbers) · [Troubleshooting](#troubleshooting) ·
+[Building](#build-test-install) · Developers and AI assistants: [docs/DEVELOPING.md](docs/DEVELOPING.md)
 
 | | | | |
 | --- | --- | --- | --- |
-| ![](docs/img/home_scope.png) | ![](docs/img/osc_weierstrass.png) | ![](docs/img/osc_mandelbrot.png) | ![](docs/img/mix_page.png) |
-| ![](docs/img/layers_page.png) | ![](docs/img/string_edit8_string.png) | ![](docs/img/chaos_edit11_lorenz.png) | ![](docs/img/chaos_edit12_bif.png) |
+| ![](docs/img/home_scope.png) | ![](docs/img/osc_weierstrass.png) | ![](docs/img/osc_mandelbrot.png) | ![](docs/img/mix1_page.png) |
+| ![](docs/img/mix2_page.png) | ![](docs/img/sketch_page.png) | ![](docs/img/string_page.png) | ![](docs/img/chaos_page.png) |
 | ![](docs/img/drums_seq_play.png) | ![](docs/img/drums_shape.png) | ![](docs/img/arp_lines.png) | ![](docs/img/matrix_row1.png) |
+| ![](docs/img/intro_title.png) | ![](docs/img/lfo_chaos.png) | ![](docs/img/glo4_midi.png) | ![](docs/img/sketch_edit2.png) |
 
 *(Screenshots from the host harness, which runs the real app code against a simulated FM-1.)*
 
-> **Status:** v1 runs on the FM-1. v2 is built in phases (see [docs/PLAN-V2.md](docs/PLAN-V2.md), section 13), and
-> every phase passes the host tests and the device build's checks. Phases 0–4 (the page ring, presets, the sound
-> pages, the matrix) are confirmed on an FM-1. The later phases (the ARP, recording, the second oscillator, the
-> engines, and Appendix F's layered engine and drum controls) are built and waiting for that confirmation, as is the
-> CPU load with every layer of every slot playing.
+> **Status:** v2 is complete. It runs on the FM-1 with all four slots and the drums playing at about 78 % of the audio
+> budget, with no late blocks. Every part passes the host tests and the device build's checks; the last additions
+> (the intro, the oscilloscope, GLO4 MIDI, the CHAOS LFO, the kept ETCHSKETCH, the long GLO and HOME presses) were
+> made after the last test on hardware. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
-> **Installing this version over an earlier v2 replaces every preset**: the banks have a new layout, so the first
-> start makes each slot's factory set over the old banks. Back up first with fm1-base's `tools/fm1_backup.py` if you
-> want to keep them (the file can only be restored onto the firmware that made it).
+> **Upgrading from a FRACTAL that still had fixed factory presets:** the first start draws every preset again, your
+> saved ones too.
+> Back up first with fm1-base's `tools/fm1_backup.py` if you want to keep them (the file can only be restored onto
+> the firmware that made it).
+
+## Installing
+
+**Back up your projects and patches first.** Then install `fractal.fwsc` (from a release, or built as below) with
+**M-Flasher**, fm1-base's web installer, or `python3 base/tools/fm1_install.py fractal.fwsc` (needs `pip3 install mido
+python-rtmidi`). To return to the stock firmware, use M-VAVE's workbench (open.m-vave.com/fm1-workbench) or Felucca's
+installer, which both offer the official V15. Installing custom firmware is at your own risk.
+
+On the first start it draws 32 presets for every slot (a few seconds, with a progress screen), then plays the intro.
+Any button or key skips the intro.
 
 ## Playing
 
@@ -45,10 +68,16 @@ matrix.
   is released on the slot that started it. The other slots go on playing.
 * **PRESET** steps through the edited slot's presets and loads one 0.3 s after you stop turning. The header shows the
   one it will load, dimmed. If the slot has unsaved edits, the first turn warns ("UNSAVED: TURN AGAIN").
-* **PLAY** starts and stops one transport for all four slots: each slot's sequencer plays if its SEQ is on (DRUMS'
-  kits have it on, so PLAY starts the beat too). A **long HOME** stops everything: every note off, the transport stopped.
-* **MIDI** in over USB and TRS: channels 1–4 play slots 1–4, channel 10 the drums, any other channel the edited slot.
-  Notes played and generated go out over USB, each slot on its own channel (the drums on 10).
+* **PLAY** starts and stops the edited slot's sequence. Start another slot's while one plays and it joins in step, so
+  a beat on slot 4 and a line on slot 1 run together.
+* **LATCH**: hold notes and long-press **HOME**: the edited slot latches them, and they keep sounding after you let
+  go (with the ARP on, it keeps arpeggiating them). The next chord you play replaces them. A **long HOME with no keys
+  held** stops everything: LATCH off in every slot, every note off, every sequence stopped.
+* **SCALE and KEY LOCK**: a **long GLO** turns both on for the edited slot (the keys then play only the scale's
+  notes, and the ARP, SEQ and matrix stay in key); another long GLO turns both off.
+* **MIDI** in over USB and the TRS jack: by default channel 1 plays slot 1, 2 slot 2, 3 slot 3 and 10 the drums; any
+  other channel plays the edited slot. Change them on **GLO4 MIDI**. Notes played and generated go out over USB on the
+  same channels.
 
 ## The screen and the knobs
 
@@ -63,51 +92,53 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 
 | Button | Pages (press again for the next) | Long press |
 | --- | --- | --- |
-| HOME | HOME: LEVEL, PAN, OCTAVE, GLIDE, and an oscilloscope of the sound | every note off, transport stopped |
+| HOME | HOME: LEVEL, PAN, OCTAVE, GLIDE, and an oscilloscope of the sound | keys held: LATCH on; none held: LATCH off, every note off, transport stopped |
 | SAVE | SAVE: name the preset and pick where it goes; SAVE there writes | quick save over the slot's own preset |
-| ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE | ARP on/off |
-| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY | SEQ on/off |
+| ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE; ARP STRUM: STRUM, STROKE, CHORD, RING | ARP on/off |
+| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY | (none: PLAY starts and stops the sequence) |
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
-| FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS | that effect on/off (elsewhere: all three) |
-| SEL | MATRIX: ROW, SOURCE, DEST, DEPTH | matrix on/off |
+| FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP | FX1–FX3: that effect on/off (elsewhere: those three) |
+| SEL | the oscillators' pages, EDIT1–EDIT8 (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
 | ENV | ENV1 AMP, ENV2 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | ENV2 on/off |
 | LFO | LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS: RATE, SYNC, RETRIG, PHASE | that LFO on/off |
-| EDIT | the engine's own pages (below) | on an EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
-| GLO | GLO1: SCALE, ROOT, TEMPO, LATCH; GLO2: SWING, VOICES, KEY LOCK, THEME | scale on/off |
+| EDIT | MIX1 LEVELS, MIX2 TUNING (the four oscillators), MATRIX: ROW, SOURCE, DEST, DEPTH | matrix on/off |
+| GLO | GLO1: SCALE, ROOT, TEMPO, SWING; GLO2 SLOTS: the four slots' levels; GLO3: COLOUR, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel | SCALE and KEY LOCK on/off |
 
 Buttons whose function is on in the edited slot are dimly lit. SAVE is lit while the slot has unsaved edits, REC
 while recording is armed.
 
-## The layered engine (slots 1–3)
+**HOME** is an oscilloscope of the sound (both channels mixed), on a green screen with a graticule of 8 × 4
+divisions. While the edited slot plays a note it triggers on a rising zero crossing and shows two cycles of it, so a
+held note stands still (the readout names the note and says TRIG RISE); otherwise it runs free at 1 ms a division
+(AUTO). The trace scales to the recent peak, shown in dB, and the last trace glows faintly behind the new one.
 
-Each voice plays OSC1 and OSC2 (fractal windows, mixed on MIX), a string and an attractor, mixed on **EDIT6 LAYERS**.
-A layer at 0 (and no matrix row moving it) is not computed. EDIT steps through twelve pages:
+## The four oscillators (slots 1–3)
+
+Each voice plays OSC1–OSC4 (8 voices a slot). An oscillator whose LEVEL is 0 (and that no matrix row moves, and that
+modulates none that sounds) is not computed, so a sound costs only what it uses. **EDIT** has the two mix pages,
+then the MATRIX; **SEL** steps through the eight oscillator pages:
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| EDIT1 | OSC1: ZOOM | X | Y | DETAIL |
-| EDIT2 | OSC1: MORPH | MORPH2 | EDGE | FUNCTION |
+| MIX1 LEVELS | OSC1 LEVEL | OSC2 LEVEL | OSC3 LEVEL | OSC4 LEVEL |
+| MIX2 TUNING | OSC (which one K2–K4 edit) | PITCH (±24) | DETUNE (±50 cents) | MODE (MIX, RING, PM, FEED) |
+| EDIT1 (OSC1) | ZOOM | X | Y | DETAIL |
+| EDIT2 (OSC1) | MORPH | MORPH2 | EDGE | FUNCTION |
 | EDIT3, EDIT4 | the same for OSC2 | | | |
-| MIX | OSC2's share | MODE (MIX, RING, PM) | PITCH (±24) | DETUNE |
-| EDIT6 LAYERS | FRACTAL | STRING | CHAOS | FEED |
-| EDIT7 TUNE | STR PITCH (±24) | CHA PITCH (±24) | NOISE (the pluck's) | EXCITE (OSC1, OSC2) |
-| EDIT8 STRING | DECAY | DAMP | POSITION | STIFF |
-| EDIT9 BODY | BOW | BODY | SIZE | SPREAD |
-| EDIT10 STRUM | STRUM | STROKE | CHORD | RING |
-| EDIT11 ATTRACTOR | SYSTEM | CHAOS | SHAPE | VIEW |
-| EDIT12 ORBIT | LOCK | SYNC | FOLD | DRIFT |
+| EDIT5, EDIT6 | the same for OSC3 | | | |
+| EDIT7, EDIT8 | the same for OSC4 | | | |
 
-LAYERS draws each layer's waveform beside its level. **FEED** sends the oscillators and the attractor into the string,
-which rings with them as a resonator (the string's own level is STRING). A slot plays six voices at most while its
-string layer is on, four while its attractor is. Every layer level, FEED, and the string's and attractor's main values
-are matrix destinations.
+**MIX1** shows the four windows small, OSC1 and OSC2 above, OSC3 and OSC4 below, and between them one period of the
+mix as a voice makes it. **MIX2** lists the four oscillators' function, pitch, detune and mode. **MODE** says what
+OSC2, OSC3 or OSC4 does with the oscillator before it: **MIX** adds it at its LEVEL; **RING** multiplies the one
+before by it; **PM** bends the one before's phase; **FEED** bends its frequency (FM), drives a STRING (it rings as a
+resonator while the key is held) or forces a CHAOS orbit. In RING, PM and FEED the LEVEL is the depth and the
+oscillator is not heard itself. The knob names follow the function (a STRING's EDIT1 reads POSITION, DRIVE, PLUCK).
+Every LEVEL and PITCH is a matrix destination.
 
 ### The fractal window
 
-A window is `{function, zoom, x, y, morph, morph2, detail, edge}`. **EDIT1** edits OSC1's ZOOM, X, Y and DETAIL;
-**EDIT2** its MORPH, MORPH2, EDGE and FUNCTION; **EDIT3/EDIT4** the same for OSC2; **MIX** sets OSC2's share, the MODE
-(MIX, RING, PM), its PITCH (±24 semitones) and DETUNE. (To fit the memory, slots 2 and 3 keep 512 points per table
-instead of slot 1's 1,024, so their lowest notes carry 256 harmonics rather than 512.)
+A window is `{function, zoom, x, y, morph, morph2, detail, edge}`, edited on the oscillator's two pages.
 
 * **1-D functions** (Weierstrass, Takagi, Cantor, Riemann, FBM) are periodic, and x is a 32-bit fixed-point position,
   so you can scroll forever. The integer-base sums (3ⁿ x, 2ⁿ x, n² x) are exact 32-bit multiplies, so zooming 24
@@ -119,8 +150,9 @@ instead of slot 1's 1,024, so their lowest notes carry 256 harmonics rather than
   set, the scanline and your window on it.
 * **Simple shapes** (SINE, TRIANGLE, SAW, SQUARE, STAIRS, NOISE) follow the fractals in FUNCTION's list. MORPH takes
   their own meaning: bend, skew, hard sync, pulse width, steps, noise rate.
-* Tables are built a slice at a time in the main loop, never in the audio interrupt, mip-mapped and cross-faded, so
-  zooming is smooth and glitch-free. Off-harmonic (aliased) energy measures below −37 dB across the keyboard.
+* Tables (512 points a cycle) are built a slice at a time in the main loop, never in the audio interrupt,
+  mip-mapped and cross-faded, so zooming is smooth and glitch-free. Off-harmonic (aliased) energy measures below
+  −37 dB across the keyboard.
 
 | Function | Formula | MORPH controls |
 | --- | --- | --- |
@@ -133,28 +165,37 @@ instead of slot 1's 1,024, so their lowest notes carry 256 harmonics rather than
 | JULIA | z ← z² + 0.7885·e^{iθ} | angle θ |
 | SHIP (Burning Ship) | z ← (\|Re z\| + i\|Im z\|)² + c | contrast |
 
-### The string layer
+### ETCHSKETCH
 
-A note fills a string one period long with an oscillator's window (EXCITE picks OSC1 or OSC2; plucked at POSITION,
-with NOISE), and the string rings for DECAY, the same time at every pitch. DAMP darkens it, STIFF stretches the
-partials sharp like a piano's, BOW keeps it sounding while the key is held, BODY and SIZE add a resonant body, SPREAD
-places the strings in stereo. STR PITCH tunes it against the note. EDIT8 shows the string moving. With **STRUM** on,
+A wave of 32 points, each one of 16 levels, that you draw. On the oscillator's first page **K1 PEN X** moves the pen
+across (every column it passes takes the pen's height, so a turn draws a line), **K2 PEN Y** moves it up and down,
+**K3 SMOOTH** joins the points as STEPS, LINES or CURVES, and **K4 SHAKE** fades the drawing a quarter of the way
+flat with each turn, like shaking the toy. A new ETCHSKETCH starts as a sine. On the second page **K1 RANDOM** draws
+a new random wave with each detent (a few levels joined by curves) and **K2 RESET** starts again from the sine.
+
+The drawing is saved with the preset. If you turn the window's FUNCTION to something else and back to ETCHSKETCH,
+your drawing comes back: each slot keeps its last drawing for each window (OSC1–OSC4, LFO1, LFO2, ARP, SEQ), and keeps
+it through a power cut. An LFO's window can be an ETCHSKETCH too.
+
+### STRING
+
+A note plucks a string one period long and it rings for **DECAY** (0.1–20 s, the same at every pitch). **DAMP**
+darkens it as it rings, **POSITION** is where it is plucked (in the middle the even harmonics vanish), **PLUCK** how
+bright the pluck is, **DRIVE** pushes it into the EDGE (fold, clip or wrap). Fed by the next oscillator (MODE FEED),
+it sustains like a bowed string. With **STRUM** on (the ARP's third page, ARP STRUM: STRUM, STROKE, CHORD, RING),
 each ARP step strokes every held note, and each SEQ note strokes its CHORD (TRIAD, SEVENTH, POWER), DOWN, UP,
 ALTERNATE or as the window chooses; RING lets the strings ring on.
 
-### The attractor layer
+### CHAOS
 
-Each voice integrates its SYSTEM and plays a projection of the orbit (VIEW turns it), timed so that a turn takes a
-period. **CHAOS** is the system's bifurcation parameter: a clean tone, then a sub-octave as the orbit doubles, then 4,
-8 … and chaos, a breathing edge round the note, with windows of order inside. **SHAPE** is the second parameter.
-**LOCK** holds the turns to the pitch (lower lets it wander), **SYNC** starts the orbit again every 1–16 turns so any
-setting repeats like a wavetable, **FOLD** wavefolds, **DRIFT** wanders CHAOS slowly in each voice. CHA PITCH tunes
-it against the note. EDIT11 draws the attractor live; EDIT12 draws its **bifurcation diagram** over CHAOS, worked out
-while you watch, with a cursor at your setting.
+A Rössler attractor integrated at the note's rate, a turn a period. **CHAOS** is its bifurcation parameter: a clean
+tone, then a sub-octave as the orbit doubles, then 4, 8 … and chaos, a breathing edge round the note. **SHAPE** blends
+the output from the orbit's x toward its spikier z, **TEXTURE** changes the orbit's spiral, **SEED** where a note
+starts on it, **DRIVE** pushes it into the EDGE. The window draws two turns of the orbit as the values make it.
 
 | | | |
 | --- | --- | --- |
-| ![](docs/img/layers_page.png) | ![](docs/img/chaos_edit11_lorenz.png) | ![](docs/img/chaos_edit12_bif.png) |
+| ![](docs/img/mix1_page.png) | ![](docs/img/sketch_page.png) | ![](docs/img/chaos_page.png) |
 
 ### LFOs, arpeggiator, sequencer and recording
 
@@ -162,9 +203,16 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 * **LFO1 and LFO2**: each LFO's window is read as its cycle at RATE (Hz, or synced to the tempo), free or restarted
   by each note or the first. A dot rides the curve. Route them in the MATRIX.
+* **CHAOS LFO**: the last function in an LFO's FUNCTION list (one step back from the first) is **CHAOS**, a Lorenz
+  attractor. It never repeats: it circles one lobe, then jumps to the other at moments you can't predict, so it makes
+  modulation that wanders like a hand on a knob. RATE sets how fast it goes round (about one turn of a lobe per cycle),
+  **MORPH (CHAOS)** how wild it is, **MORPH2 (SHAPE)** blends from the side-to-side x to the spikier z, **SEED** (X)
+  where it starts when the LFO restarts (RETRIG), **DRIVE** (Y) its gain, clipped. The page draws its value over the
+  last 4 seconds.
 * **ARP** plays the notes you hold. In MODE FRACTAL the ARP window's value picks the nearest held note at each step,
   so the curve *is* the pattern; FRAC CHG plays only when the choice changes; UP, DOWN, UP-DOWN, CONVERGE, DIVERGE and
-  RANDOM are the usual orders. LATCH (GLO1) keeps the notes after you let go.
+  RANDOM are the usual orders. **LATCH** (a long HOME while you hold the notes) keeps them after you let go; a long
+  HOME with no keys held turns it off and silences the slot at once.
 * **SEQ**: the sequencer window, read at each step, picks a **scale degree** over RANGE octaves, so every note is in
   key. The roughest steps play (DENSITY sets how many) and are loudest. While it plays, the keys transpose it by scale
   degrees (KEYS TRANSPOSE) or play over it (PLAY).
@@ -173,14 +221,20 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   REST, SUSTAIN (the note before held on), or a note. The SEQ window's FUNCTION list ends with **RECORD**, which plays
   the recorded steps; any other function plays the window.
 * **Scales**: chromatic, major, minor, the modes, harmonic and melodic minor, pentatonics, blues, whole tone,
-  hirajoshi and in-sen, on any root. **KEY LOCK** snaps the keyboard to the scale too.
+  hirajoshi and in-sen, on any root. **KEY LOCK** (a long GLO, with SCALE) snaps the keyboard to the scale too.
 
 ### Effects, envelopes, matrix
 
 * **FX1 FILTER**: CUTOFF, RESO, DRIVE and TYPE (LOW, HIGH, BAND, NOTCH, PEAK, LOW24). **FX2 DELAY**: TIME (or SYNC to
   the tempo), REPEAT, MIX. **FX3**: CHORUS or FLANGER, RATE, DEPTH, MIX.
+* **FX4 DIST**: TYPE (**FUZZ** a hard soft-clip, **FOLD** loud parts folded back, **CRUSH** fewer bits and held
+  samples), AMOUNT (0: off), TONE (a low-pass after it, 500 Hz to 20 kHz), MIX with the dry sound. More AMOUNT changes
+  the tone more than the loudness.
+* **FX5 COMP**: AMOUNT (0: off; up to a −30 dB threshold at 8:1, half the loss made back), ATTACK (0.1–50 ms),
+  RELEASE (20 ms–1 s), MIX (parallel compression). Its page draws the level curve and the gain now. The slot's
+  chain: voices → filter → DRIVE → DIST → COMP → chorus → delay → LEVEL and PAN.
 * **ENV1** shapes the level, **ENV2** is free for the matrix.
-* **MATRIX**: 8 rows, each SOURCE → DEST × DEPTH. Sources: ENV1, ENV2, LFO1, LFO2, ARP, SEQ1, SEQ2, VEL, KEY,
+* **MATRIX** (EDIT's third page): 8 rows, each SOURCE → DEST × DEPTH. Sources: ENV1, ENV2, LFO1, LFO2, ARP, SEQ1, SEQ2, VEL, KEY,
   PRESS (key pressure), RAND. Destinations: almost every value, the windows' ZOOM, X, Y, MORPH and DETAIL among them,
   per voice where it matters.
 
@@ -217,18 +271,69 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | --- | --- | --- |
 | ![](docs/img/drums_kit.png) | ![](docs/img/drums_shape.png) | ![](docs/img/drums_seq_play.png) |
 
+## Slots, MIDI, the speaker and the CPU meter
+
+* **GLO2 SLOTS**: K1–K4 are the four slots' LEVELs (each its HOME LEVEL), so you can mix them without changing slot.
+  Each fader is in its slot's colour, bright while the slot sounds.
+* **GLO3**: **COLOUR**, the edited slot's colour; **SPEAKER**: **STEREO** (the default) or **MONO** (the same mix on
+  both sides; **MONO INV** puts the right side upside down). It applies only while nothing is plugged into the jack;
+  headphones always get stereo. The FM-1 has one speaker, so PAN is heard on headphones only.
+* **GLO4 MIDI**: **SLOT 1**, **SLOT 2**, **SLOT 3** and **DRUMS**, the MIDI channel each listens on (1–16 or OFF;
+  1, 2, 3 and 10 to start with). Two slots on one channel play together, layered. A channel no slot has plays the
+  edited slot. A light beside each slot flashes as its messages arrive. Notes, pitch bend, channel pressure (the
+  matrix's PRESS) and All Notes Off (CC 123 or 120) are received; notes go out over USB on the slot's channel.
+* **The CPU meter** (GLO2 and GLO3's header, large on GLO3): **AUDIO LOAD** is how much of each audio block the
+  sound takes (PEAK its highest), **XRUNS** how many blocks came too late (a click), and **SHED** how many times the
+  sound ran late and dropped its oldest voice to catch up. A few SHEDs are a voice cut short; XRUNS are clicks.
+
+| | | | |
+| --- | --- | --- | --- |
+| ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/glo2_slots.png) | ![](docs/img/glo4_midi.png) |
+
 ## Presets
 
-* Each slot has **32 presets**: 1–16 its factory sounds, made on the first run, and 17–32 INIT, for your own. Slot 1's
-  sounds lead with the oscillators, slot 2's with the string, slot 3's with the attractor; slot 4's are drum kits.
+* Each slot has **32 presets**, all drawn at random and named on the first run: one to four oscillators, the
+  effects now and then. Slot 2's mostly lead with STRING, slot 3's with CHAOS; slot 4's are the 16 kits' patterns
+  (twice) with drawn sounds. Save over any of them.
 * **SAVE** opens the SAVE page: K1 the preset to write, K2 the cursor, K3 the letter, K4 space/delete (16 letters).
   SAVE there writes; any other button leaves. A **long SAVE** saves over the slot's own preset at once.
-* **RANDOMIZE** (a long EDIT on an EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
-  recorded steps alone. A second long EDIT within 3 s undoes it.
-* **Remaking the factory presets**: hold SAVE while powering on, then press SAVE. Every slot's 1–16 are made again;
-  your own presets (17–32) are kept.
+* **RANDOMIZE** (a long SEL on a SEL or EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
+  recorded steps alone. A second long SEL within 3 s undoes it.
+* **New presets**: hold SAVE while powering on, then press SAVE. Every preset of every slot is drawn again, **your
+  saved ones too** (back them up first).
 * **Backup**: every preset and setting to a file and back over USB with fm1-base's `tools/fm1_backup.py`.
-* GLO2's header shows the CPU load while GLO2 is open.
+
+## Reference numbers
+
+| What | Number |
+| --- | --- |
+| Firmware file | `fractal.fwsc` (built at `app/build/fractal.fwsc`) |
+| Package identity (M-Flasher, the updater) | `FM-1_8300` for a development build; releases `FM-1_83XXYYZZ` (version XX.YY.ZZ). Set in `app/fm1.toml` (`id_prefix = "FM-1_83"`); a fork should choose its own |
+| USB device | manufacturer `fractal-fm1`, product `FRACTAL FM-1` (USB MIDI, and USB audio as fm1-base provides) |
+| Version | `APP_VERSION_STR` in `app/app.h` (0.1); backup format 2 (`APP_BACKUP_VERSION`) |
+| MIDI in, default channels | slot 1: 1, slot 2: 2, slot 3: 3, DRUMS: 10; other channels: the edited slot (GLO4 MIDI changes them) |
+| MIDI out (USB) | each slot's notes on its GLO4 channel (or 1, 2, 3, 10 if that is OFF) |
+| Messages received | note on/off, pitch bend (±2 semitones), channel pressure, CC 120 and 123 (all notes off) |
+| Drum notes (General MIDI) | KICK 36, SNARE 38, CLAP 39, C-HAT 42, O-HAT 46, TOM 45, PERC 37, FRACTAL 76 |
+| Keys | 27 keys; the lowest is F3 (MIDI note 53) at OCTAVE 0 |
+| Presets | 32 per slot, in 8 store objects per slot of 4 presets (objects 2–33; object 0 the settings, 1 the platform's panel) |
+| Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
+
+The pages in SELECT's order: HOME, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX5, EDIT1–EDIT8,
+ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MIX1, MIX2, MATRIX, GLO1–GLO4 (34; DRUMS skips the ones it
+doesn't have).
+
+## Troubleshooting
+
+* **PAN does nothing, or centred sounds are quiet on headphones:** check the plug. On the owner's FM-1 a plug pushed
+  fully in made everything mono (the classic sign of a lost ground: the two earpieces then hear left minus right, so
+  anything centred cancels); pulled out a little, it was proper stereo. Try another cable or headphones with a plain
+  3-pole (TRS) plug.
+* **Clicks or cut-off notes:** look at GLO3. XRUNS are blocks that came late, SHED voices dropped to catch up. Fewer
+  oscillators per voice (LEVEL 0 costs nothing), fewer held notes, or a slot left silent bring the load down.
+* **A sound you liked is gone after RANDOMIZE:** a second long SEL within 3 seconds undoes it.
+* **The intro every start is too long:** press any button or key to skip it.
+* **Two failed starts in a row** drop the FM-1 into its update mode; install the firmware again.
 
 ## Build, test, install
 
@@ -242,8 +347,9 @@ the UI fonts.
 
 This builds `build/host/sim` from the real `app/app.c` and `app/dsp/*.c` and runs `host/tests/*.txt`. It writes
 screenshots (PNG) and recordings (WAV) to `build/host/`, then checks them: pitch and aliasing (`audio_check.py`), the
-effects and the matrix (`fx_check.py`), the string and attractor layers (`string_check.py`, `chaos_check.py`), the drums
-(`drum_check.py`) and the four slots' levels (`level_check.py`).
+effects and the matrix (`fx_check.py`), the STRING and CHAOS functions (`string_check.py`, `chaos_check.py`), the drums
+(`drum_check.py`), the four slots' levels (`level_check.py`), and DIST, COMP, the speaker modes and a delay's tail
+(`extras_check.py`). [docs/DEVELOPING.md](docs/DEVELOPING.md) explains the code, its rules and how to change it.
 
 ### Firmware for the FM-1
 
@@ -273,15 +379,8 @@ or podman is still needed on a Mac):
 
 ### Install
 
-**Back up your projects and patches first.** Then either:
-
-* use M-Flasher, or fm1-base's web installer page from a local copy (Chrome or Edge, over USB-MIDI), or
-* `python3 base/tools/fm1_install.py app/build/fractal.fwsc` (needs `pip3 install mido python-rtmidi`).
-
-The image keeps fm1-base's update entry, so you can replace it over USB like any firmware. Two failed boots in a row
-drop into the chip's update mode. To return to the stock firmware, use M-VAVE's workbench
-(open.m-vave.com/fm1-workbench) or Felucca's installer, which both offer the official V15. Installing custom firmware
-is at your own risk.
+See [Installing](#installing). The image keeps fm1-base's update entry, so you can replace it over USB like any
+firmware.
 
 ## Source layout
 
@@ -290,19 +389,22 @@ is at your own risk.
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, and the fm1-base contract (a unity build) |
 | `app/params.[ch]` | The parameter registry: every value by stable ID, its range, format and modulation |
 | `app/presets.[ch]` | The stored preset, banks, INIT, the factory names and the random draw |
-| `app/dsp/fractal.[ch]` | The fractal functions and the window model |
-| `app/dsp/synth.[ch]` | Voices with three layers (oscillators, string, attractor) and the drums, mip-mapped tables, envelopes, filters, LFOs, clock, ARP/SEQ, the drums' sequencer, matrix, chorus, delay |
-| `app/dsp/chaos.h` | The four strange attractors |
+| `app/dsp/fractal.[ch]` | The functions (fractals, shapes, ETCHSKETCH, the STRING and CHAOS pictures) and the window model |
+| `app/dsp/synth.[ch]` | Voices with four oscillators (tables, strings, the Rössler attractor) and the drums, mip-mapped tables, envelopes, filters, LFOs, clock, ARP/SEQ, the drums' sequencer, matrix, chorus, delay |
 | `app/dsp/music.[ch]` | Scales, quantising, the arpeggiator's orders, the sequencer's degrees and gates |
 | `app/dsp/fmath.h` | Freestanding float math (no libm on the device) |
 | `app/fm1.toml`, `app/words.tsv` | fm1-base build settings; the screen reader's words |
 | `host/` | The host harness: `sim.c` (platform stubs and a screen), tests, the audio checks |
-| `docs/PLAN-V2.md` | v2's specification, decisions, budgets, phases and build log |
+| `docs/DEVELOPING.md` | For anyone (human or AI) changing or building the code: the rules, the structure, recipes |
+| `docs/PARAMS.md` | Every parameter's stable ID, range and default |
+| `docs/PLAN-V2.md` | v2's specification, the owner's requests as written, decisions, budgets, phases and build log |
 | `PLAN.md` | v1's research: the hardware, other FM-1 firmware projects, the fractal maths |
 
 Device notes: all DSP is float or 32-bit integer. The pi32v2 core corrupts registers when inlined 64-bit multiplies
 sit next to 16-bit loads (felucca-bsp `docs/CPU.md`), so there are none. Large buffers (tables, delay lines, the
-canvas) live in the RAM pool. `app_overload` sheds a voice if the render ever runs late.
+canvas) live in the RAM pool. The render's inner loops (the table oscillator, STRING, CHAOS, the drums, the slot's
+effects) run from RAM, out of the way of the flash cache's misses. `app_overload` sheds a voice if the render ever
+runs late.
 
 Before a public release, set your own `id_prefix` (package identity) in `app/fm1.toml`.
 

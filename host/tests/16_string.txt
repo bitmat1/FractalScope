@@ -1,54 +1,35 @@
-# Appendix F (docs/PLAN-V2.md): the string layer, here in slot 2, whose factory sounds lead with it. Karplus-Strong
-# strings plucked by an oscillator's fractal window: the factory presets, the layer pages (EDIT6 LAYERS, EDIT7 TUNE,
-# EDIT8 STRING, EDIT9 BODY, EDIT10 STRUM), and recordings for host/string_check.py (pitch C2..C7, DECAY the same at
-# C3 and C6, BOW holds, POSITION in the middle takes out the even harmonics, OSC1's function changes the tone), then
-# the strum (EDIT10): each ARP step strokes every held note, each SEQ note its chord.
+# Appendix G (docs/PLAN-V2.md): STRING, one of every oscillator's functions (a Karplus-Strong string the voice plucks:
+# EDIT1 K2 POSITION, K3 DRIVE, K4 PLUCK; EDIT2 K1 DECAY, K2 DAMP, K3 EDGE), here in slot 2, whose factory sounds lead
+# with it. Recordings for host/string_check.py: pitch C2..C7, DECAY the same at C3 and C6, FEED from OSC2 holds it,
+# POSITION in the middle takes out the even harmonics, PLUCK changes the tone, four oscillators together; then the
+# strum (ARP STRUM): each ARP step strokes every held note, each SEQ note its chord.
 frames 10
 enc ALGO 1
 expect slot 1
 expect engine 0
 expect n_pre 32
-# its factory set, made because the store had no bank: 1 MANDEL-LIN .. 16, then INIT (objects 10..17)
+# its factory set, made because the store had no bank (objects 10..17)
 expect preset 1
-expect pname_33 77
 expect saves_10 1
 expect saves_17 1
-expect n_dst 113
-expect p227 100
+expect n_dst 118
 frames 20
 key 7 down 100
 frames 20
 shot string_home
 key 7 up
 frames 40
-# the EDIT group: twelve pages, EDIT1 .. EDIT12, and round
+# RANDOMIZE (a long SEL on an EDIT page): a sound of the same engine, every value in its random range
 press EDIT
-expect page 17
-enc SELECT 5 slow
-expect page 22
-frames 5
-shot string_edit6_layers
-enc SELECT 1 slow
-expect page 23
-frames 5
-shot string_edit7_tune
-enc SELECT 5 slow
-expect page 28
-press EDIT
-expect page 17
-enc SELECT -1 slow
-expect page 16
-# RANDOMIZE (a long EDIT on an EDIT page): a sound of the same engine, every value in its random range
-press EDIT
-expect page 17
-long EDIT
+expect page 27
+long SEL
 expect p132 0
 expect random_ok 1
 expect dirty 1
 expect undo 1
-long EDIT
+long SEL
 expect dirty 0
-# six strings at most while the string layer is on
+# strings take every voice (Appendix G: no cap of six)
 key 0 down 100
 key 2 down 100
 key 4 down 100
@@ -58,7 +39,7 @@ key 9 down 100
 key 11 down 100
 key 12 down 100
 frames 5
-expect voices 6
+expect voices 8
 key 0 up
 key 2 up
 key 4 up
@@ -69,23 +50,14 @@ key 11 up
 key 12 up
 long HOME
 frames 30
-# a clean sound for the recordings: preset 17 (INIT: DECAY 1.86 S) with the filter opened, ENV1 holding and the string
-# alone (LAYERS: FRACTAL 0, STRING 100)
+# a clean sound for the recordings: preset 17 (INIT) with the filter opened, ENV1 holding, OSC1 a STRING (EDIT2 K4:
+# WEIERSTRASS back two, past CHAOS: DECAY 2.40 S, POSITION a quarter, PLUCK 60 %)
 press HOME
 enc PRESET 16 slow
 frames 25
 expect preset 17
 expect name_init 1
-expect p133 70
-expect p226 100
-expect p227 0
-press EDIT
-enc SELECT 5 slow
-expect page 22
-enc K1 -40
-enc K2 40
-expect p226 0
-expect p227 100
+expect p127 0
 press FX
 enc K1 60
 enc K2 -60
@@ -94,6 +66,19 @@ press ENV
 enc K1 -60
 enc K3 60
 expect p2 100
+press SEL
+press SEL
+expect page 14
+enc K4 -2
+frames 12
+expect func 15
+expect okind_1 1
+frames 5
+shot string_edit2
+enc SELECT -1 slow
+expect page 13
+frames 5
+shot string_edit1
 press HOME
 # the pitch, C2 .. C7
 press OCT-
@@ -127,7 +112,7 @@ frames 60
 key 7 up
 frames 20
 recstop 0.001
-# DECAY at C3 and C6: the same time (1.86 s to -60 dB)
+# DECAY at C3 and C6: the same time (2.40 s to -60 dB)
 press OCT-
 press OCT-
 press OCT-
@@ -149,53 +134,49 @@ frames 10
 recstop 0.0005
 press OCT-
 press OCT-
-# EDIT8 STRING while a note rings: the string moving
+# FEED: OSC2 (INIT's SAW) into the string's loop holds the note while the key is (MIX1 its level, MIX2 its MODE)
 press EDIT
-enc SELECT 7 slow
-expect page 24
-key 7 down 100
-frames 6
-expect shape_on 1
-shot string_edit8_string
-key 7 up
-frames 30
-# BOW (EDIT9): held while the key is
-enc SELECT 1 slow
-expect page 25
-enc K1 8
-atleast p138 50
+expect page 27
+enc K2 60 slow
+expect p127 60
+press EDIT
+expect page 28
+enc K1 1 slow
+expect osel 2
+enc K4 3
+expect p128 3
 frames 5
-shot string_edit9_body
-rec st_bow
+shot string_mix2_feed
+rec st_feed
 key 7 down 100
 frames 90
 key 7 up
 frames 10
 recstop 0.002
-enc K1 -20
-expect p138 0
-# POSITION in the middle (EDIT8) and no NOISE (EDIT7): no even harmonics
+enc K4 -3
+expect p128 0
 enc SELECT -1 slow
-expect page 24
-enc K3 20
-expect p135 100
-enc SELECT -1 slow
-expect page 23
-enc K3 -20
-expect p137 0
-frames 60
+expect page 27
+frames 5
+shot string_mix1
+enc K2 -60
+expect p127 0
+# POSITION in the middle (EDIT1 K2: a quarter turn on, 128 samples): no even harmonics
+press SEL
+expect page 13
+enc K2 8
+frames 20
+expect osc_have_x -256
+frames 40
 rec st_pos_mid
 key 7 down 100
 frames 60
 key 7 up
 frames 10
 recstop 0.002
-# OSC1's function (EDIT2), which plucks the string: another tone (POSITION back near the bridge)
-enc SELECT 1 slow
-expect page 24
-enc K3 -16
-enc SELECT -6 slow
-expect page 18
+# PLUCK (EDIT1 K4): dark, then bright: another tone (POSITION back at a quarter)
+enc K2 -8
+enc K4 -4
 frames 30
 rec st_fn_a
 key 7 down 100
@@ -203,21 +184,57 @@ frames 40
 key 7 up
 frames 10
 recstop 0.002
-enc K4 2
-frames 60
+enc K4 6
+frames 30
 rec st_fn_b
 key 7 down 100
 frames 40
 key 7 up
 frames 10
 recstop 0.002
-# the strum (EDIT10), off at INIT: the ARP plays one held note a step
-enc K4 -2
-enc SELECT 8 slow
-expect page 26
+# the four together: OSC1 the string, OSC2 its SAW at 30 %, OSC3 CHAOS (EDIT6 K4: SINE on eight) at 30 %, OSC4 a
+# SQUARE that FEEDs the attractor
+press HOME
+press EDIT
+enc K2 30 slow
+enc K3 30 slow
+enc K4 40 slow
+expect p127 30
+expect p300 30
+expect p304 40
+press EDIT
+enc K1 2 slow
+expect osel 4
+enc K4 3
+expect p307 3
+press SEL
+press SEL
+press SEL
+press SEL
+press SEL
+press SEL
+expect page 18
+enc K4 8
+frames 12
+expect okind_3 2
+press HOME
+press EDIT
+frames 10
+shot string_mix1_four
+rec st_four
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.002
+# the strum (ARP STRUM), off at INIT: the ARP plays one held note a step
+press ARP
+press ARP
+press ARP
+expect page 4
 expect p142 0
 frames 5
-shot string_edit10_strum_off
+shot arp_strum_off
 long ARP
 expect p35 1
 midiclear
@@ -233,10 +250,6 @@ key 11 up
 key 14 up
 frames 30
 # STRUM on: each step strokes all three
-press HOME
-press EDIT
-enc SELECT 9 slow
-expect page 26
 enc K1 8
 atleast p142 30
 midiclear
@@ -246,7 +259,7 @@ key 14 down 100
 frames 200
 expect midi_distinct 3
 atleast midi_ons 70
-shot string_edit10_strum
+shot arp_strum
 key 7 up
 key 11 up
 key 14 up
@@ -255,9 +268,7 @@ long ARP
 expect p35 0
 frames 60
 # the SEQ: a note a step (STRUM on, CHORD NOTE), then a triad a step (three times as many notes); counted on slot 2's
-# channel (2: PLAY starts every slot, DRUMS' kit too, on 10)
-long SEQ
-expect p36 1
+# channel (2: PLAY starts the edited slot's sequence, Appendix H)
 press PLAY
 midiclear
 frames 200
@@ -266,9 +277,10 @@ atleast midi_ch_2 6
 atmost midi_ch_2 40
 frames 30
 press HOME
-press EDIT
-enc SELECT 9 slow
-expect page 26
+press ARP
+press ARP
+press ARP
+expect page 4
 enc K3 1 slow
 expect p144 1
 press PLAY
@@ -278,24 +290,3 @@ press PLAY
 atleast midi_ch_2 50
 atleast midi_distinct 4
 frames 30
-long SEQ
-expect p36 0
-# FEED (EDIT6): the oscillators and the attractor into the string; the three layers together
-press HOME
-press EDIT
-enc SELECT 5 slow
-expect page 22
-enc K1 30 slow
-enc K3 30 slow
-enc K4 20 slow
-expect p226 30
-expect p228 30
-expect p229 20
-rec st_layers
-key 7 down 100
-frames 60
-key 7 up
-frames 20
-recstop 0.002
-frames 5
-shot string_edit6_layers_all

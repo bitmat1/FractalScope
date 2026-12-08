@@ -1,7 +1,7 @@
-# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 31 pages since Appendix F). SELECT steps through the pages and
+# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 34 pages since Appendix J). SELECT steps through the pages and
 # wraps; each page button jumps into its group and steps through it; K1-K4 edit the four footer values; turns
 # accelerate.
-# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+# start on INIT (preset 17: the harness keeps it INIT; on the FM-1 the factory set is all drawn)
 enc PRESET -16
 frames 25
 frames 10
@@ -127,96 +127,122 @@ enc SELECT 1 slow
 expect page 30
 frames 4
 shot ring_31
+enc SELECT 1 slow
+expect page 31
+frames 4
+shot ring_32
+enc SELECT 1 slow
+expect page 32
+frames 4
+shot ring_33
+enc SELECT 1 slow
+expect page 33
+frames 4
+shot ring_34
 # wrap at both ends; several detents step several pages
 enc SELECT 1
 expect page 0
 enc SELECT -1
-expect page 30
-enc SELECT -30
+expect page 33
+enc SELECT -33
 expect page 0
-enc SELECT 35
-expect page 4
+enc SELECT 39
+expect page 5
 # the groups: a button goes to its first page, then through the group, and wraps
-press FX
-expect page 7
 press FX
 expect page 8
 press FX
 expect page 9
 press FX
-expect page 7
-press LFO
-expect page 13
-press LFO
-expect page 14
-press LFO
-expect page 15
-press LFO
-expect page 16
-press LFO
-expect page 13
-press ENV
+expect page 10
+press FX
 expect page 11
-press ENV
+press FX
 expect page 12
+press FX
+expect page 8
+press LFO
+expect page 23
+press LFO
+expect page 24
+press LFO
+expect page 25
+press LFO
+expect page 26
+press LFO
+expect page 23
 press ENV
-expect page 11
-press GLO
-expect page 29
+expect page 21
+press ENV
+expect page 22
+press ENV
+expect page 21
 press GLO
 expect page 30
 press GLO
-expect page 29
+expect page 31
+press GLO
+expect page 32
+press GLO
+expect page 33
+press GLO
+expect page 30
 press ARP
 expect page 2
 press ARP
 expect page 3
 press ARP
+expect page 4
+press ARP
 expect page 2
 press SEQ
-expect page 4
-press SEQ
 expect page 5
-press EDIT
+press SEQ
+expect page 6
+# SEL: EDIT1 .. EDIT8 (two pages for each oscillator), and round
+press SEL
+expect page 13
+press SEL
+expect page 14
+press SEL
+expect page 15
+press SEL
+expect page 16
+press SEL
 expect page 17
-press EDIT
+press SEL
 expect page 18
-press EDIT
+press SEL
 expect page 19
-press EDIT
+press SEL
 expect page 20
-press EDIT
-expect page 21
-press EDIT
-expect page 22
-press EDIT
-expect page 23
-press EDIT
-expect page 24
-press EDIT
-expect page 25
-press EDIT
-expect page 26
+press SEL
+expect page 13
+# EDIT: MIX1, MIX2, the MATRIX, and round
 press EDIT
 expect page 27
 press EDIT
 expect page 28
 press EDIT
-expect page 17
+expect page 29
+press EDIT
+expect page 27
 press HOME
 expect page 0
 press SAVE
 expect page 1
 press REC
-expect page 6
+expect page 7
 expect armed 1
 press REC
 expect armed 0
-expect page 6
-press SEL
-expect page 10
+expect page 7
+press EDIT
+press EDIT
+press EDIT
+expect page 29
 # the page's button is lit
-expect lit_SEL 1
+expect lit_EDIT 1
 expect lit_HOME 0
 # K1-K4 edit the footer's four values (slow detents: one step each)
 press ENV

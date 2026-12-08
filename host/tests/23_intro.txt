@@ -1,0 +1,27 @@
+# Appendix J (docs/PLAN-V2.md): the start's intro, a zoom into the Mandelbrot set to FRACTAL SCOPE (the harness starts
+# without it; "intro" plays it). It ends by itself, or at a press, which then does nothing else.
+frames 5
+intro
+expect intro 1
+frames 20
+shot intro_1
+frames 70
+shot intro_2
+frames 100
+shot intro_3
+expect intro 1
+frames 60
+shot intro_title
+expect intro 1
+frames 140
+expect intro 0
+expect page 0
+shot intro_after
+# again, ended by a press: the page stays HOME (the press's release is not a page change)
+intro
+frames 10
+expect intro 1
+press FX
+expect intro 0
+frames 2
+expect page 0

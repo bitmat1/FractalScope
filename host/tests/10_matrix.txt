@@ -7,8 +7,10 @@ frames 5
 press ENV
 enc K1 -60
 enc K3 60
-press SEL
-expect page 10
+press EDIT
+press EDIT
+press EDIT
+expect page 29
 expect mrow 0
 expect rows 0
 # no rows: a steady pitch
@@ -18,8 +20,8 @@ frames 120
 key 4 up
 frames 20
 recstop 0.01
-# the destinations: 113, PITCH first, the rows' depths last
-expect n_dst 113
+# the destinations: 118, PITCH first, the rows' depths last
+expect n_dst 118
 # row 1: LFO1 -> PITCH +10 % (2.4 semitones)
 enc K2 3
 expect row_src 3
@@ -45,7 +47,7 @@ expect mrow 1
 enc K2 8
 expect row_src 8
 enc K3 200
-expect dst_index 112
+expect dst_index 117
 frames 10
 enc K3 -7 slow
 expect row_dst 110
@@ -81,16 +83,18 @@ enc K1 -60
 frames 10
 enc K1 40 slow
 expect p4 40
-press SEL
+press EDIT
+press EDIT
+press EDIT
 enc K2 2
-enc K3 82 slow
-expect dst_index 82
+enc K3 87 slow
+expect dst_index 87
 expect row_dst 4
 enc K4 40 slow
 expect row_depth 50
 press ENV
 press ENV
-expect page 12
+expect page 22
 enc K3 -60
 expect p101 0
 frames 5
@@ -102,12 +106,14 @@ key 4 up
 frames 20
 recstop 0.005
 # a list moved by the main loop: VEL -> FX1:TYPE +100 %; velocity 127: LOW24 (5) while the note sounds
-press SEL
+press EDIT
+press EDIT
+press EDIT
 enc K1 1
 enc K2 8
 enc K3 -200
 frames 10
-enc K3 85 slow
+enc K3 90 slow
 expect row_dst 92
 enc K4 100 fast
 expect row_depth 100
@@ -118,7 +124,8 @@ expect eff_92 5
 key 4 up
 frames 80
 expect ftype 0
-# a window moved by an LFO: LFO1 -> OSC:X +50 % slides the table every frame, no full builds
+# a window moved by an LFO: LFO1 -> OSC:X +50 % slides the table as often as its tables allow (two, and a third
+# the slots share: Appendix G; each fade a little longer than the time between them), no full builds
 enc K1 1
 expect mrow 2
 enc K2 3
@@ -132,7 +139,7 @@ expect mark 0
 rec mtx_x
 key 4 down 100
 frames 120
-atleast n_slide 100
+atleast n_slide 30
 atmost n_full 0
 key 4 up
 frames 20
@@ -146,13 +153,15 @@ frames 120
 atleast n_full 10
 key 4 up
 frames 20
-press EDIT
+press SEL
 frames 5
 shot matrix_zoom_edit
 # the X row off again; its depth back; a slow X turn by hand is a slide too, and Y a re-finish
-press SEL
-enc K2 -3
 press EDIT
+press EDIT
+press EDIT
+enc K2 -3
+press SEL
 frames 10
 expect mark 0
 enc K2 3 slow
@@ -161,15 +170,15 @@ enc K3 2 slow
 atleast n_refin 2
 frames 40
 atmost n_full 1
-# the matrix bypassed (long SEL): the TYPE row does nothing
-long SEL
+# the matrix bypassed (long EDIT): the TYPE row does nothing
+long EDIT
 expect p40 0
 key 4 down 127
 frames 10
 expect ftype 0
 key 4 up
 frames 40
-long SEL
+long EDIT
 expect p40 1
 # pressure: the held key's
 key 4 down 100 90

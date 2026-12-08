@@ -51,7 +51,9 @@ enum {                                   /* the registry IDs: never renumber */
     P_SBOW, P_SBODY, P_SSIZE, P_SSPREAD, /* EDIT9 BODY */
     P_STRUM, P_STROKE, P_SCHORD, P_SRING,   /* EDIT10 STRUM: the time between strings, the stroke, the SEQ's chord,
                                                RING */
-    /* phase 7c: CHAOS (docs/PLAN-V2.md section 8.5; Appendix F: the attractor layer) */
+    /* phase 7c: CHAOS (docs/PLAN-V2.md section 8.5; Appendix F: the attractor layer). Appendix H gives these eight
+     * IDs to DIST and COMP (P_XTYPE .. P_KMIX below): a version-5 preset's values here are reset as it loads, and
+     * Appendix F's conversion reads the old names from the stored bytes only */
     P_CSYS, P_CCHAOS, P_CSHAPE, P_CVIEW, /* EDIT11 ATTRACTOR */
     P_CLOCK, P_CSYNC, P_CFOLD, P_CDRIFT, /* EDIT12 ORBIT */
     /* phase 7d: DRUMS (section 8.6): each kind a value per track, KICK .. FRACTAL (synth.h TR_*) */
@@ -71,20 +73,53 @@ enum {                                   /* the registry IDs: never renumber */
     P_DNOIS0 = P_DSNAP0 + 8, P_DATK0 = P_DNOIS0 + 8, P_DVEL0 = P_DATK0 + 8,   /* COLOR: the noise in it, a softer
                                                                                 attack, velocity's share */
     P_DLAST2 = P_DVEL0 + 7,
+    /* Appendix G: four identical oscillators. OSC2's values are the MIX page's of before (P_OMIX: its LEVEL, P_OMODE,
+     * P_O2SEMI, P_O2DET); OSC1 has no MODE (it is always heard). Phase 7b-7c's STRING and CHAOS values and
+     * Appendix F's layers (P_SDECAY .. P_CDRIFT but the strum, P_LFRAC .. P_SEXC) are not used: STRING and CHAOS are
+     * oscillator functions now (an old preset's become oscillators when it loads) */
+    P_W3_0, P_W3_LAST = P_W3_0 + 7,      /* OSC3's window values (P_WIN(PW_OSC3, f)) */
+    P_W4_0, P_W4_LAST = P_W4_0 + 7,      /* OSC4's */
+    P_OLEV1, P_OPIT1, P_ODET1,           /* OSC1's LEVEL, PITCH, DETUNE */
+    P_OLEV3, P_OPIT3, P_ODET3, P_OMODE3, /* OSC3's, and its MODE */
+    P_OLEV4, P_OPIT4, P_ODET4, P_OMODE4,
+    /* Appendix H */
+    P_SPEAKER,                           /* GLO3 SPEAKER: the speaker's output (synth.h SPK_*), global */
+    /* Appendix J: GLO4 MIDI, the channel each FRACTAL slot listens on (0 off, 1..16; globals). (These three IDs
+     * were Appendix I's OUT TEST, never released; the settings' generation resets them: SET_GEN) */
+    P_MCH1, P_MCH2, P_MCH3,
     NPARAM
 };
+/* Appendix J: GLO4 MIDI's DRUMS channel, in Appendix F's unused FEED ID (a preset's value there is not read; global
+ * now, and the settings' generation resets it: SET_GEN) */
+#define P_MCHD P_FEED
+/* Appendix H: FX4 DIST and FX5 COMP, in phase 7c's CHAOS IDs */
+#define P_XTYPE P_CSYS                   /* DIST TYPE: FUZZ, FOLD, CRUSH (synth.h XT_*) */
+#define P_XAMT P_CCHAOS                  /* AMOUNT 0..100 (0: off) */
+#define P_XTONE P_CSHAPE                 /* TONE 0..100: 500 Hz .. 20 kHz after it */
+#define P_XMIX P_CVIEW                   /* MIX 0..100 */
+#define P_KAMT P_CLOCK                   /* COMP AMOUNT 0..100 (0: off): threshold 0 .. -30 dB, ratio 1 .. 8 */
+#define P_KATK P_CSYNC                   /* ATTACK 0..100: 0.1 .. 50 ms */
+#define P_KREL P_CFOLD                   /* RELEASE 0..100: 20 ms .. 1 s */
+#define P_KMIX P_CDRIFT                  /* MIX 0..100 (parallel) */
+#define P_REUSED_LO P_CSYS               /* the reused IDs (reset in a version-5 preset) */
+#define P_REUSED_HI P_CDRIFT
 
 /* the windows' values: entries for the matrix and the footer; the values themselves live in the windows (fr_view_t) */
-enum { PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ, PW_OSC2, NPW };
+enum { PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ, PW_OSC2, PW_OSC3, PW_OSC4, NPW };
 enum { WF_ZOOM, WF_X, WF_Y, WF_DETAIL, WF_MORPH, WF_MORPH2, WF_EDGE, WF_FUNC, NWF };
-#define P_WIN(w, f) ((w) == PW_OSC2 ? P_W2_0 + (f) : P_W0 + (w) * NWF + (f))
+#define P_WIN(w, f) ((w) == PW_OSC2 ? P_W2_0 + (f) : (w) == PW_OSC3 ? P_W3_0 + (f) : (w) == PW_OSC4 ? P_W4_0 + (f) \
+                                                                                    : P_W0 + (w) * NWF + (f))
+/* each oscillator's values (Appendix G), OSC1 .. OSC4; P_OMOD[0] is -1 (OSC1 has no MODE) */
+extern const uint8_t PW_OSCN[4];         /* its window: PW_OSC, PW_OSC2, PW_OSC3, PW_OSC4 */
+extern const int16_t P_OLEV[4], P_OPIT[4], P_ODET[4], P_OMOD[4];
 
 /* how a value is shown */
 enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_PAN, F_DEG, F_SPCT, F_SEMI, F_CENT,
-       F_RING,                           /* F_RING: STRING's DECAY, 0.1 .. 20 s */
+       F_RING,                           /* F_RING: phase 7b STRING's DECAY, 0.1 .. 20 s (old presets' values) */
        F_STRUM,                          /* F_STRUM: OFF, else 2 .. 60 ms between strings */
        F_PERMIL,                         /* tenths of a percent: 12.3% */
-       F_TURNS };                        /* CHAOS's SYNC: OFF, else every N turns */
+       F_TURNS,                          /* CHAOS's SYNC: OFF, else every N turns */
+       F_CATK, F_CREL };                 /* COMP's ATTACK, 0.1 .. 50 ms, and RELEASE, 20 ms .. 1 s (Appendix H) */
 /* a DRUMS track's value (P_DTUNE0 .. P_DLAST): its kind's first, and its track */
 #define P_IS_DRUM(id) (((id) >= P_DTUNE0 && (id) <= P_DLAST) || ((id) >= P_DSWP0 && (id) <= P_DLAST2))
 #define P_DTRACK(id) (((id) >= P_DSWP0 ? (id) - P_DSWP0 : (id) - P_DTUNE0) % 8)

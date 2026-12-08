@@ -6,6 +6,8 @@
 
 #define PLAT_HOST 1
 #define PLAT_POOL
+#define PLAT_RAM_CODE                    /* (the device: a function run from RAM, called through PLAT_FAR) */
+#define PLAT_FAR(fn) (&(fn))
 
 enum { B_FX, B_SEL, B_ENV, B_LFO, B_EDIT, B_GLO, B_HOME, B_SAVE, B_ARP, B_SEQ, B_PLAY, B_REC,
        B_OCTDN, B_OCTUP, NB };

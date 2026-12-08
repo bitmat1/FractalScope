@@ -35,6 +35,12 @@ LFO1	L F O one
 LFO2	L F O two
 OSC1	oscillator one
 OSC2	oscillator two
+OSC3	oscillator three
+OSC4	oscillator four
+MIX1	mix one
+MIX2	mix two
+SKETCH	etch sketch
+ETCHSKETCH	etch sketch
 EDIT1	edit one
 EDIT2	edit two
 EDIT3	edit three
@@ -76,10 +82,6 @@ BPM	beats per minute
 EDIT6	edit six
 EDIT7	edit seven
 EDIT8	edit eight
-EDIT9	edit nine
-EDIT10	edit ten
-EDIT11	edit eleven
-EDIT12	edit twelve
 LAYERS	layers
 FEED	feed
 TUNE	tune
@@ -91,3 +93,34 @@ SNAP	snap
 VELO	velocity
 SHAPE	shape
 COLOR	colour
+FX4	effect four
+FX5	effect five
+GLO3	global three
+DIST	distortion
+COMP	compressor
+FUZZ	fuzz
+CRUSH	bit crush
+SPEAKER	speaker
+MONO INV	mono, inverted
+SLOTS	slots
+KEYS	keys
+KEY LOCK	key lock
+COLOUR	colour
+XRUNS	x runs, late audio blocks
+SHED	voices shed
+AUDIO LOAD	audio load
+GLO4	global four
+LATCH OFF	latch off
+NOT ON DRUMS	not on the drums
+MIDI	midi
+MIDI IN: USB AND TRS	midi in, from USB and the TRS jack
+CHANNEL	channel
+RANDOM	random
+RESET	reset
+SCALE + KEY LOCK	scale and key lock
+FRACTAL SCOPE	fractal scope
+CH1 L+R	channel one, left plus right
+TRIG RISE	triggered on the rise
+MS/DIV	milliseconds a division
+LORENZ: NEVER REPEATS	Lorenz attractor, never repeats
+NOISE	noise

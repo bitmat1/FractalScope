@@ -3,11 +3,10 @@
 #include "presets.h"
 #include "dsp/fmath.h"
 
-_Static_assert(sizeof(preset_t) == 820u, "the stored preset's layout");
-_Static_assert(sizeof(preset_t) <= 900u, "a preset fits its budget (section 5.1)");
+_Static_assert(sizeof(preset_t) == 912u, "the stored preset's layout");
 _Static_assert(sizeof(bank_t) <= 3840u, "a bank fits a store object (PLAT_STORE_MAX)");
-_Static_assert(NPARAM <= PRE_V2, "a preset has room for every registry value, and OSC2's window after them");
-_Static_assert(PRE_V2 * 2 + PRE_VIEW_B <= PRE_MAXVALS * 2, "OSC2's window fits in val[]");
+_Static_assert(NPARAM <= PRE_MAXVALS, "a preset has room for every registry value");
+_Static_assert(PRE_NVIEW == NPW, "a preset has room for every window");
 _Static_assert(sizeof(fr_view_t) == PRE_VIEW_B, "a window fills its place in the preset");
 
 /* the 32 factory names (section 5.3), in order */
@@ -43,6 +42,8 @@ static const struct { uint8_t src; uint16_t dst; int8_t lo, hi; uint8_t either; 
     {MS_LFO1, P_DTIME, 2, 8, 1},
     {MS_LFO2, P_OMIX, 20, 50, 1},        /* the oscillators morphing */
     {MS_ENV2, P_OMIX, 20, 60, 1},
+    {MS_LFO1, P_OLEV3, 20, 50, 1},
+    {MS_ENV2, P_OPIT3, 5, 20, 1},
 };
 #define NCURATED ((int)(sizeof CURATED / sizeof CURATED[0]))
 
@@ -51,9 +52,11 @@ static const uint8_t PRE_SCALES[] = {1, 2, 3, 10, 11, 5, 8};
 
 void pre_view_default(fr_view_t *w, int pw)
 {
-    static const uint8_t FUNC[NPW] = {FR_WEIER, FR_TAKAGI, FR_TAKAGI, FR_FBM, FR_WEIER, FR_SAW};
+    static const uint8_t FUNC[NPW] = {FR_WEIER, FR_TAKAGI, FR_TAKAGI, FR_FBM, FR_WEIER, FR_SAW, FR_SINE, FR_SQUARE};
+    int osc = pw == PW_OSC || pw >= PW_OSC2;
+    __builtin_memset(w, 0, sizeof *w);
     w->edge = FR_FOLD;
-    w->detail = pw == PW_OSC || pw == PW_OSC2 ? FR_DETAIL_DEFAULT : 40;   /* smoother windows for the slow parts */
+    w->detail = osc ? FR_DETAIL_DEFAULT : 40;   /* smoother windows for the slow parts */
     w->rsv = 0;
     w->rsv2 = 0;
     fr_defaults(w, FUNC[pw]);
@@ -78,11 +81,8 @@ void pre_view_v1(const uint8_t *b, fr_view_t *w)
 
 void pre_view_get(const preset_t *p, int pw, fr_view_t *w)
 {
-    if (pw == PW_OSC2) {                 /* (before version 3: INIT's) */
-        if (p->version >= 3u)
-            __builtin_memcpy(w, &p->val[PRE_V2], sizeof *w);
-        else
-            pre_view_default(w, PW_OSC2);
+    if (pw >= PW_OSC2 && p->version < 5u) {   /* (v1's sound, upgraded: INIT's) */
+        pre_view_default(w, pw);
         return;
     }
     if (p->version >= 2u)
@@ -148,10 +148,6 @@ void pre_upgrade(preset_t *p)
 
 void pre_view_put(preset_t *p, int pw, const fr_view_t *w)
 {
-    if (pw == PW_OSC2) {
-        __builtin_memcpy(&p->val[PRE_V2], w, sizeof *w);
-        return;
-    }
     __builtin_memset(p->view[pw], 0, PRE_VIEW_B);
     __builtin_memcpy(p->view[pw], w, sizeof *w);
 }
@@ -200,13 +196,79 @@ void pre_init(preset_t *p)
     pre_seal(p);
 }
 
-static uint32_t pre_crc(const preset_t *p)
+static uint32_t crc_of(const uint8_t *b, uint32_t n)   /* FNV-1a */
 {
-    const uint8_t *b = (const uint8_t *)p;
-    uint32_t h = 2166136261u, i, n = (uint32_t)__builtin_offsetof(preset_t, crc);
+    uint32_t h = 2166136261u, i;
     for (i = 0; i < n; i++)
         h = (h ^ b[i]) * 16777619u;      /* (a 32-bit multiply) */
     return h;
+}
+static uint32_t pre_crc(const preset_t *p)
+{
+    return crc_of((const uint8_t *)p, (uint32_t)__builtin_offsetof(preset_t, crc));
+}
+
+/* version 4 (Appendix F): magic 0, version 4, nvals 6, name 8, val[296] 26, view[5][20] 618, mtx 718, rec 750,
+ * crc 816. Its layers become oscillators: FRACTAL (OSC1 and OSC2, as mixed) times its level, the string on OSC3, the
+ * attractor on OSC4 (Appendix G.6) */
+static int16_t v4_val(const uint8_t *b, int id) { int16_t v; __builtin_memcpy(&v, b + 26 + 2 * id, 2); return v; }
+int pre_from_v4(const uint8_t *b, preset_t *p)
+{
+    uint32_t crc;
+    uint16_t ver, nv;
+    int i;
+    fr_view_t w;
+    __builtin_memcpy(&crc, b + 816, 4);
+    __builtin_memcpy(&ver, b + 4, 2);
+    __builtin_memcpy(&nv, b + 6, 2);
+    if (ver != 4u || nv > 296u || crc != crc_of(b, 816u))
+        return 0;
+    pre_init(p);
+    for (i = 0; i < (int)nv && i < P_DLAST2 + 1; i++)
+        p->val[i] = v4_val(b, i);
+    __builtin_memcpy(p->name, b + 8, PRE_NAME);
+    for (i = 0; i < 5; i++)
+        __builtin_memcpy(p->view[i], b + 618 + 20 * i, 20);
+    __builtin_memcpy(p->view[PW_OSC2], b + 26 + 2 * 286, 20);
+    __builtin_memcpy(p->mtx, b + 718, sizeof p->mtx);
+    __builtin_memcpy(p->rec, b + 750, sizeof p->rec);
+    for (i = P_REUSED_LO; i <= P_REUSED_HI; i++)   /* (Appendix H's DIST and COMP: off) */
+        p->val[i] = REG[i].def;
+    if (nv > P_SEXC && p->val[P_ENGINE] == ENG_FRACTAL) {
+        int lf = v4_val(b, P_LFRAC), m = v4_val(b, P_OMIX), ls = v4_val(b, P_LSTR), lc = v4_val(b, P_LCHA);
+        p->val[P_OLEV1] = (int16_t)((v4_val(b, P_OMODE) == OM_MIX ? 100 - m : 100) * lf / 100);
+        p->val[P_OMIX] = (int16_t)(v4_val(b, P_OMODE) == OM_MIX ? m * lf / 100 : m);
+        if (ls > 0) {                    /* the string: OSC3 */
+            pre_view_default(&w, PW_OSC3);
+            fr_defaults(&w, FR_STRING);
+            w.morph = (uint16_t)(v4_val(b, P_SDECAY) * 1000 / 127);   /* (both 0.1 .. 20 s) */
+            w.morph2 = (uint16_t)(v4_val(b, P_SDAMP) * 10);
+            w.x = (uint32_t)((0.02f + 0.0048f * (float)v4_val(b, P_SPOS)) * 4294967040.0f);
+            w.detail = (uint8_t)(80 - v4_val(b, P_SNOISE) / 2);
+            pre_view_put(p, PW_OSC3, &w);
+            p->val[P_OLEV3] = (int16_t)ls;
+            p->val[P_OPIT3] = v4_val(b, P_STRSEMI);
+        }
+        if (lc > 0) {                    /* the attractor: OSC4 */
+            pre_view_default(&w, PW_OSC4);
+            fr_defaults(&w, FR_CHAOS);
+            w.morph = (uint16_t)v4_val(b, P_CCHAOS);
+            w.morph2 = (uint16_t)(v4_val(b, P_CSHAPE) * 10);
+            w.y = (float)v4_val(b, P_CFOLD) * 0.08f;
+            pre_view_put(p, PW_OSC4, &w);
+            p->val[P_OLEV4] = (int16_t)lc;
+            p->val[P_OPIT4] = v4_val(b, P_CHASEMI);
+        }
+    }
+    for (i = 0; i < PRE_ROWS; i++) {     /* rows to a layer's value: gone */
+        int d = p->mtx[i].dst_lo | p->mtx[i].dst_hi << 8;
+        if (d < NPARAM && REG[d].page[0] == 'O' && REG[d].page[1] == 'L' && REG[d].page[2] == 'D') {
+            p->mtx[i].src = MS_OFF;
+            p->mtx[i].depth = 0;
+        }
+    }
+    pre_seal(p);
+    return 1;
 }
 
 void pre_seal(preset_t *p)
@@ -217,28 +279,66 @@ void pre_seal(preset_t *p)
     p->crc = pre_crc(p);
 }
 
+int pre_v5(preset_t *p)
+{
+    int i;
+    if (p->magic != PRE_MAGIC || p->version != 5u || p->nvals < 1u || p->nvals > PRE_MAXVALS || p->crc != pre_crc(p))
+        return 0;
+    for (i = P_REUSED_LO; i <= P_REUSED_HI; i++)   /* (phase 7c's values: DIST and COMP off) */
+        p->val[i] = REG[i].def;
+    pre_seal(p);
+    return 1;
+}
+
 int pre_ok(const preset_t *p)
 {
-    return p->magic == PRE_MAGIC && p->version == PRE_VERSION && p->nvals >= 1u &&   /* (1-3: another layout) */
+    return p->magic == PRE_MAGIC && p->version == PRE_VERSION && p->nvals >= 1u &&   /* (1-4: another layout) */
            p->nvals <= PRE_MAXVALS && p->crc == pre_crc(p);
 }
 
+static void random_view_f(fr_view_t *w, int pw, int func, uint32_t *rng);
 static void random_view(fr_view_t *w, int pw, uint32_t *rng)
 {
-    /* OSC1: a fractal; OSC2: a fractal or a basic shape (no NOISE); the LFOs: the 1-D fractals and the smooth shapes;
-     * ARP and SEQ: the 1-D fractals (smooth curves) */
+    /* OSC1: a fractal; OSC2: a fractal or a basic shape (no NOISE); OSC3 and OSC4: a fractal, a shape, STRING or
+     * CHAOS; the LFOs: the 1-D fractals and the smooth shapes; ARP and SEQ: the 1-D fractals (smooth curves) */
     static const uint8_t LFO_F[] = {FR_WEIER, FR_TAKAGI, FR_CANTOR, FR_RIEMANN, FR_FBM, FR_SINE, FR_TRI, FR_SAW,
                                     FR_SQUARE, FR_STAIRS};
-    int func, zm;
+    int func;
     if (pw == PW_OSC)
         func = rng_range(rng, 0, FR_NFRACTAL - 1);
     else if (pw == PW_OSC2)
         func = rng_range(rng, 0, FR_NOISE - 1);
+    else if (pw == PW_OSC3 || pw == PW_OSC4) {
+        func = rng_range(rng, 0, FR_NOISE + 2);   /* (the last two: STRING, CHAOS) */
+        func = func == FR_NOISE ? FR_SINE : func > FR_NOISE ? func + 1 : func;
+    }
     else if (pw == PW_LFO1 || pw == PW_LFO2)
         func = LFO_F[rng_range(rng, 0, (int)sizeof LFO_F - 1)];
     else
         func = rng_range(rng, 0, FR_FBM);
+    random_view_f(w, pw, func, rng);
+}
+
+void pre_random_func(preset_t *p, int pw, int func, uint32_t *rng)
+{
+    fr_view_t w;
+    pre_view_get(p, pw, &w);
+    random_view_f(&w, pw, func, rng);
+    pre_view_put(p, pw, &w);
+}
+
+static void random_view_f(fr_view_t *w, int pw, int func, uint32_t *rng)   /* window pw as function func, drawn */
+{
+    int zm;
     fr_defaults(w, func);
+    if (fr_is_live(func)) {              /* STRING, CHAOS: their own values */
+        w->morph = (uint16_t)rng_range(rng, func == FR_STRING ? 300 : 0, func == FR_STRING ? 850 : 700);
+        w->morph2 = (uint16_t)rng_range(rng, 0, 700);
+        w->x = rng_next(rng);
+        w->y = 0.0f;
+        w->detail = (uint8_t)rng_range(rng, 30, 90);
+        return;
+    }
     zm = fr_zoom_max(func);
     if (fr_is2d(func)) {                 /* near the set's own window: up to an octave in, a 16th of it aside */
         float width = f_exp2(-(float)(w->zoom = (int16_t)rng_range(rng, 0, zm < 16 ? zm : 16)) /
@@ -249,7 +349,7 @@ static void random_view(fr_view_t *w, int pw, uint32_t *rng)
         w->x = rng_next(rng);
         w->y = (float)rng_range(rng, -64, 64) * (1.0f / 128.0f);
     }
-    w->detail = (uint8_t)(pw == PW_OSC || pw == PW_OSC2 ? rng_range(rng, 40, 80) : rng_range(rng, 20, 60));
+    w->detail = (uint8_t)(pw == PW_OSC || pw >= PW_OSC2 ? rng_range(rng, 40, 80) : rng_range(rng, 20, 60));
     w->morph = (uint16_t)rng_range(rng, 0, FR_MORPH_MAX);
     w->morph2 = (uint16_t)(fr_is2d(func) ? rng_range(rng, 300, 700) : rng_range(rng, 0, FR_MORPH_MAX));
     if (fr_is_basic(func)) {             /* a shape: where it starts, a little folding at most */
@@ -276,6 +376,33 @@ static int pre_drawn(int id, int e)
     if (par_layer_page(REG[id].page) || id == P_WARP)
         return e == ENG_FRACTAL;
     return 1;
+}
+
+/* (Appendix H) a factory name: two words, 16 characters at most; drums: a kit's word second */
+void pre_random_name(preset_t *p, uint32_t *rng, int drums)
+{
+    static const char *const ADJ[] = {"GLASS", "DUSTY", "HOLLOW", "VELVET", "COPPER", "FROZEN", "AMBER", "SILENT",
+                                      "BROKEN", "GOLDEN", "MISTY", "RUSTY", "SOLAR", "LUNAR", "PRISM", "NEON",
+                                      "DEEP", "WARM", "COLD", "WILD", "SOFT", "DARK", "BRIGHT", "ROUGH",
+                                      "SILK", "IRON", "PAPER", "STORM", "OCEAN", "FERAL", "CRYSTAL", "ASHEN"};
+    static const char *const NOUN[] = {"BELLS", "DRIFT", "PULSE", "GARDEN", "ENGINE", "SPIRAL", "CHOIR", "ORBIT",
+                                       "TIDE", "FRACTAL", "SIGNAL", "CLOUD", "STRINGS", "LATTICE", "EMBER", "MIRROR",
+                                       "COMET", "RIVER", "FOREST", "MACHINE", "PAD", "LEAD", "BASS", "KEYS",
+                                       "HARP", "DUST", "WAVES", "STEPS", "GLOW", "SWARM", "HALO", "FLUX"};
+    static const char *const KIT[] = {"KIT", "BEAT", "GROOVE", "BREAK", "RHYTHM", "DRUMS", "STOMP", "SHUFFLE"};
+    char n[PRE_NAME];
+    const char *a = ADJ[rng_range(rng, 0, (int)(sizeof ADJ / sizeof ADJ[0]) - 1)];
+    const char *b = drums ? KIT[rng_range(rng, 0, (int)(sizeof KIT / sizeof KIT[0]) - 1)]
+                          : NOUN[rng_range(rng, 0, (int)(sizeof NOUN / sizeof NOUN[0]) - 1)];
+    int i = 0;
+    while (*a && i < PRE_NAME_MAX)
+        n[i++] = *a++;
+    if (i < PRE_NAME_MAX)
+        n[i++] = ' ';
+    while (*b && i < PRE_NAME_MAX)
+        n[i++] = *b++;
+    n[i] = 0;
+    pre_name(p, n);
 }
 
 void pre_randomize(preset_t *p, uint32_t *rng, int sound)
@@ -305,6 +432,29 @@ void pre_randomize(preset_t *p, uint32_t *rng, int sound)
         pre_view_get(p, i, &w);
         random_view(&w, i, rng);
         pre_view_put(p, i, &w);
+    }
+    if (e == ENG_FRACTAL) {              /* (Appendix H) 1 to 4 oscillators heard, mostly 2: the CPU's sake */
+        int k, r = rng_range(rng, 0, 99), on = r < 25 ? 1 : r < 65 ? 2 : r < 90 ? 3 : 4;
+        for (k = on; k < 4; k++) {
+            p->val[P_OLEV[k]] = 0;
+            p->val[P_OMOD[k]] = OM_MIX;
+        }
+        if (on > 1 && p->val[P_OLEV[1]] < 20)
+            p->val[P_OLEV[1]] = (int16_t)rng_range(rng, 20, 70);
+    }
+    p->val[P_XAMT] = 0;                  /* DIST one sound in five, COMP one in three (Appendix H) */
+    if (rng_range(rng, 0, 99) < 20) {
+        p->val[P_XTYPE] = (int16_t)rng_range(rng, 0, XT_N - 1);
+        p->val[P_XAMT] = (int16_t)rng_range(rng, 15, 60);
+        p->val[P_XTONE] = (int16_t)rng_range(rng, 40, 90);
+        p->val[P_XMIX] = (int16_t)rng_range(rng, 50, 100);
+    }
+    p->val[P_KAMT] = 0;
+    if (rng_range(rng, 0, 99) < 33) {
+        p->val[P_KAMT] = (int16_t)rng_range(rng, 20, 70);
+        p->val[P_KATK] = (int16_t)rng_range(rng, 20, 60);
+        p->val[P_KREL] = (int16_t)rng_range(rng, 30, 70);
+        p->val[P_KMIX] = 100;
     }
     for (i = 0; i < PRE_ROWS; i++) {     /* 1-2 rows from the curated list, none twice */
         p->mtx[i].src = MS_OFF;

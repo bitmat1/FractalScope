@@ -1,15 +1,18 @@
-# Presets (docs/PLAN-V2.md section 5 and Appendix F): the first run makes each slot's 16 factory presets and 16
-# INITs; PRESET browses and loads after 300 ms; the unsaved warning; the SAVE page names and writes a preset;
-# RANDOMIZE (long EDIT) and its UNDO.
+# Presets (docs/PLAN-V2.md section 5 and Appendix H): the first run draws each slot's 32 presets and names them (the
+# harness keeps preset 17 INIT); PRESET browses and loads after 300 ms; the unsaved warning; the SAVE page names and
+# writes a preset; RANDOMIZE (long SEL) and its UNDO.
 frames 10
-expect banks_made 1
+expect banks_made 2
 expect preset 1
-expect name_mandel 1
+expect name_fac1 1
 expect dirty 0
-expect pname_2 87
-expect pname_16 67
+atleast pname_2 65
+atmost pname_2 90
+atleast pname_16 65
+atmost pname_16 90
 expect pname_17 73
-expect pname_32 73
+atleast pname_32 65
+atmost pname_32 90
 shot factory_home
 # PRESET: the header shows the target, dim; it loads 300 ms after the last detent
 enc PRESET 1
@@ -73,7 +76,7 @@ frames 5
 expect preset 24
 expect name_len 2
 expect dirty 0
-# RANDOMIZE: long EDIT on EDIT1/EDIT2. Values inside their random ranges; LEVEL, the name and the globals kept
+# RANDOMIZE: long SEL on the SEL and EDIT pages. Values inside their random ranges; LEVEL, the name and the globals kept
 press ENV
 enc K2 60
 expect p1 127
@@ -81,8 +84,8 @@ press GLO
 enc K3 2 slow
 expect p29 122
 press EDIT
-expect page 17
-long EDIT
+expect page 27
+long SEL
 expect dirty 1
 expect undo 1
 expect random_ok 1
@@ -91,37 +94,37 @@ expect p29 122
 expect name_0 72
 expect name_len 2
 shot randomized
-# long EDIT again within 3 s: undone
-long EDIT
+# long SEL again within 3 s: undone
+long SEL
 expect undo 0
 expect p1 127
-# after 3 s a long EDIT randomizes again
-long EDIT
+# after 3 s a long SEL randomizes again
+long SEL
 expect undo 1
 frames 200
 expect undo 0
-long EDIT
+long SEL
 expect undo 1
 expect random_ok 1
-# away from the EDIT pages, EDIT has no long press: held, it is a short press at the release
+# away from the SEL and EDIT pages, SEL has no long press: held, it is a short press at the release
 press HOME
-long EDIT
-expect page 17
+long SEL
+expect page 13
 # quick save (long SAVE) over the slot's own preset
 long SAVE
 expect dirty 0
 expect saves_7 3
-# a factory preset has a matrix row or none; INIT none
+# a drawn preset; INIT has no matrix row
 enc PRESET -23
 frames 25
 expect preset 1
-expect rows 1
 enc PRESET 16
 frames 25
 expect preset 17
 expect rows 0
 expect name_init 1
-# v1's sound: into slot 1, dirty, on preset 17; the banks stay; saving it ends the migration
+# v1's sound: into slot 1, dirty, on preset 17; saving it ends the migration. (v1's settings are from before the
+# banks: the factory set is drawn anew, as Appendix H's first run does, so preset 24 is a drawn one again)
 v1store
 reboot
 frames 5
@@ -129,7 +132,7 @@ expect migrated 1
 expect name_v1 1
 expect preset 17
 expect dirty 1
-expect pname_24 72
+atleast pname_24 65
 press SAVE
 press SAVE
 expect migrated 0

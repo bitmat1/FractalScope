@@ -1,0 +1,109 @@
+# Appendix J (docs/PLAN-V2.md): GLO4 MIDI (each slot's channel; two slots on one channel play together; a channel no
+# slot has plays the edited slot), a long GLO (the edited slot's SCALE and KEY LOCK on together, then off), ETCHSKETCH
+# kept while the window has another function (and EDIT2's RANDOM and RESET), and CHAOS as an LFO's function.
+frames 10
+enc PRESET 16 slow
+frames 25
+expect preset 17
+press GLO
+press GLO
+press GLO
+press GLO
+expect page 33
+expect p309 1
+expect p310 2
+expect p311 3
+expect p229 10
+# channel 1: slot 1; channel 2: slot 2 (not the edited one)
+midi on 60 100 1
+frames 2
+expect snotes_0 1
+midi off 60 1
+midi on 62 100 2
+frames 2
+expect snotes_1 1
+expect snotes_0 0
+midi off 62 2
+# slot 2 on channel 1 too: one note plays both
+enc K2 -1 slow
+expect p310 1
+midi on 64 100 1
+frames 2
+expect snotes_0 1
+expect snotes_1 1
+frames 5
+shot glo4_midi
+midi off 64 1
+frames 2
+# a channel no slot has (5): the edited slot
+midi on 65 100 5
+frames 2
+expect snotes_0 1
+expect snotes_1 0
+midi off 65 5
+enc K2 1 slow
+expect p310 2
+# slot 1 off: channel 1 then plays the edited slot all the same (a channel no slot has)
+enc K1 -1 slow
+expect p309 0
+enc K1 1 slow
+expect p309 1
+# long GLO: SCALE and KEY LOCK both on, then both off (INIT: SCALE on, KEY LOCK off)
+expect p44 1
+expect p30 0
+long GLO
+expect p44 1
+expect p30 1
+long GLO
+expect p44 0
+expect p30 0
+long GLO
+expect p44 1
+expect p30 1
+# ETCHSKETCH: drawn, the FUNCTION turned away and back, the drawing still there
+press SEL
+press SEL
+expect page 14
+expect func 0
+enc K4 -3 slow
+expect func 14
+frames 5
+enc SELECT -1 slow
+expect page 13
+enc K1 1 slow
+enc K2 5 slow
+expect sk_1 13
+enc K1 1 slow
+expect sk_2 13
+enc K2 -12 slow
+expect sk_2 1
+enc SELECT 1 slow
+expect page 14
+enc K4 1 slow
+expect func 15
+enc K4 -1 slow
+expect func 14
+expect sk_1 13
+expect sk_2 1
+frames 5
+shot sketch_edit2
+# RESET: the sine; RANDOM: a new drawing
+enc K2 1 slow
+expect sk_8 15
+expect sk_24 0
+enc K1 1 slow
+frames 5
+shot sketch_random
+# CHAOS on LFO1: the last function in its list, run as an attractor (its value moves, not round a table)
+press LFO
+expect page 23
+expect lfofunc 1
+enc K4 -2 slow
+expect lfofunc 16
+frames 40
+expect lfocha 1
+shot lfo_chaos
+enc K4 1 slow
+expect lfofunc 0
+frames 40
+expect lfocha 0

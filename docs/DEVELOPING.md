@@ -1,0 +1,173 @@
+# Developing FRACTAL: notes for humans and AI assistants
+
+This page is for anyone who wants to change FRACTAL, fix it or build it themselves. The user manual is the
+[README](../README.md). [`CLAUDE.md`](../CLAUDE.md) at the top of the repository is the short brief that AI coding
+assistants read first; this page explains the same rules in more depth. [`docs/PLAN-V2.md`](PLAN-V2.md) has the
+history: the owner's requests as written (Appendices A–J), the specification, the decisions and the memory and CPU
+budgets.
+
+## What you need
+
+| To do | You need |
+| --- | --- |
+| Run the tests and see the screens | a C compiler (clang or gcc), Python 3 with Pillow and numpy, and an fm1-base checkout |
+| Build firmware for the FM-1 | as above, plus JieLi's toolchain (Linux x86-64, or a Mac with Docker Desktop or podman) |
+| Install it | M-Flasher, fm1-base's web installer, or `base/tools/fm1_install.py` (needs `mido` and `python-rtmidi`) |
+
+```sh
+git clone https://github.com/bitmat1/FractalFm1
+cd FractalFm1
+git clone --recursive https://github.com/charlesvestal/fm1-base base   # gitignored; the platform and fonts
+FM1_BASE=base host/run.sh                                            # every host test; exit 0 = all pass
+base/tools/setup_toolchain.sh                                        # once: the JieLi toolchain and SDK files
+./build.sh                                                           # -> app/build/fractal.fwsc
+```
+
+`build.sh` prints the image, RAM and pool sizes and runs checks. **Every check must say `ok`.** It uses
+`base/.venv/bin/python` (with Pillow); `PYTHON=...` overrides it. On a Mac it runs the toolchain in a linux/amd64
+container. If JieLi's server or gitee is unreachable, you can still run the host tests and
+`cc -fsyntax-only` against fm1-base's `host/plat_host.c`.
+
+## How the code is put together
+
+FRACTAL is an app for [fm1-base](https://github.com/charlesvestal/fm1-base), which runs on
+[felucca-bsp](https://github.com/hugelton/felucca-bsp). fm1-base owns boot, the screen, keys, encoders, USB, MIDI,
+the flash store and the audio DMA; the app fills in a small contract (`app_init`, `app_ui_init`, `app_frame`,
+`app_render`, `app_overload`, ...). The full platform API is fm1-base's `include/plat.h`: read it rather than guess.
+
+| File | What it holds |
+| --- | --- |
+| `app/app.c`, `app/app.h` | Everything above the sound: settings, pages, input, drawing, the fractal jobs, MIDI, the intro. A **unity build**: fm1-base's `device/unity.c` includes `app.h`, the platform, then `app.c`, which includes `params.c` and `presets.c` |
+| `app/params.[ch]` | The **parameter registry**: every value by a stable ID, its range, default, format, random range, modulation class and scope (preset, global, window) |
+| `app/presets.[ch]` | The stored preset (912 bytes), banks of 4, INIT, names, the random draw |
+| `app/dsp/fractal.[ch]` | The 17 functions and the window model (`fr_view_t`, 20 bytes) |
+| `app/dsp/synth.[ch]` | The audio engine: voices with four oscillators, the drums, envelopes, filters, LFOs (and the Lorenz CHAOS LFO), clock, ARP and SEQ playback, the matrix, DIST, COMP, chorus, delay |
+| `app/dsp/music.[ch]` | Scales, quantising, ARP orders, SEQ degrees |
+| `app/dsp/fmath.h` | Float maths without libm: sin, exp2, log2, pow, tan, soft clip, hash |
+| `app/fm1.toml` | fm1-base's build settings (name, package identity, `o2 = ["dsp/*.c"]`: the DSP at -O2 outside the unity build) |
+| `app/words.tsv` | Words for fm1-base's screen reader: on-screen text, then what to say |
+| `host/` | The host harness: `sim.c` stubs the platform, draws the screen and runs scripts in `host/tests/`; the `*_check.py` scripts measure the recordings |
+
+**Two threads of work.** The **audio interrupt** (`app_render` → `synth_render`) renders 256 frames at 44.1 kHz
+(5.8 ms) in chunks of 32. The **main loop** (`app_frame`, about 60 times a second) handles input, drawing and the
+fractal jobs. They talk through:
+
+- an SPSC event ring (`synth_event`) for notes and transport;
+- parameter structs (`syn_par[slot]`), which the main loop writes and the render reads as single words or once per chunk;
+- table pointers swapped when a new table is ready (`syn_set_osc`, `syn_set_lfo`);
+- status the render writes and the screen reads (`syn_st`, `syn_info`).
+
+**Fractal tables are built in the main loop**, 32 points at a time within a time budget (`jobs_run`), mip-mapped and
+cross-faded in the render, so editing never blocks the screen or the sound.
+
+**Pages** are a ring (`PG[]` in `app.c`, the `PG_*` enum, `GROUP[]` for the buttons). Each page has four footer
+controls: a registry ID, or a negative `C_*` code for special controls (window values, the matrix, the SAVE page...).
+`pgp()` swaps in DRUMS' own pages; `pg_ok()` says which pages an engine has.
+
+## The hard rules: break these and the FM-1 crashes or misbehaves
+
+1. **No 64-bit integer multiplies, no `double`.** The pi32v2 core corrupts registers when an inlined 64-bit multiply
+   sits beside a 16-bit load (felucca-bsp `docs/CPU.md`; the build checks). The FPU is single precision, and `double`
+   pulls in slow soft-float. Use `float` with `f` literals and 32-bit integers.
+2. **No libm, no malloc, no stdio** on the device. Use `fmath.h`, allocate statically, put big buffers in the RAM
+   pool with `PLAT_POOL`.
+3. **The audio interrupt never blocks**, touches flash, draws or calls `plat_store_*`. Anything heavy goes to the
+   main loop, sliced.
+4. **Render code in RAM.** Five hot functions (`str_run`, `cha_run`, `tab_chunk`, `drum_track`, `slot_out`) are
+   `PLAT_RAM_CODE` and called through `PLAT_FAR(fn)`. RAM code may only call RAM code, so every helper they use must
+   be `always_inline` (`F_AI`/`F_AIX` in `fmath.h`; `#define F_ALL_INLINE` before including it in `synth.c`). A
+   missing one shows up as a link error ("relocation truncated to fit") or a failed `ramcode` check.
+5. **Budgets** (the last device build): image 253,816 B; RAM `.data+.bss` 86,272 of 98,304 B; pool 326,076 of
+   344,064 B (the build wants 8 KB spare); RAM code 19,796 of 32,768 B. With all four slots and the drums playing,
+   the owner's FM-1 measured 78 % of the audio budget (GLO3's meter). Keep an eye on all of these.
+6. **The store** (`plat_store_load/save`): at most 3,840 bytes an object. Object numbers are written in flash:
+   **never renumber them** (`OBJ_SETTINGS` 0, `OBJ_PANEL` 1 the platform's, 2–33 the preset banks, 8 per slot,
+   `bank_obj()`). Every stored layout carries a magic and a size, and must load older versions or ignore them
+   safely. A flash erase silences the sound for 8–17 ms.
+7. **Screen**: 240 × 240 RGB565, drawn with fm1-base's `cv_*` canvas, which holds at most 240 × 82 pixels at once
+   (`APP_CANVAS_PX`). The main area is drawn in two halves (`main_halves`, `cv_pass2`); full-screen drawing goes in
+   bands (see the intro). Layout: a 38 px header, a 164 px main area, a 38 px footer of four cells (K1–K4).
+
+## Parameter IDs: the rule that bites
+
+A preset stores its values **by registry ID**, and the settings object stores the globals by ID. So:
+
+- **Never renumber or reorder** the `P_*` enum in `params.h`. New IDs go at the end.
+- A preset has room for **312 values** (`PRE_MAXVALS`), and `NPARAM` is 312 now: **the registry is full.** Changing
+  `PRE_MAXVALS` changes the preset layout (912 bytes, 4 to a bank, 3,656 of 3,840 bytes), so don't.
+- To add a value, **reuse a retired ID**: the ones whose page is `OLD` in [PARAMS.md](PARAMS.md) (old STRING and
+  layer values, VOICES). Before you reuse one, grep for it: the conversions of old presets (`pre_from_v4`) read old
+  values by ID straight from the stored bytes. Give the reused ID a clear `#define` name (see `P_XTYPE` .. `P_KMIX`,
+  `P_MCHD`) and make sure old stored values in it are reset:
+  - a **preset** value: raise `PRE_VERSION` and reset the ID as an older preset loads (see `pre_v5`);
+  - a **global** value: raise `SET_GEN` in `app.c` and reset the ID in `settings_load` when `gen` is older.
+- `docs/PARAMS.md` is generated from the registry; regenerate it after a change (see below).
+
+## Recipes
+
+**A new control on an existing page.** Add (or reuse) the registry entry in `params.c` with its range, default,
+format and scope; put its ID in the page's `ctl[]`; apply it in `slot_apply()` (a preset value, into `syn_par`) or
+read `glob[]` (a global); add a host test; add any new on-screen words to `words.tsv`.
+
+**A new page.** Add a `PG_*` value to the enum (the pages are numbered by position, so every test's `expect page N`
+after it moves: update them), its `PG[]` entry, its button group's count in `GROUP[]`, a draw function in
+`draw_main_area()`, and its place in the README's page list. The ring is currently 34 pages.
+
+**A new oscillator function.** Functions are stored in presets by their number in the `FR_*` enum, so inserting
+one renumbers every function after it in every saved preset. Either add it at the end (before `FR_NFUNC`; it is then
+an oscillator's only, like STRING and CHAOS, since windows of other kinds take `0 .. FR_NWIN-1`) or add a preset
+conversion with a new `PRE_VERSION`. Then `FR_NAME`, `FR_SHORT`, `fr_zoom_max`'s table, `fr_prep`/`fr_raw_block` in
+`fractal.c`, `view_bad` in `app.c`, and the random draw in `presets.c`.
+
+**A new effect.** In `synth.c`, per slot in `slot_out` (RAM code: inline helpers only). Skip all work when its
+amount is 0, so it costs nothing until used. Measure with the host's `*_check.py` style: record, then check levels
+and spectra in Python.
+
+**Regenerate PARAMS.md** (after `host/run.sh`, which makes `build/host/gen`):
+
+```sh
+cc -std=gnu99 -Ihost -Iapp -Iapp/dsp -Ibuild/host/gen -o build/param_table host/param_table.c \
+   app/dsp/fractal.c app/dsp/music.c app/dsp/synth.c -lm
+build/param_table > docs/PARAMS.md     # then put the heading back
+```
+
+## Testing
+
+- `FM1_BASE=base host/run.sh` builds `build/host/sim` from the real `app.c` and `dsp/*.c` (`-Wall -Wextra -Werror`)
+  and runs every `host/tests/*.txt`, then the Python checks. Exit 0 means everything passes.
+- A test script is lines of commands: `frames N`, `key K down VEL`, `press NAME`, `long NAME`, `enc NAME D [slow|fast]`,
+  `midi on N V CH`, `shot FILE`, `rec FILE` / `recstop`, `expect WHAT VALUE`, `atleast`/`atmost`, `reboot`, `intro`,
+  `jack in|out`. The full list is at the top of `host/sim.c`; `app_expect()` in `app.c` lists what `expect` can read
+  (`pN` is registry value N of the edited slot).
+- Encoders accelerate: a slow detent right after fast turns may still count as fast. Put `frames 10` between them.
+- The harness keeps preset 17 of slots 1–3 as INIT and drum preset 1 as the first kit, so tests have known sounds
+  (on the FM-1 every preset is drawn at random).
+- Keep `audio_check.py` passing: pitch within 10 cents, off-harmonic energy below −30 dB.
+- After changing a screen, look at the screenshots in `build/host/` and copy the README's into `docs/img/`.
+- **The host's timing means nothing for the FM-1.** Measure CPU on the device with GLO3's meter (AUDIO LOAD, PEAK,
+  XRUNS, SHED).
+
+## Notes for AI coding assistants
+
+- Read `CLAUDE.md` and `docs/PLAN-V2.md` before changing anything. Keep the plan's checklist (section 13), build log
+  and appendices up to date when you finish a piece of work, and record the device build's memory numbers.
+- You cannot run code on the FM-1. **Never say a change works on the hardware until its owner has tried it.** Give
+  them a short list of what to try and wait for their report.
+- The device build needs the JieLi toolchain; if you can't reach it, run the host tests and a syntax check, and say
+  that the device build was not run.
+- Every source file starts with `/* SPDX-License-Identifier: MPL-2.0 */`. C is gnu99. Comments say what a value means
+  and its units. Keep both the host (`-Werror`) and device (`-Os -Wall`) builds free of warnings.
+- Commit messages: a short summary line, then what changed and why. Don't commit `base/`, `build/`, `app/build/`,
+  `app/web/` (generated words), `firmware.json` or `.DS_Store` files.
+
+## Releasing a build
+
+1. Set `APP_VERSION_STR` in `app/app.h`, and for a fork your own `id_prefix` and `repo` in `app/fm1.toml`.
+2. Run the host tests and `./build.sh`; every check must say `ok`.
+3. Refresh `docs/img/` (including `screen.png`, used by fm1-base's firmware listing) and the README.
+4. Attach `app/build/fractal.fwsc` to a GitHub release.
+
+## Licence
+
+FRACTAL is MPL-2.0. fm1-base and felucca-bsp are MPL-2.0 too; parts of fm1-base's Bluetooth code from JieLi's SDK
+are Apache-2.0. M-VAVE and FM-1 are trademarks of their owners; this project is not affiliated with M-VAVE.

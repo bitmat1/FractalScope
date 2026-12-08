@@ -1,61 +1,62 @@
-# Appendix F (docs/PLAN-V2.md): the attractor layer (section 8.5), here in slot 3, whose factory sounds lead with it.
-# A strange attractor's orbit as a waveform, a turn a period, its step trimmed to the note (LOCK). The factory
-# presets, EDIT11 ATTRACTOR (the orbit, live) and EDIT12 ORBIT (the bifurcation picture), and recordings for
-# host/chaos_check.py: the pitch at low CHAOS, a period doubling an octave down, LFO1 sweeping CHAOS (never silent,
-# never NaN), SYNC repeating the orbit. Presets 1..8 play the attractor alone (LAYERS: FRACTAL 0, CHAOS 100).
+# Appendix G (docs/PLAN-V2.md): CHAOS, one of every oscillator's functions: a Rossler attractor's orbit as the
+# waveform, a turn a period, its step trimmed to the note (EDIT2 K1 CHAOS, K2 SHAPE, K3 EDGE; EDIT1 K2 SEED, K3 DRIVE,
+# K4 TEXTURE), here in slot 3, whose factory sounds lead with it. Recordings for host/chaos_check.py: the pitch at
+# low CHAOS, a period doubling an octave down, LFO1 sweeping CHAOS (never silent, never NaN), every corner of CHAOS,
+# SHAPE and TEXTURE sounding.
 frames 10
 enc ALGO 2
 expect slot 2
 expect engine 0
 expect n_pre 32
-# its factory set, made because the store had no bank: 1 ROSSLER TONE .. 16 DOUBLE SCROLL, then INIT (objects 18..25)
+# its factory set, drawn (most of slot 3's sounds lead with CHAOS: Appendix H), made because the store had no bank
+# (objects 18..25)
 expect preset 1
-expect pname_65 82
-expect pname_72 83
-expect pname_81 73
 expect saves_18 1
 expect saves_25 1
-expect rows 0
-expect p226 0
-expect p228 100
 frames 20
 shot chaos_home
-# EDIT11: no voice: the orbit as the values make it (a preview); a voice: its own orbit
-press EDIT
-enc SELECT 10 slow
-expect page 27
+# a clean sound for the recordings: INIT (preset 17), OSC1 CHAOS (EDIT2 K4: WEIERSTRASS back one), CHAOS 0
+enc PRESET 16 slow
+frames 25
+expect preset 17
+expect rows 0
+# its pages: EDIT2 (CHAOS, SHAPE, EDGE, FUNCTION) and EDIT1 (SEED, DRIVE, TEXTURE) over a picture of the orbit
+press SEL
+press SEL
+expect page 14
+enc K4 -1
+frames 12
+expect func 16
+expect okind_1 2
+enc K1 -100
+expect morph 0
 frames 10
-expect orbit_on 0
-atleast orbit_span 2000
-shot chaos_edit11_idle
-key 7 down 100
-frames 30
-expect orbit_on 1
-atleast orbit_span 2000
-shot chaos_edit11
-key 7 up
-frames 60
-expect orbit_on 0
-# the pitch: ROSSLER TONE (CHAOS 0.08, LOCK 90%)
+shot chaos_edit2
+enc SELECT -1 slow
+expect page 13
+frames 5
+shot chaos_edit1
+press HOME
+# the pitch: CHAOS 0: a period a turn
 press OCT-
 rec ch_c3
 key 7 down 100
 frames 70
 key 7 up
-frames 20
+frames 10
 recstop 0.005
 press OCT+
 rec ch_c4
 key 7 down 100
 frames 70
 key 7 up
-frames 20
+frames 10
 recstop 0.005
 rec ch_a4
 key 16 down 100
 frames 70
 key 16 up
-frames 20
+frames 10
 recstop 0.005
 press OCT+
 press OCT+
@@ -63,35 +64,54 @@ rec ch_c6
 key 7 down 100
 frames 70
 key 7 up
-frames 20
+frames 10
 recstop 0.005
 press OCT-
 press OCT-
-# 2 PERIOD DOUBLE (CHAOS 0.33): the orbit takes two turns to come round: half the pitch, as a sub-octave
-# (OCT edited the preset: a turn asks first, a second goes ahead)
-enc PRESET 1
-frames 2
-enc PRESET 1
-frames 40
-expect preset 2
+# CHAOS 0.32 (EDIT2 K1): the orbit takes two turns to come round: half the pitch, as a sub-octave
+press SEL
+press SEL
+expect page 14
+enc K1 20
+expect morph 320
+press HOME
 rec ch_double
 key 7 down 100
 frames 70
 key 7 up
-frames 20
+frames 10
 recstop 0.005
-# 3 FEIGENBAUM: LFO1 sweeps CHAOS through the doublings into chaos and back; the sound never stops
-enc PRESET 1
-frames 40
-expect preset 3
+# CHAOS 0.37 and a matrix row LFO1 -> OSC1:MORPH (CHAOS) +35 %: through the doublings into chaos and back; the sound
+# never stops
+press SEL
+press SEL
+enc K1 3
+expect morph 368
+press EDIT
+press EDIT
+press EDIT
+expect page 29
+enc K2 3
+expect row_src 3
+enc K3 -200
+expect dst_index 0
+frames 10
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+enc K3 1 slow
+expect row_dst 53
+enc K4 35 slow
+expect row_depth 35
 expect rows 1
+press HOME
 rec ch_sweep
 key 7 down 100
 frames 300
 key 7 up
-frames 20
+frames 10
 recstop 0.005
-# polyphony: four CHAOS voices at most
+# every voice may play an attractor (Appendix G: no cap of four)
 key 7 down 100
 key 9 down 100
 key 11 down 100
@@ -99,72 +119,30 @@ key 12 down 100
 key 14 down 100
 key 16 down 100
 frames 10
-expect voices 4
+expect voices 6
 key 7 up
 key 9 up
 key 11 up
 key 12 up
 key 14 up
 key 16 up
-frames 90
+frames 120
 expect voices 0
-# 8 STRANGE BELL (CHAOS 0.9): SYNC EVERY 4 starts the orbit again each 4 turns: it repeats; SYNC OFF: it never does
-enc PRESET 5
-frames 40
-expect preset 8
-expect p151 4
-rec ch_sync
-key 7 down 100
-frames 50
-key 7 up
-frames 20
-recstop 0.005
-# EDIT12: the bifurcation picture, worked out while the page is open
-press EDIT
-frames 2
-expect page 28
-enc K2 -4
-expect p151 0
-rec ch_free
-key 7 down 100
-frames 50
-key 7 up
-frames 20
-recstop 0.005
-frames 700
-expect bif_col 240
-expect bif_n_8 1
-atleast bif_n_230 5
-shot chaos_edit12_bif
-# a new SYSTEM: the picture starts again
-enc SELECT -1 slow
-enc K1 1
-expect p146 1
-enc SELECT 1 slow
-frames 3
-atmost bif_col 120
-frames 700
-expect bif_col 240
-shot chaos_edit12_lorenz
-enc SELECT -1 slow
-frames 5
-shot chaos_edit11_lorenz
-# every system sounds at every CHAOS: SYSTEM 0..3, CHAOS 0 and 1000, a held note each (on 1 ROSSLER TONE)
-enc PRESET -7
-frames 2
-enc PRESET -7
-frames 40
-expect preset 1
-expect page 27
-expect p146 0
-enc K2 -100
+# every corner sounds: CHAOS 0 and 1, SHAPE 0 and 1, TEXTURE 0 and 1, a held note each (the matrix bypassed: long
+# EDIT)
+long EDIT
+expect p40 0
+press SEL
+press SEL
+expect page 14
+enc K1 -100
 rec ch_r0
 key 7 down 100
 frames 25
 key 7 up
 frames 10
 recstop 0.005
-enc K2 100
+enc K1 100
 rec ch_r1
 key 7 down 100
 frames 25
@@ -184,44 +162,33 @@ recstop 0.005
 press OCT-
 press OCT-
 press OCT-
-enc K1 1
-rec ch_l1
-key 7 down 100
-frames 25
-key 7 up
-frames 10
-recstop 0.005
+frames 5
+shot chaos_edit2_full
 enc K2 -100
-rec ch_l0
-key 7 down 100
-frames 25
-key 7 up
-frames 10
-recstop 0.005
-enc K1 1
-rec ch_t0
+rec ch_s0
 key 7 down 100
 frames 25
 key 7 up
 frames 10
 recstop 0.005
 enc K2 100
+rec ch_s1
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc SELECT -1 slow
+expect page 13
+enc K4 -100
+rec ch_t0
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc K4 100
 rec ch_t1
-key 7 down 100
-frames 25
-key 7 up
-frames 10
-recstop 0.005
-enc K1 1
-expect p146 3
-rec ch_h1
-key 7 down 100
-frames 25
-key 7 up
-frames 10
-recstop 0.005
-enc K2 -100
-rec ch_h0
 key 7 down 100
 frames 25
 key 7 up

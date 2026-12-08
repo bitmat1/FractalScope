@@ -7,7 +7,7 @@
  *
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | midiclear | # comment
+ *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | intro | midiclear | jack in|out | # comment
  *
  * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
  * enc NAME D: D detents read at once, in one frame. fast: one detent a frame (17 ms apart: an encoder spun quickly);
@@ -17,7 +17,8 @@
  * -1 none), saves_N (times object N was written); MIDI out since the last midiclear: midi_ons (note-ons), midi_on_N
  * (note-ons of note N), midi_ch_N (note-ons on channel N), midi_distinct (different notes), midi_repeats (a note-on of
  * the same note as the one before).
- * v1store: the settings object as v1 saved it (app_host_v1store). */
+ * v1store: the settings object as v1 saved it (app_host_v1store). v4store: slot 2's first bank as Appendix F saved it
+ * (app_host_v4store). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,6 +118,8 @@ uint32_t plat_ticks24(void)
     return (uint32_t)((uint64_t)ts.tv_sec * 24000000u + (uint64_t)ts.tv_nsec * 24u / 1000u);
 }
 uint32_t plat_xruns(void) { return 0; }
+static int sim_jack;                     /* "jack in" / "jack out": headphones in the jack */
+int plat_headphones(void) { return sim_jack; }
 const uint8_t *plat_chip_uid(void)
 {
     static const uint8_t uid[16] = {0x46, 0x52, 0x41, 0x43, 0x54, 0x41, 0x4c, 0x01,
@@ -564,8 +567,14 @@ int main(int argc, char **argv)
             mo_ons = mo_repeats = 0;
             memset(mo_ch, 0, sizeof mo_ch);
             mo_last = -1;
+        } else if (!strcmp(cmd, "jack")) {
+            sim_jack = !strcmp(a, "in");
+        } else if (!strcmp(cmd, "intro")) {
+            app_host_intro();
         } else if (!strcmp(cmd, "v1store")) {
             app_host_v1store();
+        } else if (!strcmp(cmd, "v4store")) {
+            app_host_v4store();
         } else if (!strcmp(cmd, "reboot")) {
             app_panic();
             memset(&fu, 0, sizeof fu);
