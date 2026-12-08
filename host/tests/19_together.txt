@@ -1,0 +1,69 @@
+# Phase 7e's host side (docs/PLAN-V2.md section 13): all four slots at once, each on its own MIDI channel (1 FRACTAL,
+# 2 STRING, 3 CHAOS, 10 DRUMS) and PLAY running every slot's sequencer: no NaN, no silence, nothing clipped; each
+# engine's level alone, for host/level_check.py. The CPU on the FM-1 and the levels by ear are the owner's.
+frames 10
+# each slot alone: a C major chord on its channel (DRUMS: its kit's beat)
+rec lv_fractal
+midi on 60 100 1
+midi on 64 100 1
+midi on 67 100 1
+frames 90
+midi off 60 1
+midi off 64 1
+midi off 67 1
+frames 30
+recstop 0.002
+rec lv_string
+midi on 60 100 2
+midi on 64 100 2
+midi on 67 100 2
+frames 90
+midi off 60 2
+midi off 64 2
+midi off 67 2
+frames 30
+recstop 0.002
+rec lv_chaos
+midi on 60 100 3
+midi on 64 100 3
+midi on 67 100 3
+frames 90
+midi off 60 3
+midi off 64 3
+midi off 67 3
+frames 30
+recstop 0.002
+enc ALGO 3
+expect engine 3
+rec lv_drums
+press PLAY
+frames 120
+press PLAY
+frames 30
+recstop 0.002
+# all four together: chords on 1-3, the drums on PLAY, for 4 s
+enc ALGO 1
+expect slot 0
+rec together
+press PLAY
+midi on 48 100 1
+midi on 55 100 1
+midi on 60 100 2
+midi on 64 100 2
+midi on 67 100 3
+midi on 71 100 3
+frames 240
+expect seq 1
+atleast voices 6
+atleast dhits_0 5
+shot together_home
+midi off 48 1
+midi off 55 1
+midi off 60 2
+midi off 64 2
+midi off 67 3
+midi off 71 3
+press PLAY
+frames 60
+recstop 0.005
+expect seq 0

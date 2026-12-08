@@ -26,3 +26,50 @@ WRAP	wrap
 TRANSPOSE	transpose
 LATCH	latch
 SAVED	saved
+FX1	effect one
+FX2	effect two
+FX3	effect three
+ENV1	envelope one
+ENV2	envelope two
+LFO1	L F O one
+LFO2	L F O two
+OSC1	oscillator one
+OSC2	oscillator two
+EDIT1	edit one
+EDIT2	edit two
+EDIT3	edit three
+EDIT4	edit four
+EDIT5	edit five
+GLO1	global one
+GLO2	global two
+REC	record
+RESO	resonance
+LOW24	low pass, 24 decibels
+MATRIX	modulation matrix
+RANDOMIZED	randomized
+FRAC CHG	fractal on change
+UP-DOWN	up down
+SAW	sawtooth
+TRI	triangle
+STAIRS	stairs
+PM	phase modulation
+STRING	string
+EXCITE	excite
+STIFF	stiffness
+STRUM	strum
+CHAOS	chaos
+ATTRACTOR	attractor
+ORBIT	orbit
+ROSSLER	Rossler
+LORENZ	Lorenz
+THOMAS	Thomas
+HALVORSEN	Halvorsen
+DRUMS	drums
+KIT	kit
+C-HAT	closed hi-hat
+O-HAT	open hi-hat
+PERC	percussion
+EUCLID	Euclidean
+GROOVE	groove
+ACCENT	accent
+BPM	beats per minute

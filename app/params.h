@@ -44,6 +44,20 @@ enum {                                   /* the registry IDs: never renumber */
     P_SSRC,
     /* phase 7a: the engine a preset is for (ENG_*; slot n always runs one engine, synth.h SYN_ENGINE) */
     P_ENGINE,
+    /* phase 7b: STRING (docs/PLAN-V2.md section 8.4); its EXCITE window is the preset's OSC window (P_WIN(PW_OSC, f)) */
+    P_SDECAY, P_SDAMP, P_SPOS, P_SSTIFF,   /* EDIT3 STRING */
+    P_SNOISE,                            /* EDIT2: noise in the pluck */
+    P_SBOW, P_SBODY, P_SSIZE, P_SSPREAD, /* EDIT4 BODY */
+    P_STRUM, P_STROKE, P_SCHORD, P_SRING,   /* EDIT5 STRUM: the time between strings, the stroke, the SEQ's chord, RING */
+    /* phase 7c: CHAOS (docs/PLAN-V2.md section 8.5) */
+    P_CSYS, P_CCHAOS, P_CSHAPE, P_CVIEW, /* EDIT1 ATTRACTOR */
+    P_CLOCK, P_CSYNC, P_CFOLD, P_CDRIFT, /* EDIT2 ORBIT */
+    /* phase 7d: DRUMS (section 8.6): each kind a value per track, KICK .. FRACTAL (synth.h TR_*) */
+    P_DTUNE0, P_DDEC0 = P_DTUNE0 + 8, P_DTONE0 = P_DDEC0 + 8,   /* EDIT1 KIT */
+    P_DLEV0 = P_DTONE0 + 8, P_DPAN0 = P_DLEV0 + 8, P_DDRV0 = P_DPAN0 + 8,   /* EDIT2 MIX */
+    P_DFUNC0 = P_DDRV0 + 8, P_DDENS0 = P_DFUNC0 + 8, P_DROT0 = P_DDENS0 + 8,   /* the sequencer: FUNCTION, DENSITY,
+                                                                            ROTATE */
+    P_DLAST = P_DROT0 + 7,
     NPARAM
 };
 
@@ -53,7 +67,14 @@ enum { WF_ZOOM, WF_X, WF_Y, WF_DETAIL, WF_MORPH, WF_MORPH2, WF_EDGE, WF_FUNC, NW
 #define P_WIN(w, f) ((w) == PW_OSC2 ? P_W2_0 + (f) : P_W0 + (w) * NWF + (f))
 
 /* how a value is shown */
-enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_PAN, F_DEG, F_SPCT, F_SEMI, F_CENT };
+enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_PAN, F_DEG, F_SPCT, F_SEMI, F_CENT,
+       F_RING,                           /* F_RING: STRING's DECAY, 0.1 .. 20 s */
+       F_STRUM,                          /* F_STRUM: OFF, else 2 .. 60 ms between strings */
+       F_PERMIL,                         /* tenths of a percent: 12.3% */
+       F_TURNS };                        /* CHAOS's SYNC: OFF, else every N turns */
+/* a DRUMS track's value (P_DTUNE0 .. P_DLAST): its kind's first, and its track */
+#define P_IS_DRUM(id) ((id) >= P_DTUNE0 && (id) <= P_DLAST)
+#define P_DTRACK(id) (((id) - P_DTUNE0) % 8)
 /* whether and how often the matrix may modulate it (section 7.4): not at all, per voice each chunk, per slot each
  * chunk, or a fractal window's value rebuilt in the main loop */
 enum { MOD_NONE, MOD_V, MOD_S, MOD_T };

@@ -267,13 +267,29 @@ static int seq_part(int id)             /* a value of the ARP, SEQ or REC (RANDO
            (g[0] == 'R' && g[1] == 'E' && g[2] == 'C');
 }
 
+/* value id is drawn for a preset of engine e: STRING's pages (and STRUM) only for STRING, OSC2's and MIX's only for FRACTAL (so
+ * FRACTAL's draw is as it was before STRING) */
+static int pre_drawn(int id, int e)
+{
+    const char *g = REG[id].page;
+    if (P_IS_DRUM(id))
+        return e == ENG_DRUMS;
+    if (t_eq(g, "ATTRACTOR") || t_eq(g, "ORBIT"))
+        return e == ENG_CHAOS;
+    if (t_eq(g, "EXCITE") || t_eq(g, "STRING") || t_eq(g, "BODY") || t_eq(g, "STRUM"))
+        return e == ENG_STRING;
+    if (t_eq(g, "OSC2") || t_eq(g, "MIX") || id == P_WARP)
+        return e == ENG_FRACTAL;
+    return 1;
+}
+
 void pre_randomize(preset_t *p, uint32_t *rng, int sound)
 {
-    int i, n;
+    int i, n, e = p->nvals > P_ENGINE ? p->val[P_ENGINE] : ENG_FRACTAL;
     uint32_t used = 0;
     fr_view_t w;
     for (i = 0; i < NPARAM; i++)         /* registry order: each value with a random range */
-        if (REG[i].scope == SC_PRESET && REG[i].rlo <= REG[i].rhi && !(sound && seq_part(i)))
+        if (REG[i].scope == SC_PRESET && REG[i].rlo <= REG[i].rhi && !(sound && seq_part(i)) && pre_drawn(i, e))
             p->val[i] = (int16_t)par_random(i, rng);
     if (!sound) {
         p->val[P_ARP_ON] = rng_range(rng, 0, 99) < 25;
@@ -302,9 +318,9 @@ void pre_randomize(preset_t *p, uint32_t *rng, int sound)
     }
     n = rng_range(rng, 1, 2);
     for (i = 0; i < n; i++) {
-        int k = rng_range(rng, 0, NCURATED - 1), d;
-        while (used >> k & 1u)
-            k = (k + 1) % NCURATED;
+        int k = rng_range(rng, 0, NCURATED - 1), d, tries = 0;
+        while (((used >> k) & 1u || !pre_drawn(CURATED[k].dst, e)) && tries++ < NCURATED)
+            k = (k + 1) % NCURATED;  /* (none twice; none the engine hasn't) */
         used |= 1u << k;
         d = rng_range(rng, CURATED[k].lo, CURATED[k].hi);
         if (CURATED[k].either && (rng_next(rng) & 1u))

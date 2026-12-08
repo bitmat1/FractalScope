@@ -1,0 +1,225 @@
+# Phase 7c (docs/PLAN-V2.md section 8.5): CHAOS, slot 3. A strange attractor's orbit as the waveform, a turn a period,
+# its step trimmed to the note (LOCK). Its factory presets, EDIT1 ATTRACTOR (the orbit, live) and EDIT2 ORBIT (the
+# bifurcation picture), and recordings for host/chaos_check.py: the pitch at low CHAOS, a period doubling an octave
+# down, LFO1 sweeping CHAOS (never silent, never NaN), SYNC repeating the orbit.
+frames 10
+enc ALGO 2
+expect slot 2
+expect engine 2
+expect n_pre 16
+# its factory set, made because the store had no CHAOS bank: 1 ROSSLER TONE .. 8 STRANGE BELL, then INIT
+expect preset 1
+expect pname_81 82
+expect pname_88 83
+expect pname_89 73
+expect saves_22 1
+expect saves_25 1
+expect rows 0
+frames 20
+shot chaos_home
+# EDIT1: no voice: the orbit as the values make it (a preview); a voice: its own orbit
+press EDIT
+expect page 17
+frames 10
+expect orbit_on 0
+atleast orbit_span 2000
+shot chaos_edit1_idle
+key 7 down 100
+frames 30
+expect orbit_on 1
+atleast orbit_span 2000
+shot chaos_edit1
+key 7 up
+frames 60
+expect orbit_on 0
+# the pitch: ROSSLER TONE (CHAOS 0.08, LOCK 90%)
+press OCT-
+rec ch_c3
+key 7 down 100
+frames 70
+key 7 up
+frames 20
+recstop 0.005
+press OCT+
+rec ch_c4
+key 7 down 100
+frames 70
+key 7 up
+frames 20
+recstop 0.005
+rec ch_a4
+key 16 down 100
+frames 70
+key 16 up
+frames 20
+recstop 0.005
+press OCT+
+press OCT+
+rec ch_c6
+key 7 down 100
+frames 70
+key 7 up
+frames 20
+recstop 0.005
+press OCT-
+press OCT-
+# 2 PERIOD DOUBLE (CHAOS 0.33): the orbit takes two turns to come round: half the pitch, as a sub-octave
+# (OCT edited the preset: a turn asks first, a second goes ahead)
+enc PRESET 1
+frames 2
+enc PRESET 1
+frames 40
+expect preset 2
+rec ch_double
+key 7 down 100
+frames 70
+key 7 up
+frames 20
+recstop 0.005
+# 3 FEIGENBAUM: LFO1 sweeps CHAOS through the doublings into chaos and back; the sound never stops
+enc PRESET 1
+frames 40
+expect preset 3
+expect rows 1
+rec ch_sweep
+key 7 down 100
+frames 300
+key 7 up
+frames 20
+recstop 0.005
+# polyphony: four CHAOS voices at most
+key 7 down 100
+key 9 down 100
+key 11 down 100
+key 12 down 100
+key 14 down 100
+key 16 down 100
+frames 10
+expect voices 4
+key 7 up
+key 9 up
+key 11 up
+key 12 up
+key 14 up
+key 16 up
+frames 90
+expect voices 0
+# 8 STRANGE BELL (CHAOS 0.9): SYNC EVERY 4 starts the orbit again each 4 turns: it repeats; SYNC OFF: it never does
+enc PRESET 5
+frames 40
+expect preset 8
+expect p151 4
+rec ch_sync
+key 7 down 100
+frames 50
+key 7 up
+frames 20
+recstop 0.005
+# EDIT2: the bifurcation picture, worked out while the page is open
+press EDIT
+frames 2
+expect page 18
+enc K2 -4
+expect p151 0
+rec ch_free
+key 7 down 100
+frames 50
+key 7 up
+frames 20
+recstop 0.005
+frames 700
+expect bif_col 240
+expect bif_n_8 1
+atleast bif_n_230 5
+shot chaos_edit2_bif
+# a new SYSTEM: the picture starts again
+press EDIT
+enc K1 1
+expect p146 1
+press EDIT
+frames 3
+atmost bif_col 120
+frames 700
+expect bif_col 240
+shot chaos_edit2_lorenz
+press EDIT
+frames 5
+shot chaos_edit1_lorenz
+# every system sounds at every CHAOS: SYSTEM 0..3, CHAOS 0 and 1000, a held note each (on 1 ROSSLER TONE)
+enc PRESET -7
+frames 2
+enc PRESET -7
+frames 40
+expect preset 1
+expect page 17
+expect p146 0
+enc K2 -100
+rec ch_r0
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc K2 100
+rec ch_r1
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+# high notes stay stable (shorter steps, more of them): C7 at full CHAOS
+press OCT+
+press OCT+
+press OCT+
+rec ch_r1_c7
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+press OCT-
+press OCT-
+press OCT-
+enc K1 1
+rec ch_l1
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc K2 -100
+rec ch_l0
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc K1 1
+rec ch_t0
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc K2 100
+rec ch_t1
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc K1 1
+expect p146 3
+rec ch_h1
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005
+enc K2 -100
+rec ch_h0
+key 7 down 100
+frames 25
+key 7 up
+frames 10
+recstop 0.005

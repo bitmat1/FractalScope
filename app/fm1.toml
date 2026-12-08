@@ -6,9 +6,13 @@ usb_product = "FRACTAL FM-1"
 o2 = ["dsp/*.c"]               # the DSP (fractals, voices, scales) at -O2, apart from the unity build
 words = "words.tsv"
 backup = true                  # the presets and settings to a file and back over USB (tools/fm1_backup.py)
-# the site and firmware.json (fill in before a release build)
-tagline = "a synthesizer made of fractals"
+# the site and firmware.json (a release build needs every one of these)
+author = "bitmat1"
+repo = "https://github.com/bitmat1/FractalFm1"
+install = "https://github.com/bitmat1/FractalFm1#install"
+screenshot = "docs/img/screen.png"
+tagline = "four instruments made of fractals and chaos"
 licence = "MPL-2.0"
 credits = "Built on fm1-base and felucca-bsp."
-description = "Fractal synthesis for the FM-1. A window onto a fractal function (Weierstrass, Takagi, Cantor, Riemann, fractal noise, Mandelbrot, Julia, Burning Ship) is the oscillator's waveform: zoom, pan and shift it with the four knobs. The LFO, arpeggiator and sequencer each have their own fractal window, and a scale keeps every generated note in key."
-tags = ["synth", "sequencer"]
+description = "Fractal synthesis for the FM-1, four instruments at once, one per slot: FRACTAL, whose waveform is a window onto a fractal function (Weierstrass, Takagi, Cantor, Riemann, Mandelbrot, Julia, Burning Ship) you zoom and pan with the knobs; STRING, strings plucked by a fractal; CHAOS, strange attractors played in tune; DRUMS, eight synthesized drums on a fractal and Euclidean step sequencer. 64 presets, a modulation matrix, filter, delay and chorus, and fractal LFOs, arpeggiator and sequencer that keep every note in key."
+tags = ["synth", "drum-machine", "sequencer", "generative"]

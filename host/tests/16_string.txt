@@ -1,0 +1,281 @@
+# Phase 7b (docs/PLAN-V2.md section 8.4): STRING, slot 2. Karplus-Strong strings plucked with a fractal window
+# (EXCITE): its factory presets, the EDIT1..EDIT5 pages, and recordings for host/string_check.py (pitch C2..C7,
+# DECAY the same at C3 and C6, BOW holds, POSITION in the middle takes out the even harmonics, the EXCITE function
+# changes the tone), then the strum (EDIT5): each ARP step strokes every held note, each SEQ note its chord.
+frames 10
+enc ALGO 1
+expect slot 1
+expect engine 1
+expect n_pre 16
+# its factory set, made because the store had no STRING bank: 1 MANDEL-LIN .. 8, then INIT
+expect preset 1
+expect pname_65 77
+expect saves_18 1
+expect saves_21 1
+expect n_dst 94
+frames 20
+key 7 down 100
+frames 20
+shot string_home
+key 7 up
+frames 40
+# the EDIT group: EXCITE, EXCITE, STRING, BODY, STRUM (in MIX's place), and round
+press EDIT
+expect page 17
+frames 10
+shot string_edit1_excite
+press EDIT
+expect page 18
+press EDIT
+expect page 19
+press EDIT
+expect page 20
+press EDIT
+expect page 21
+press EDIT
+expect page 17
+enc SELECT -1 slow
+expect page 16
+enc SELECT 5 slow
+expect page 21
+enc SELECT 1 slow
+expect page 22
+# RANDOMIZE (a long EDIT on an EDIT page) keeps it a STRING sound
+press EDIT
+expect page 17
+long EDIT
+expect p132 1
+expect random_ok 1
+expect dirty 1
+expect undo 1
+long EDIT
+expect dirty 0
+# six strings at most
+key 0 down 100
+key 2 down 100
+key 4 down 100
+key 5 down 100
+key 7 down 100
+key 9 down 100
+key 11 down 100
+key 12 down 100
+frames 5
+expect voices 6
+key 0 up
+key 2 up
+key 4 up
+key 5 up
+key 7 up
+key 9 up
+key 11 up
+key 12 up
+long HOME
+frames 30
+# a clean sound for the recordings: preset 9 (INIT: DECAY 1.86 S, the filter open, ENV1 holding)
+press HOME
+enc PRESET 8 slow
+frames 25
+expect preset 9
+expect name_init 1
+expect p133 70
+# the pitch, C2 .. C7
+press OCT-
+press OCT-
+rec st_c2
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.002
+press OCT+
+press OCT+
+rec st_c4
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.002
+rec st_a4
+key 16 down 100
+frames 60
+key 16 up
+frames 20
+recstop 0.002
+press OCT+
+press OCT+
+press OCT+
+rec st_c7
+key 7 down 100
+frames 60
+key 7 up
+frames 20
+recstop 0.001
+# DECAY at C3 and C6: the same time (1.86 s to -60 dB)
+press OCT-
+press OCT-
+press OCT-
+press OCT-
+rec st_dec_c3
+key 7 down 100
+frames 120
+key 7 up
+frames 10
+recstop 0.001
+press OCT+
+press OCT+
+press OCT+
+rec st_dec_c6
+key 7 down 100
+frames 120
+key 7 up
+frames 10
+recstop 0.0005
+press OCT-
+press OCT-
+# EDIT3 while a note rings: the string moving
+press EDIT
+press EDIT
+press EDIT
+expect page 19
+key 7 down 100
+frames 6
+expect shape_on 1
+shot string_edit3_string
+key 7 up
+frames 30
+# BOW: held while the key is
+press EDIT
+expect page 20
+enc K1 8
+atleast p138 50
+frames 5
+shot string_edit4_body
+rec st_bow
+key 7 down 100
+frames 90
+key 7 up
+frames 10
+recstop 0.002
+enc K1 -20
+expect p138 0
+# POSITION in the middle (and no NOISE): no even harmonics
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+expect page 19
+enc K3 20
+expect p135 100
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+expect page 18
+enc K4 -20
+expect p137 0
+frames 60
+rec st_pos_mid
+key 7 down 100
+frames 60
+key 7 up
+frames 10
+recstop 0.002
+# the EXCITE function: another tone (POSITION back near the bridge)
+press EDIT
+expect page 19
+enc K3 -16
+press EDIT
+press EDIT
+press EDIT
+expect page 17
+frames 30
+rec st_fn_a
+key 7 down 100
+frames 40
+key 7 up
+frames 10
+recstop 0.002
+enc K4 2
+frames 60
+rec st_fn_b
+key 7 down 100
+frames 40
+key 7 up
+frames 10
+recstop 0.002
+# the strum (EDIT5), off at INIT: the ARP plays one held note a step
+enc K4 -2
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+expect page 21
+expect p142 0
+frames 5
+shot string_edit5_strum_off
+long ARP
+expect p35 1
+midiclear
+key 7 down 100
+key 11 down 100
+key 14 down 100
+frames 200
+expect midi_distinct 3
+atleast midi_ons 15
+atmost midi_ons 40
+key 7 up
+key 11 up
+key 14 up
+frames 30
+# STRUM on: each step strokes all three
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+expect page 21
+enc K1 8
+atleast p142 30
+midiclear
+key 7 down 100
+key 11 down 100
+key 14 down 100
+frames 200
+expect midi_distinct 3
+atleast midi_ons 70
+shot string_edit5_strum
+key 7 up
+key 11 up
+key 14 up
+frames 10
+long ARP
+expect p35 0
+frames 60
+# the SEQ: a note a step (STRUM on, CHORD NOTE), then a triad a step (three times as many notes); counted on STRING's
+# channel (2: PLAY starts every slot, DRUMS' kit too, on 10)
+long SEQ
+expect p36 1
+press PLAY
+midiclear
+frames 200
+press PLAY
+atleast midi_ch_2 6
+atmost midi_ch_2 40
+frames 30
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+press EDIT
+expect page 21
+enc K3 1 slow
+expect p144 1
+press PLAY
+midiclear
+frames 200
+press PLAY
+atleast midi_ch_2 50
+atleast midi_distinct 4
+frames 30
+long SEQ
+expect p36 0

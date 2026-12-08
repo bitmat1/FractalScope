@@ -123,6 +123,102 @@ const param_t REG[NPARAM] = {
     R(P_O2DET, "DETUNE", "MIX", -50, 50, 0, 0, 12, 4, F_CENT, MOD_NONE, SC_PRESET, 0),
     R(P_SSRC, "SOURCE", "SEQ", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SSRC_NAME),
     R(P_ENGINE, "ENGINE", "HOME", 0, ENG_N - 1, ENG_FRACTAL, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ENGINE_NAME),
+    /* phase 7b: STRING */
+    R(P_SDECAY, "DECAY", "STRING", 0, 127, 70, 40, 110, 8, F_RING, MOD_V, SC_PRESET, 0),
+    R(P_SDAMP, "DAMP", "STRING", 0, 100, 40, 5, 85, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_SPOS, "POSITION", "STRING", 0, 100, 25, 5, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SSTIFF, "STIFF", "STRING", 0, 100, 0, 0, 30, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_SNOISE, "NOISE", "EXCITE", 0, 100, 10, 0, 50, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SBOW, "BOW", "BODY", 0, 100, 0, NR, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_SBODY, "BODY", "BODY", 0, 100, 30, 0, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SSIZE, "SIZE", "BODY", 0, 100, 50, 0, 100, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SSPREAD, "SPREAD", "BODY", 0, 100, 50, 20, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_STRUM, "STRUM", "STRUM", 0, 100, 0, NR, 8, F_STRUM, MOD_NONE, SC_PRESET, 0),
+    R(P_STROKE, "STROKE", "STRUM", 0, STK_N - 1, STK_DOWN, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_STROKE_NAME),
+    R(P_SCHORD, "CHORD", "STRUM", 0, CHD_N - 1, CHD_NOTE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_CHORD_NAME),
+    R(P_SRING, "RING", "STRUM", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    /* phase 7c: CHAOS */
+    R(P_CSYS, "SYSTEM", "ATTRACTOR", 0, 3, 0, 0, 3, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_CSYS_NAME),
+    R(P_CCHAOS, "CHAOS", "ATTRACTOR", 0, 1000, 100, 0, 1000, 16, F_PERMIL, MOD_V, SC_PRESET, 0),
+    R(P_CSHAPE, "SHAPE", "ATTRACTOR", 0, 100, 50, 20, 80, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_CVIEW, "VIEW", "ATTRACTOR", 0, 100, 0, 0, 100, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_CLOCK, "LOCK", "ORBIT", 0, 100, 70, 50, 100, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_CSYNC, "SYNC", "ORBIT", 0, 16, 0, NR, 1, F_TURNS, MOD_NONE, SC_PRESET, 0),
+    R(P_CFOLD, "FOLD", "ORBIT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_CDRIFT, "DRIFT", "ORBIT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    /* phase 7d: DRUMS, each track (the page: the track's name, for the matrix's DEST) */
+    R(P_DTUNE0 + 0, "TUNE", "KICK", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DTUNE0 + 1, "TUNE", "SNARE", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DTUNE0 + 2, "TUNE", "CLAP", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DTUNE0 + 3, "TUNE", "C-HAT", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DTUNE0 + 4, "TUNE", "O-HAT", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DTUNE0 + 5, "TUNE", "TOM", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DTUNE0 + 6, "TUNE", "PERC", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DTUNE0 + 7, "TUNE", "FRACTAL", -24, 24, 0, -6, 6, 4, F_SEMI, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 0, "DECAY", "KICK", 0, 100, 50, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 1, "DECAY", "SNARE", 0, 100, 40, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 2, "DECAY", "CLAP", 0, 100, 40, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 3, "DECAY", "C-HAT", 0, 100, 30, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 4, "DECAY", "O-HAT", 0, 100, 40, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 5, "DECAY", "TOM", 0, 100, 50, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 6, "DECAY", "PERC", 0, 100, 40, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DDEC0 + 7, "DECAY", "FRACTAL", 0, 100, 40, 20, 80, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 0, "TONE", "KICK", 0, 100, 40, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 1, "TONE", "SNARE", 0, 100, 50, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 2, "TONE", "CLAP", 0, 100, 50, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 3, "TONE", "C-HAT", 0, 100, 60, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 4, "TONE", "O-HAT", 0, 100, 60, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 5, "TONE", "TOM", 0, 100, 30, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 6, "TONE", "PERC", 0, 100, 30, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DTONE0 + 7, "TONE", "FRACTAL", 0, 100, 60, 10, 90, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 0, "LEVEL", "KICK", 0, 100, 90, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 1, "LEVEL", "SNARE", 0, 100, 75, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 2, "LEVEL", "CLAP", 0, 100, 70, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 3, "LEVEL", "C-HAT", 0, 100, 55, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 4, "LEVEL", "O-HAT", 0, 100, 50, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 5, "LEVEL", "TOM", 0, 100, 70, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 6, "LEVEL", "PERC", 0, 100, 55, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DLEV0 + 7, "LEVEL", "FRACTAL", 0, 100, 60, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_DPAN0 + 0, "PAN", "KICK", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DPAN0 + 1, "PAN", "SNARE", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DPAN0 + 2, "PAN", "CLAP", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DPAN0 + 3, "PAN", "C-HAT", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DPAN0 + 4, "PAN", "O-HAT", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DPAN0 + 5, "PAN", "TOM", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DPAN0 + 6, "PAN", "PERC", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DPAN0 + 7, "PAN", "FRACTAL", -50, 50, 0, NR, 4, F_PAN, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 0, "DRIVE", "KICK", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 1, "DRIVE", "SNARE", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 2, "DRIVE", "CLAP", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 3, "DRIVE", "C-HAT", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 4, "DRIVE", "O-HAT", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 5, "DRIVE", "TOM", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 6, "DRIVE", "PERC", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDRV0 + 7, "DRIVE", "FRACTAL", 0, 100, 0, 0, 30, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DFUNC0 + 0, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DFUNC0 + 1, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DFUNC0 + 2, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DFUNC0 + 3, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DFUNC0 + 4, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DFUNC0 + 5, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DFUNC0 + 6, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DFUNC0 + 7, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
+    R(P_DDENS0 + 0, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 1, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 2, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 3, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 4, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 5, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 6, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 7, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 0, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 1, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 2, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 3, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 4, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 5, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 6, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DROT0 + 7, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
 };
 #undef R
 #undef NR
@@ -132,6 +228,9 @@ static float time_of(int p) { return 0.001f * f_exp2((float)p / 10.5f); }   /* 1
 static float cut_of(int p) { return 20.0f * f_exp2((float)p / 12.7f); }     /* 20 Hz .. 20 kHz */
 static float lfohz_of(int p) { return 0.05f * f_exp2((float)p / 14.6f); }   /* 0.05 .. 21 Hz */
 static float dms_of(int p) { return 10.0f + 3.6f * (float)p; }              /* 10 .. 737 ms (0..202) */
+static float ring_of(int p) { return 0.1f * f_exp2((float)p / 16.6f); }     /* STRING's DECAY: 0.1 .. 20 s */
+/* STRING's STRUM: 0 off, 1..100 -> 2 .. 60 ms from one string to the next (seconds) */
+static float strum_of(int p) { return p > 0 ? 0.002f * f_exp2((float)(p - 1) * (4.907f / 99.0f)) : 0.0f; }
 
 /* --------------------------------------------------------------- text */
 static void t_cat(char *d, const char *s)
@@ -254,6 +353,30 @@ void par_fmt(int id, int v, char *o)
         break;
     case F_BPM:
         t_int(o, v);
+        break;
+    case F_RING: {
+        float s = ring_of(v);
+        t_fix(o, s, s < 10.0f ? 2 : 1, 0);
+        t_cat(o, " S");
+        break;
+    }
+    case F_STRUM:
+        if (v)
+            t_int(o, (int32_t)(strum_of(v) * 1000.0f + 0.5f)), t_cat(o, " MS");
+        else
+            t_cat(o, "OFF");
+        break;
+    case F_PERMIL:
+        t_fix(o, (float)v * 0.1f, 1, 0);
+        t_cat(o, "%");
+        break;
+    case F_TURNS:
+        if (v) {
+            t_cat(o, "EVERY ");
+            t_int(o + 6, v);
+        } else {
+            t_cat(o, "OFF");
+        }
         break;
     case F_OCT:
         t_int(o, v);

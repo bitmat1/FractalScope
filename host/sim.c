@@ -6,16 +6,17 @@
  *   sim SCRIPT OUTDIR
  *
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
- *   enc NAME D [fast|slow] | midi on N V | midi off N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
+ *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
  *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | midiclear | # comment
  *
  * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
  * enc NAME D: D detents read at once, in one frame. fast: one detent a frame (17 ms apart: an encoder spun quickly);
  * slow: one detent every 5 frames (83 ms apart: turned slowly).
  * expect: the app's checks (app_expect), and the harness's own: lit_NAME, dim_NAME, mid_NAME (a button's light; NAME as
- * for press, or PLAYG for PLAY's green LED), red (PLAY's red), store_N (bytes in store object N, -1 none),
- * saves_N (times object N was written); MIDI out since the last midiclear: midi_ons (note-ons), midi_on_N (note-ons
- * of note N), midi_distinct (different notes), midi_repeats (a note-on of the same note as the one before).
+ * for press, PLAYG for PLAY's green LED, or KEYn for key n's), red (PLAY's red), store_N (bytes in store object N,
+ * -1 none), saves_N (times object N was written); MIDI out since the last midiclear: midi_ons (note-ons), midi_on_N
+ * (note-ons of note N), midi_ch_N (note-ons on channel N), midi_distinct (different notes), midi_repeats (a note-on of
+ * the same note as the one before).
  * v1store: the settings object as v1 saved it (app_host_v1store). */
 #include <stdint.h>
 #include <stdio.h>
@@ -38,6 +39,7 @@ static uint32_t store_saves[SIM_OBJS];
 static uint32_t led_btn, led_keys, led_dim_btn, led_dim_keys, led_mid_btn, led_mid_keys, midi_out_count;
 static int led_glow, led_red;
 static uint32_t mo_on[128], mo_ons, mo_repeats;   /* MIDI out note-ons since midiclear */
+static uint32_t mo_ch[16];               /* ... on each channel */
 static int mo_last = -1;
 
 uint32_t plat_ms(void) { return (uint32_t)(sim_samples * 1000u / 44100u); }
@@ -68,6 +70,7 @@ void plat_midi_send(uint32_t pkt, uint32_t to)
         int n = (int)(pkt >> 16 & 0x7Fu);
         mo_on[n]++;
         mo_ons++;
+        mo_ch[pkt >> 8 & 0xFu]++;
         mo_repeats += n == mo_last;
         mo_last = n;
     }
@@ -371,6 +374,11 @@ static int sim_expect(const char *what, int *got)   /* the harness's own checks:
     int i;
     if (!strncmp(what, "lit_", 4) || !strncmp(what, "dim_", 4) || !strncmp(what, "mid_", 4)) {
         uint32_t bits = what[0] == 'l' ? led_btn : what[0] == 'd' ? led_dim_btn : led_mid_btn;
+        if (!strncmp(what + 4, "KEY", 3)) {   /* lit_KEYn: key n's light */
+            bits = what[0] == 'l' ? led_keys : what[0] == 'd' ? led_dim_keys : led_mid_keys;
+            *got = (int)(bits >> (atoi(what + 7) & 31) & 1u);
+            return 1;
+        }
         i = !strcmp(what + 4, "PLAYG") ? NB : lookup(BTN, NB, what + 4);
         if (i < 0)
             return 0;
@@ -389,6 +397,8 @@ static int sim_expect(const char *what, int *got)   /* the harness's own checks:
         else if (!strcmp(what, "midi_distinct"))
             for (*got = 0, i = 0; i < 128; i++)
                 *got += mo_on[i] != 0;
+        else if (!strncmp(what, "midi_ch_", 8))   /* midi_ch_N: note-ons on channel N (1..16) */
+            *got = (int)mo_ch[(atoi(what + 8) - 1) & 15];
         else if (!strncmp(what, "midi_on_", 8))
             *got = (int)mo_on[atoi(what + 8) & 127];
         else
@@ -493,12 +503,17 @@ int main(int argc, char **argv)
                 }
             }
         } else if (!strcmp(cmd, "midi")) {
-            char c[16] = "0";
-            sscanf(line, "%*s %*s %*s %15s", c);
+            char c[16] = "0", e[16] = "1";   /* (the channel, 1..16: the last argument, 1 if none) */
+            uint32_t ch;
             if (!strcmp(a, "on"))
-                midi_q[midi_qn++ % 64] = 0x09u | 0x90u << 8 | (uint32_t)atoi(b) << 16 | (uint32_t)atoi(c) << 24;
+                sscanf(line, "%*s %*s %*s %15s %15s", c, e);
             else
-                midi_q[midi_qn++ % 64] = 0x08u | 0x80u << 8 | (uint32_t)atoi(b) << 16;
+                sscanf(line, "%*s %*s %*s %15s", e);
+            ch = (uint32_t)(atoi(e) - 1) & 15u;
+            if (!strcmp(a, "on"))
+                midi_q[midi_qn++ % 64] = 0x09u | (0x90u | ch) << 8 | (uint32_t)atoi(b) << 16 | (uint32_t)atoi(c) << 24;
+            else
+                midi_q[midi_qn++ % 64] = 0x08u | (0x80u | ch) << 8 | (uint32_t)atoi(b) << 16;
             frame();
         } else if (!strcmp(cmd, "shot")) {
             shot(a);
@@ -544,6 +559,7 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "midiclear")) {
             memset(mo_on, 0, sizeof mo_on);
             mo_ons = mo_repeats = 0;
+            memset(mo_ch, 0, sizeof mo_ch);
             mo_last = -1;
         } else if (!strcmp(cmd, "v1store")) {
             app_host_v1store();

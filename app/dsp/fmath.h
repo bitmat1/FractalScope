@@ -57,7 +57,7 @@ static inline float f_exp2(float x)
     x -= fl;                           /* [-0.5, 0.5): Taylor error < 3e-6 */
     p = 1.0f + x * (0.69314718f + x * (0.24022652f + x * (0.05550411f + x * (0.00961813f + x * 0.00133336f))));
     b.f = p;
-    b.i += i << 23;
+    b.i += (int32_t)((uint32_t)i << 23);   /* (unsigned: a negative exponent shifted without UB) */
     return b.f;
 }
 
@@ -99,6 +99,20 @@ static inline float f_sqrt(float x) { return x <= 0.0f ? 0.0f : x * f_rsqrt(x); 
 
 /* tan(pi * x) for x in [0, 0.49]: the filter's prewarp */
 static inline float f_tan_pi(float x) { return f_sin_turn(0.5f * x) / f_cos_turn(0.5f * x); }
+
+/* atan(x), radians: an odd polynomial on [-1, 1], the rest through atan(x) = +-pi/2 - atan(1/x); |err| < 2e-5 */
+static inline float f_atan(float x)
+{
+    float a = f_abs(x), y, y2, r;
+    int inv = a > 1.0f;
+    y = inv ? 1.0f / a : a;
+    y2 = y * y;
+    r = y * (0.99997726f + y2 * (-0.33262347f + y2 * (0.19354346f + y2 * (-0.11643287f + y2 * (0.05265332f +
+                                                                                            y2 * -0.01172120f)))));
+    if (inv)
+        r = 1.57079633f - r;
+    return x < 0.0f ? -r : r;
+}
 
 /* a smooth saturator, tanh-like, exact at 0, bounded to +-1 */
 static inline float f_soft(float x)

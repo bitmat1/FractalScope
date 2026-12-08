@@ -1,0 +1,264 @@
+# Phase 7d (docs/PLAN-V2.md section 8.6): DRUMS, slot 4. Eight synthesized drums, one voice each, and a sequencer of 8
+# tracks x 32 steps, each track its own steps (RECORD), the GROOVE window above DENSITY or DENSITY's share spread
+# evenly (EUCLID). Its factory kits, the pads, the choke, the pages, step and real-time recording, and recordings for
+# host/drum_check.py (each drum decays, the drums differ, the open hat choked).
+frames 10
+enc ALGO 3
+expect slot 3
+expect engine 3
+expect n_pre 16
+# its factory set, made because the store had no DRUMS bank: 1 BASIC BEAT .. 8 JULIA SHUFFLE, then INIT
+expect preset 1
+expect pname_97 66
+expect pname_104 74
+expect pname_105 73
+expect saves_26 1
+expect saves_29 1
+expect p36 1
+expect dpat_0_0 2
+expect dpat_0_4 1
+expect dpat_0_1 0
+expect drum_1_4 2
+expect dcount_0 4
+expect dcount_3 8
+frames 20
+shot drums_home
+# no ARP, no ENV
+press ARP
+expect page 0
+press ENV
+expect page 0
+# the pads: keys 1-8, one drum each, sent as General MIDI notes on channel 10; a pad picks the track
+midiclear
+key 0 down 100
+frames 2
+expect dhits_0 1
+atleast dlvl_0 30
+key 0 up
+key 1 down 100
+frames 2
+key 1 up
+expect dtrack 1
+expect midi_on_36 1
+expect midi_on_38 1
+frames 60
+atmost dlvl_0 5
+# keys 9 and up: the FRACTAL track, pitched
+key 12 down 100
+frames 2
+expect dhits_7 1
+key 12 up
+frames 30
+# each drum alone, for the checks
+rec dr_0
+key 0 down 100
+frames 2
+key 0 up
+frames 90
+recstop 0.00002
+rec dr_1
+key 1 down 100
+frames 2
+key 1 up
+frames 90
+recstop 0.00002
+rec dr_2
+key 2 down 100
+frames 2
+key 2 up
+frames 90
+recstop 0.00002
+rec dr_3
+key 3 down 100
+frames 2
+key 3 up
+frames 90
+recstop 0.00002
+rec dr_4
+key 4 down 100
+frames 2
+key 4 up
+frames 90
+recstop 0.00002
+rec dr_5
+key 5 down 100
+frames 2
+key 5 up
+frames 90
+recstop 0.00002
+rec dr_6
+key 6 down 100
+frames 2
+key 6 up
+frames 90
+recstop 0.00002
+rec dr_7
+key 7 down 100
+frames 2
+key 7 up
+frames 90
+recstop 0.00002
+# the choke: the closed hat stops the open one
+rec dr_choke
+key 4 down 100
+frames 2
+key 4 up
+frames 6
+key 3 down 100
+frames 2
+key 3 up
+frames 82
+recstop 0.00002
+# EDIT1 KIT and EDIT2 MIX: TRACK picks the drum the knobs edit
+press EDIT
+expect page 17
+expect dtrack 3
+enc K1 -3
+expect dtrack 0
+enc K2 -3 slow
+expect p154 -3
+key 0 down 120
+frames 3
+shot drums_kit
+key 0 up
+press EDIT
+expect page 18
+enc K3 -10 slow
+expect p186 -10
+frames 3
+shot drums_mix
+enc K3 10 slow
+press EDIT
+expect page 17
+enc K2 3 slow
+expect p154 0
+# PLAY: the kit's pattern; the kick on 4 steps of 16, a bar in 2 s at 120
+press PLAY
+frames 240
+expect seq 1
+atleast dhits_0 9
+atmost dhits_0 14
+expect lit_PLAYG 1
+press SEQ
+expect page 4
+frames 3
+shot drums_seq_play
+press PLAY
+frames 30
+expect seq 0
+# step recording: REC arms (stopped); keys 1-16 are the edited track's steps: off, hit, accent, off
+press REC
+expect page 6
+expect armed 1
+enc K1 6
+expect dtrack 6
+expect dpat_6_2 0
+key 2 down 100
+frames 2
+key 2 up
+expect dpat_6_2 1
+expect lit_KEY2 0
+expect mid_KEY2 1
+key 2 down 100
+frames 2
+key 2 up
+expect dpat_6_2 2
+expect lit_KEY2 1
+key 2 down 100
+frames 2
+key 2 up
+expect dpat_6_2 0
+key 9 down 100
+frames 2
+key 9 up
+key 9 down 100
+frames 2
+key 9 up
+expect dpat_6_9 2
+frames 3
+shot drums_rec
+# REC again: disarmed; the pads play again
+press REC
+expect armed 0
+# SEQ SETTINGS: STEPS 8; TOM EUCLID at 3/8: steps 1, 4, 7
+press SEQ
+press SEQ
+expect page 5
+enc K1 -8 slow
+expect p21 8
+press REC
+enc K1 -1
+expect dtrack 5
+press REC
+press SEQ
+press SEQ
+expect page 5
+enc K3 2
+expect dfunc_5 2
+enc K4 -12 slow
+atmost p215 40
+atleast p215 36
+expect dcount_5 3
+expect drum_5_0 2
+expect drum_5_3 1
+expect drum_5_6 1
+expect drum_5_1 0
+frames 3
+shot drums_seq_set
+# GROOVE: the window above DENSITY: none at 0, every step at 100, some between
+enc K3 -1
+expect dfunc_5 1
+enc K4 -100
+expect dcount_5 0
+enc K4 100
+expect dcount_5 8
+enc K4 -50 slow
+atleast dcount_5 1
+atmost dcount_5 7
+press SEQ
+expect page 4
+frames 3
+shot drums_seq_groove
+# an edited step on a generated track: its steps become its own (RECORD), the step changed
+press REC
+expect dtrack 5
+expect armed 1
+key 1 down 100
+frames 2
+key 1 up
+expect dfunc_5 0
+# real time: armed and playing, a pad records on the step playing
+press PLAY
+frames 33
+key 0 down 120
+frames 2
+key 0 up
+frames 30
+press PLAY
+frames 10
+atleast dcount_0 2
+# a long REC clears every track to RECORD with no steps
+long REC
+frames 5
+expect dcount_0 0
+expect dcount_3 0
+expect dfunc_5 0
+# a pattern survives a save and a power cut (the track: the last pad played)
+expect dtrack 0
+expect armed 1
+key 0 down 100
+frames 2
+key 0 up
+key 0 down 100
+frames 2
+key 0 up
+expect dpat_0_0 2
+press REC
+long SAVE
+frames 5
+reboot
+frames 20
+expect slot 3
+expect dpat_0_0 2
+expect dcount_0 1
+expect p21 8

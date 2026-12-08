@@ -12,6 +12,7 @@
 #include "dsp/fractal.h"
 #include "dsp/music.h"
 #include "dsp/synth.h"
+#include "dsp/chaos.h"
 #include "params.h"
 #include "params.c"                      /* (the unity build: fm1-base compiles app.c alone) */
 #include "presets.h"
@@ -67,13 +68,22 @@ typedef struct {
 } slot_t;
 static slot_t slot[NSLOTS] PLAT_POOL;   /* (the pool: 4 x ~10 KB, docs/PLAN-V2.md section 10) */
 static wrt_t osc_rt[2];                  /* the FRACTAL slot's OSC1 and OSC2 as built */
+static wrt_t exc_rt;                     /* the STRING slot's EXCITE window (its preset's OSC window) as built */
 static int slot_of(const slot_t *s);
-static wrt_t *wrt(slot_t *s, int v) { return is_osc(v) ? &osc_rt[v == V_OSC2] : &s->wr[v - V_LFO]; }
+/* an oscillator window (1024 points, mip-mapped): FRACTAL's OSC1 and OSC2. STRING's EXCITE is its V_OSC at 256 */
+static int big(const slot_t *s, int v) { return is_osc(v) && slot_of(s) == FR_SLOT; }
+static wrt_t *wrt(slot_t *s, int v)
+{
+    return is_osc(v) ? (slot_of(s) == FR_SLOT ? &osc_rt[v == V_OSC2] : &exc_rt) : &s->wr[v - V_LFO];
+}
 static win_t *wwin(slot_t *s, int v) { return &wrt(s, v)->win; }
 static fr_ctx_t *wctx(slot_t *s, int v) { return &wrt(s, v)->ctx; }
 static fr_cols_t *wcols(slot_t *s, int v) { return &wrt(s, v)->cols; }
 static int eng(int si) { return SYN_ENGINE[si]; }
-static int has_view(int si, int v) { return !is_osc(v) || SYN_ENGINE[si] == ENG_FRACTAL; }   /* (osc: FRACTAL's) */
+static int has_view(int si, int v)      /* (OSC1/OSC2: FRACTAL's; OSC1 is STRING's EXCITE) */
+{
+    return !is_osc(v) || SYN_ENGINE[si] == ENG_FRACTAL || (v == V_OSC && SYN_ENGINE[si] == ENG_STRING);
+}
 static int16_t glob[NPARAM];             /* the global values (scope SC_GLOBAL) by registry ID */
 static uint8_t ed_slot;                  /* the slot the keys, knobs and screen are on */
 #define ES (&slot[ed_slot])
@@ -317,7 +327,216 @@ static void pre_init_eng(preset_t *p, int e)   /* INIT for engine e */
 {
     pre_init(p);
     p->val[P_ENGINE] = (int16_t)e;
+    if (e == ENG_STRING) {               /* a pluck: ENV1 holds it while the string dies away; the filter open */
+        p->val[P_ATK] = 0;
+        p->val[P_SUS] = 100;
+        p->val[P_REL] = 90;
+        p->val[P_CUT] = 127;
+        p->val[P_RES] = 0;
+        p->val[P_DRIVE] = 0;
+    } else if (e == ENG_CHAOS) {         /* a tone: quick, held; the filter nearly open */
+        p->val[P_ATK] = 2;
+        p->val[P_SUS] = 80;
+        p->val[P_REL] = 60;
+        p->val[P_CUT] = 115;
+        p->val[P_RES] = 10;
+    } else if (e == ENG_DRUMS) {         /* the sequencer on (PLAY starts it); the bus open and clean */
+        p->val[P_SEQ_ON] = 1;
+        p->val[P_CUT] = 127;
+        p->val[P_RES] = 0;
+        p->val[P_DRIVE] = 0;
+    }
     pre_seal(p);
+}
+
+/* STRING's factory sounds (presets 1..8; 9..16 INIT): the EXCITE function, then DECAY, DAMP, POSITION, STIFF, NOISE,
+ * BOW, BODY, SIZE, SPREAD, ENV1's attack and release, the delay's mix (0: off), the chorus, then the strum: STRUM,
+ * STROKE, CHORD, RING */
+static const struct {
+    const char *name;
+    uint8_t func, dec, damp, pos, stiff, noise, bow, body, size, spread, atk, rel, dly, cho;
+    uint8_t strum, stroke, chord, ring;
+} STR_FACTORY[8] = {
+    {"MANDEL-LIN", FR_MANDEL, 60, 20, 15, 5, 15, 0, 50, 20, 50, 0, 85, 0, 0, 0, STK_DOWN, CHD_NOTE, 0},
+    {"KOCH GUITAR", FR_TAKAGI, 75, 60, 30, 0, 5, 0, 60, 55, 40, 0, 90, 0, 0, 55, STK_ALT, CHD_TRIAD, 1},
+    {"CANTOR HARP", FR_CANTOR, 92, 35, 45, 0, 0, 0, 30, 40, 70, 0, 100, 18, 0, 75, STK_UP, CHD_SEVENTH, 1},
+    {"JULIA CELLO", FR_JULIA, 80, 50, 20, 0, 10, 60, 70, 100, 30, 70, 100, 0, 0, 0, STK_DOWN, CHD_NOTE, 0},
+    {"TAKAGI KOTO", FR_TAKAGI, 65, 15, 10, 15, 20, 0, 40, 30, 50, 0, 80, 0, 0, 0, STK_DOWN, CHD_NOTE, 0},
+    {"RIEMANN BELL", FR_RIEMANN, 105, 5, 35, 70, 0, 0, 10, 50, 60, 0, 105, 15, 0, 0, STK_DOWN, CHD_NOTE, 0},
+    {"FERN DULCIMER", FR_WEIER, 85, 10, 12, 8, 10, 0, 45, 35, 80, 0, 95, 0, 1, 40, STK_FRACTAL, CHD_POWER, 0},
+    {"BOWED SHIP", FR_SHIP, 95, 30, 25, 20, 5, 35, 50, 70, 60, 60, 105, 20, 0, 0, STK_DOWN, CHD_NOTE, 0},
+};
+
+static void str_factory(preset_t *p, int n)   /* STRING's preset n (0..15) as its first run makes it */
+{
+    pre_init_eng(p, ENG_STRING);
+    if (n < 8) {
+        fr_view_t w;
+        pre_view_default(&w, PW_OSC);
+        fr_defaults(&w, STR_FACTORY[n].func);
+        pre_view_put(p, PW_OSC, &w);
+        p->val[P_SDECAY] = STR_FACTORY[n].dec;
+        p->val[P_SDAMP] = STR_FACTORY[n].damp;
+        p->val[P_SPOS] = STR_FACTORY[n].pos;
+        p->val[P_SSTIFF] = STR_FACTORY[n].stiff;
+        p->val[P_SNOISE] = STR_FACTORY[n].noise;
+        p->val[P_SBOW] = STR_FACTORY[n].bow;
+        p->val[P_SBODY] = STR_FACTORY[n].body;
+        p->val[P_SSIZE] = STR_FACTORY[n].size;
+        p->val[P_SSPREAD] = STR_FACTORY[n].spread;
+        p->val[P_ATK] = STR_FACTORY[n].atk;
+        p->val[P_REL] = STR_FACTORY[n].rel;
+        p->val[P_DLY_ON] = STR_FACTORY[n].dly > 0;
+        p->val[P_DMIX] = STR_FACTORY[n].dly;
+        p->val[P_CHO_ON] = STR_FACTORY[n].cho;
+        p->val[P_STRUM] = STR_FACTORY[n].strum;
+        p->val[P_STROKE] = STR_FACTORY[n].stroke;
+        p->val[P_SCHORD] = STR_FACTORY[n].chord;
+        p->val[P_SRING] = STR_FACTORY[n].ring;
+        pre_name(p, STR_FACTORY[n].name);
+    }
+    pre_seal(p);
+}
+
+/* CHAOS's factory sounds (presets 1..8; 9..16 INIT): the SYSTEM, CHAOS (thousandths), SHAPE, VIEW, LOCK, SYNC, FOLD,
+ * DRIFT, ENV1's attack, decay, sustain and release, the cutoff, the delay's mix (0: off), the chorus, then LFO1 on
+ * CHAOS: the row's depth (0: no row) and LFO1's rate */
+static const struct {
+    const char *name;
+    uint8_t sys;
+    int16_t chaos;
+    uint8_t shape, view, lock, sync, fold, drift, atk, dec, sus, rel, cut, dly, cho;
+    int8_t lfo;
+    uint8_t lrate;
+} CHA_FACTORY[8] = {
+    {"ROSSLER TONE", CS_ROSSLER, 80, 50, 0, 90, 0, 0, 0, 2, 85, 80, 60, 110, 0, 0, 0, 0},
+    {"PERIOD DOUBLE", CS_ROSSLER, 330, 50, 30, 90, 0, 10, 0, 4, 85, 70, 70, 105, 20, 0, 0, 0},
+    {"FEIGENBAUM", CS_ROSSLER, 380, 45, 15, 80, 0, 0, 0, 10, 90, 80, 75, 110, 25, 1, 35, 14},
+    {"LORENZ WINGS", CS_LORENZ, 700, 50, 60, 60, 0, 0, 20, 20, 90, 80, 85, 100, 25, 1, 0, 0},
+    {"BUTTERFLY PAD", CS_LORENZ, 1000, 40, 100, 40, 0, 0, 35, 70, 100, 90, 100, 90, 30, 1, 20, 8},
+    {"THOMAS CYCLE", CS_THOMAS, 300, 50, 20, 90, 0, 20, 0, 0, 80, 70, 65, 115, 0, 0, 0, 0},
+    {"HALVORSEN", CS_HALVORSEN, 500, 50, 50, 80, 0, 30, 10, 6, 85, 75, 75, 105, 20, 0, 0, 0},
+    {"STRANGE BELL", CS_ROSSLER, 900, 60, 40, 70, 4, 40, 0, 0, 108, 0, 100, 120, 25, 0, 0, 0},
+};
+
+static void cha_factory(preset_t *p, int n)   /* CHAOS's preset n (0..15) as its first run makes it */
+{
+    pre_init_eng(p, ENG_CHAOS);
+    if (n < 8) {
+        p->val[P_CSYS] = CHA_FACTORY[n].sys;
+        p->val[P_CCHAOS] = CHA_FACTORY[n].chaos;
+        p->val[P_CSHAPE] = CHA_FACTORY[n].shape;
+        p->val[P_CVIEW] = CHA_FACTORY[n].view;
+        p->val[P_CLOCK] = CHA_FACTORY[n].lock;
+        p->val[P_CSYNC] = CHA_FACTORY[n].sync;
+        p->val[P_CFOLD] = CHA_FACTORY[n].fold;
+        p->val[P_CDRIFT] = CHA_FACTORY[n].drift;
+        p->val[P_ATK] = CHA_FACTORY[n].atk;
+        p->val[P_DEC] = CHA_FACTORY[n].dec;
+        p->val[P_SUS] = CHA_FACTORY[n].sus;
+        p->val[P_REL] = CHA_FACTORY[n].rel;
+        p->val[P_CUT] = CHA_FACTORY[n].cut;
+        p->val[P_DLY_ON] = CHA_FACTORY[n].dly > 0;
+        p->val[P_DMIX] = CHA_FACTORY[n].dly;
+        p->val[P_CHO_ON] = CHA_FACTORY[n].cho;
+        if (CHA_FACTORY[n].lfo) {        /* LFO1 sweeps CHAOS: through the doublings and back */
+            p->mtx[0].src = MS_LFO1;
+            p->mtx[0].dst_lo = (uint8_t)(P_CCHAOS & 255);
+            p->mtx[0].dst_hi = (uint8_t)(P_CCHAOS >> 8);
+            p->mtx[0].depth = CHA_FACTORY[n].lfo;
+            p->val[P_LRATE] = CHA_FACTORY[n].lrate;
+            p->val[P_LFO1_ON] = 1;
+        }
+        pre_name(p, CHA_FACTORY[n].name);
+    }
+    pre_seal(p);
+}
+
+/* DRUMS' factory kits (presets 1..8; 9..16 INIT). Each track: its steps ('.' off, 'x' a hit, 'X' an accent), or
+ * "G<density>" (GROOVE) or "E<density>[+rotate]" (EUCLID); then the steps, the GROOVE window's function, each track's
+ * TUNE, DECAY and TONE, and the delay's mix (0: off) */
+static const struct {
+    const char *name;
+    const char *tr[SYN_TRACKS];
+    uint8_t steps, func;
+    int8_t tune[SYN_TRACKS];
+    uint8_t dec[SYN_TRACKS], tone[SYN_TRACKS], dly;
+} DRM_FACTORY[8] = {
+    {"BASIC BEAT",
+     {"X...x...X...x...", "....X.......X...", "", "x.x.x.x.x.x.x.x.", "..x...x...x...x.", "", "", ""}, 16, FR_WEIER,
+     {0, 0, 0, 0, 0, 0, 0, 0}, {50, 40, 40, 25, 40, 50, 40, 40}, {40, 50, 50, 60, 60, 30, 30, 60}, 0},
+    {"BROKEN TAKAGI",
+     {"X.....x...x.....", "....X..x.x..X...", "", "G60", "..............x.", "", "G25", ""}, 16, FR_TAKAGI,
+     {0, 2, 0, 0, 0, 0, 5, 0}, {45, 35, 40, 20, 45, 50, 30, 40}, {45, 60, 50, 70, 60, 30, 50, 60}, 0},
+    {"EUCLID TRIBE", {"E25", "E19+4", "", "E63", "", "E31+2", "E44+1", "E19+6"}, 16, FR_WEIER,
+     {-2, 0, 0, 0, 0, -3, 4, 0}, {55, 35, 40, 20, 40, 60, 30, 45}, {35, 40, 50, 55, 60, 40, 40, 50}, 15},
+    {"GROOVE ENGINE", {"G35", "....X.......X...", "", "G70", "", "G15", "G20", "G25"}, 16, FR_RIEMANN,
+     {0, 0, 0, 0, 0, 0, 0, 0}, {50, 40, 40, 25, 40, 50, 40, 40}, {40, 50, 50, 60, 60, 30, 30, 60}, 0},
+    {"LOW KOCH",
+     {"X.........X.....", "........X.......", "", "..x...x...x...x.", "", "", "......x.......x.", "x..x..x..x..x..."},
+     16, FR_WEIER, {-5, -2, 0, 0, 0, -4, 0, -12}, {80, 50, 40, 20, 40, 60, 40, 30}, {25, 35, 50, 50, 60, 30, 40, 40},
+     35},
+    {"SPARSE CANTOR", {"X.......x.......", "", "....x.......x...", "E38", "", "", "G15", "E19+3"}, 16, FR_CANTOR,
+     {0, 0, 0, 3, 0, 0, 7, 5}, {60, 40, 50, 15, 40, 50, 25, 35}, {30, 50, 45, 70, 60, 30, 60, 70}, 20},
+    {"BOOM BAP",
+     {"X......x..X.....", "....X.......X...", "", "x.x.x.x.x.x.x.xx", "", "", "...........x....", ""}, 16, FR_WEIER,
+     {-2, -3, 0, 0, 0, 0, 0, 0}, {60, 55, 40, 20, 40, 50, 40, 40}, {30, 35, 50, 45, 60, 30, 30, 60}, 0},
+    {"JULIA SHUFFLE", {"X.....X.x...", "...X.....X..", "", "x.xx.xx.xx.x", "", "......x.....", "G30", ""}, 12, FR_JULIA,
+     {0, 0, 0, 0, 0, -2, 3, 0}, {50, 40, 40, 20, 40, 45, 30, 40}, {40, 55, 50, 65, 60, 30, 45, 60}, 0},
+};
+
+static void pre_drum_put(preset_t *p, int tr, int i, int v)   /* (as drum_put, on a stored preset) */
+{
+    int b = tr * SYN_MAX_STEPS + i;
+    uint8_t *r = &((uint8_t *)p->rec)[b >> 2];
+    *r = (uint8_t)((*r & ~(3u << ((b & 3) * 2))) | (uint32_t)(v & 3) << ((b & 3) * 2));
+}
+
+static void drm_factory(preset_t *p, int n)   /* DRUMS' preset n (0..15) as its first run makes it */
+{
+    int tr, i;
+    pre_init_eng(p, ENG_DRUMS);
+    if (n < 8) {
+        fr_view_t w;
+        pre_view_default(&w, PW_SEQ);
+        fr_defaults(&w, DRM_FACTORY[n].func);
+        pre_view_put(p, PW_SEQ, &w);
+        p->val[P_SSTEPS] = DRM_FACTORY[n].steps;
+        for (tr = 0; tr < SYN_TRACKS; tr++) {
+            const char *t = DRM_FACTORY[n].tr[tr];
+            p->val[P_DTUNE0 + tr] = DRM_FACTORY[n].tune[tr];
+            p->val[P_DDEC0 + tr] = DRM_FACTORY[n].dec[tr];
+            p->val[P_DTONE0 + tr] = DRM_FACTORY[n].tone[tr];
+            if (t[0] == 'G' || t[0] == 'E') {   /* a generated track: its density, and its rotation */
+                int d = 0, r = 0;
+                for (i = 1; t[i] >= '0' && t[i] <= '9'; i++)
+                    d = d * 10 + t[i] - '0';
+                if (t[i] == '+')
+                    for (i++; t[i] >= '0' && t[i] <= '9'; i++)
+                        r = r * 10 + t[i] - '0';
+                p->val[P_DFUNC0 + tr] = t[0] == 'G' ? DF_GROOVE : DF_EUCLID;
+                p->val[P_DDENS0 + tr] = (int16_t)d;
+                p->val[P_DROT0 + tr] = (int16_t)r;
+            } else {
+                for (i = 0; t[i] && i < SYN_MAX_STEPS; i++)
+                    pre_drum_put(p, tr, i, t[i] == 'X' ? 2 : t[i] == 'x' ? 1 : 0);
+            }
+        }
+        p->val[P_DLY_ON] = DRM_FACTORY[n].dly > 0;
+        p->val[P_DMIX] = DRM_FACTORY[n].dly;
+        pre_name(p, DRM_FACTORY[n].name);
+    }
+    pre_seal(p);
+}
+
+static void eng_factory(preset_t *p, int e, int n)   /* engine e's (not FRACTAL's) preset n as its first run makes it */
+{
+    if (e == ENG_STRING)
+        str_factory(p, n);
+    else if (e == ENG_CHAOS)
+        cha_factory(p, n);
+    else
+        drm_factory(p, n);
 }
 
 /* engine e's bank b into fz_io (a preset that won't read, or another engine's: INIT); 1: it was there */
@@ -352,17 +571,35 @@ static void names_from_bank(int e, int b)
     }
 }
 
+static uint8_t eng_banks[ENG_N];         /* each engine's banks found in the store (names_load), */
+static uint8_t eng_bfound[ENG_N];        /* ... which (bit b: bank b) */
+
 static int names_load(void)              /* the name table from every engine's banks; FRACTAL's banks found */
 {
-    int e, b, found = 0;
-    for (e = 0; e < ENG_N; e++)
+    int e, b;
+    for (e = 0; e < ENG_N; e++) {
+        eng_banks[e] = eng_bfound[e] = 0;
         for (b = 0; b < eng_nbank(e); b++) {
             int ok = bank_read(e, b);
-            if (e == ENG_FRACTAL)
-                found += ok;
+            eng_banks[e] = (uint8_t)(eng_banks[e] + ok);
+            eng_bfound[e] = (uint8_t)(eng_bfound[e] | ok << b);
             names_from_bank(e, b);
         }
-    return found;
+    }
+    return eng_banks[ENG_FRACTAL];
+}
+
+/* engine e's (not FRACTAL's) banks in mask (bit b: bank b), as its first run makes them */
+static void eng_banks_make(int e, uint32_t mask)
+{
+    int b, i;
+    for (b = 0; b < NEBANK; b++)
+        if (mask >> b & 1u) {
+            for (i = 0; i < PRE_PER_BANK; i++)
+                eng_factory(&BK->p[i], e, b * PRE_PER_BANK + i);
+            bank_write(e, b);
+            names_from_bank(e, b);
+        }
 }
 
 static void name_of(int e, int n, char *o)   /* engine e's preset n's name, terminated */
@@ -468,6 +705,9 @@ static int row_dst(int id, float *unit)
         {P_CRATE, MD_CRATE, 107.0f / 14.6f}, {P_CDEPTH, MD_CDEPTH, 1.0f}, {P_CMIX, MD_CMIX, 1.0f},
         {P_LRATE, MD_L1RATE, 127.0f / 14.6f}, {P_L2RATE, MD_L2RATE, 127.0f / 14.6f},
         {P_LPHASE, MD_L1PH, 1.0f}, {P_L2PHASE, MD_L2PH, 1.0f}, {P_AGATE, MD_AGATE, 0.95f}, {P_SGATE, MD_SGATE, 0.95f},
+        {P_SDECAY, MD_SDECAY, 127.0f / 16.6f}, {P_SDAMP, MD_SDAMP, 1.0f}, {P_SSTIFF, MD_SSTIFF, 1.0f},   /* octaves */
+        {P_SBOW, MD_SBOW, 1.0f}, {P_SPOS, MD_SPOS, 1.0f}, {P_SNOISE, MD_SNOISE, 1.0f}, {P_SBODY, MD_SBODY, 1.0f},
+        {P_SSIZE, MD_SSIZE, 1.0f}, {P_SSPREAD, MD_SSPREAD, 1.0f},
     };
     int k;
     *unit = 1.0f;
@@ -483,11 +723,12 @@ static int row_dst(int id, float *unit)
 
 static int row_id(const pre_row_t *r) { return r->dst_lo | r->dst_hi << 8; }
 
-static float sync_time(int div, float bpm, int *halved)   /* a division in seconds, halved until the delay holds it */
+/* a division in seconds, halved until slot si's delay holds it */
+static float sync_time(int si, int div, float bpm, int *halved)
 {
     float t = SYN_DIV_BEATS[div % SYN_NDIV] * 60.0f / (bpm < 30.0f ? 30.0f : bpm);
     int h = 0;
-    while (t > SYN_DLY_MAX && h < 8) {
+    while (t > syn_dly_max(si) && h < 8) {
         t *= 0.5f;
         h++;
     }
@@ -515,6 +756,59 @@ static void rec_publish(const slot_t *sl)   /* the steps into the sequencer (sin
     }
 }
 
+static int iround(float x) { return (int)(x + (x < 0.0f ? -0.5f : 0.5f)); }
+
+static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* DRUMS' pattern (section 8.6): 8 tracks x 32 steps of 2 bits (0 off, 1 hit, 2 accent), the 64 bytes of rec[] */
+static int drum_get(const slot_t *sl, int tr, int i)
+{
+    int b = tr * SYN_MAX_STEPS + i;
+    return ((const uint8_t *)sl->rec)[b >> 2] >> ((b & 3) * 2) & 3;
+}
+
+static void drum_put(slot_t *sl, int tr, int i, int v)
+{
+    int b = tr * SYN_MAX_STEPS + i;
+    uint8_t *r = &((uint8_t *)sl->rec)[b >> 2];
+    *r = (uint8_t)((*r & ~(3u << ((b & 3) * 2))) | (uint32_t)(v & 3) << ((b & 3) * 2));
+}
+
+static int drum_steps(const slot_t *sl) { return clampi(pd(sl, P_SSTEPS), 1, SYN_MAX_STEPS); }
+static int drum_at(const slot_t *sl, int tr, int i)   /* the stored step that plays at step i (ROTATE: later) */
+{
+    int n = drum_steps(sl);
+    return ((i - pv(sl, P_DROT0 + tr)) % n + n) % n;
+}
+
+static int8_t dr_gv[SYN_TRACKS][SYN_MAX_STEPS];   /* the GROOVE window at each track's steps, x127 (win_publish) */
+
+/* each track's steps as they play, into the engine: its own (RECORD), the GROOVE window above DENSITY (well above:
+ * an accent; each track reads the window an eighth further on), or DENSITY's share of the steps spread evenly
+ * (EUCLID: the first an accent). ROTATE moves them later */
+static void drum_publish(const slot_t *sl)
+{
+    int n = drum_steps(sl), tr, i;
+    for (tr = 0; tr < SYN_TRACKS; tr++) {
+        int f = pv(sl, P_DFUNC0 + tr), dens = pv(sl, P_DDENS0 + tr), k = (dens * n + 50) / 100;
+        float thr = 1.0f - 2.0f * (float)dens * 0.01f;
+        for (i = 0; i < SYN_MAX_STEPS; i++) {
+            int j = drum_at(sl, tr, i), v = 0;
+            if (i < n) {
+                if (f == DF_GROOVE) {
+                    float g = (float)dr_gv[tr][j] * (1.0f / 127.0f);
+                    v = g > thr ? (g > thr + 0.5f * (1.0f - thr) && dens < 100 ? 2 : 1) : 0;
+                } else if (f == DF_EUCLID) {
+                    v = k > 0 && (j * k) % n < k ? (j == 0 ? 2 : 1) : 0;
+                } else {
+                    v = drum_get(sl, tr, j);
+                }
+            }
+            syn_drum[tr][i] = (uint8_t)v;
+        }
+    }
+}
+
 static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
 {
     syn_params_t *s = &syn_par[slot_of(sl)];
@@ -533,7 +827,8 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->keytrack = 0.5f;
     s->ftype = pd(sl, P_FTYPE);
     s->drive = (float)P(P_DRIVE) * 0.01f;
-    s->dly_time = P(P_DSYNC) ? sync_time(pd(sl, P_DDIV), (float)glob[P_TEMPO], 0) : dms_of(P(P_DTIME)) * 0.001f;
+    s->dly_time = P(P_DSYNC) ? sync_time(slot_of(sl), pd(sl, P_DDIV), (float)glob[P_TEMPO], 0)
+                             : dms_of(P(P_DTIME)) * 0.001f;
     s->dly_fb = (float)P(P_DFB) * 0.01f;
     s->dly_mix = (float)P(P_DMIX) * 0.01f;
     s->cho_type = P(P_CTYPE);
@@ -577,7 +872,41 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->osc_mix = (float)P(P_OMIX) * 0.01f;
     s->osc_mode = P(P_OMODE);
     s->osc2_semi = (float)P(P_O2SEMI) + (float)P(P_O2DET) * 0.01f;
-    rec_publish(sl);
+    s->str_decay = ring_of(P(P_SDECAY));
+    s->str_damp = (float)P(P_SDAMP) * 0.01f;
+    s->str_pos = (float)P(P_SPOS) * 0.01f;
+    s->str_stiff = (float)P(P_SSTIFF) * 0.01f;
+    s->str_noise = (float)P(P_SNOISE) * 0.01f;
+    s->str_bow = (float)P(P_SBOW) * 0.01f;
+    s->str_body = (float)P(P_SBODY) * 0.01f;
+    s->str_size = (float)P(P_SSIZE) * 0.01f;
+    s->str_spread = (float)P(P_SSPREAD) * 0.01f;
+    s->str_strum = strum_of(P(P_STRUM));
+    s->str_stroke = P(P_STROKE);
+    s->str_chord = P(P_SCHORD);
+    s->str_ring = P(P_SRING);
+    s->cha_sys = P(P_CSYS);
+    s->cha_chaos = (float)P(P_CCHAOS) * 0.001f;
+    s->cha_shape = (float)P(P_CSHAPE) * 0.01f;
+    s->cha_view = (float)P(P_CVIEW) * 0.01f;
+    s->cha_lock = (float)P(P_CLOCK) * 0.01f;
+    s->cha_sync = P(P_CSYNC);
+    s->cha_fold = (float)P(P_CFOLD) * 0.01f;
+    s->cha_drift = (float)P(P_CDRIFT) * 0.01f;
+    for (i = 0; i < SYN_TRACKS; i++) {
+        s->dr_tune[i] = (float)P(P_DTUNE0 + i);
+        s->dr_dec[i] = (float)P(P_DDEC0 + i) * 0.01f;
+        s->dr_tone[i] = (float)P(P_DTONE0 + i) * 0.01f;
+        s->dr_lev[i] = (float)P(P_DLEV0 + i) * 0.01f;
+        s->dr_pan[i] = (float)P(P_DPAN0 + i) * 0.02f;
+        s->dr_drive[i] = (float)P(P_DDRV0 + i) * 0.01f;
+    }
+    if (eng(slot_of(sl)) == ENG_DRUMS) { /* the drums' own sequencer: no ARP; their pattern */
+        s->arp_mode = ARP_OFF;
+        drum_publish(sl);
+    } else {
+        rec_publish(sl);
+    }
     for (i = 0; i < SYN_ROWS; i++) {     /* the rows, compiled */
         syn_row_t *r = &s->row[i];
         const pre_row_t *m = &sl->mtx[i];
@@ -611,6 +940,11 @@ static float fz_raw[SYN_TABLE] PLAT_POOL;                      /* a window being
 static float fz_mip[2][NMIP][SYN_MIP_ALLOC] PLAT_POOL;   /* (each oscillator's; the FRACTAL slot's) */
 static float osc_tag[2];                 /* the next table's phase tag (synth.h syn_set_osc): a slide adds its shift */
 static float fz_lfo[NSLOTS][2][2][SYN_LFO_N] PLAT_POOL;        /* each LFO's table, double buffered */
+static float fz_exu[SMALL_N] PLAT_POOL;                       /* STRING's EXCITE window, unfolded */
+static float fz_exc[2][SYN_EXC_N] PLAT_POOL;                  /* ... its table, double buffered (no DC) */
+static uint8_t exc_back;
+static float fz_grv[SYN_EXC_N] PLAT_POOL;    /* DRUMS' GROOVE window as a tone (one buffer, for the pool: a hit while
+                                               * it is rewritten may read old and new, a table blended) */
 static struct {
     fr_ctx_t c;
     uint32_t pos;
@@ -621,9 +955,9 @@ static uint32_t n_slide, n_refin, n_full;   /* the paths taken, counted (the har
 
 static float *win_cache(slot_t *s, int v)
 {
-    return is_osc(v) ? fz_unf[osc_of(v)] : fz_sunf[slot_of(s)][v - V_LFO];
+    return big(s, v) ? fz_unf[osc_of(v)] : is_osc(v) ? fz_exu : fz_sunf[slot_of(s)][v - V_LFO];
 }
-static uint32_t win_n(int v) { return is_osc(v) ? SYN_TABLE : SMALL_N; }
+static uint32_t win_n(const slot_t *s, int v) { return big(s, v) ? SYN_TABLE : SMALL_N; }
 
 static int view_same(const fr_view_t *a, const fr_view_t *b)
 {
@@ -655,12 +989,12 @@ static void copy_f(float *d, const float *s, uint32_t n)
 static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engine (0: no free table yet) */
 {
     int si = slot_of(s), j, steps;
-    uint32_t n = win_n(v);
+    uint32_t n = win_n(s, v);
     fr_ctx_t *c = wctx(s, v);
     const fr_norm_t *nm = &wwin(s, v)->nm;
     syn_pattern_t *pat = &syn_pat[si];
     float mean;
-    if (is_osc(v)) {
+    if (big(s, v)) {
         int o = osc_of(v);
         float *dst = free_mip(si, o);
         if (!dst)
@@ -674,8 +1008,15 @@ static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engin
         return 1;
     }
     copy_f(fz_raw, win_cache(s, v), n);
-    fr_finish(c, fz_raw, n, nm, wcols(s, v));
-    if (v == V_LFO || v == V_LFO2) {
+    mean = fr_finish(c, fz_raw, n, nm, wcols(s, v));
+    if (v == V_OSC) {                    /* STRING's EXCITE: the pluck's shape (the DC off: it would build up) */
+        float *t = fz_exc[exc_back];
+        uint32_t i;
+        for (i = 0; i < SYN_EXC_N; i++)
+            t[i] = fz_raw[i] - mean;
+        syn_set_exc(si, t);
+        exc_back ^= 1u;
+    } else if (v == V_LFO || v == V_LFO2) {
         int k = v - V_LFO;
         float *t = fz_lfo[si][k][s->lfo_back[k]];
         copy_f(t, fz_raw, SYN_LFO_N);
@@ -693,6 +1034,20 @@ static int win_publish(slot_t *s, int v)  /* the cache, finished, into the engin
         mus_roughness(fz_raw, (int)SMALL_N, steps, rough);
         mus_seq_build(pat->seq_v, rough, steps, pd(s, P_SRANGE), scale_eff(s), pd(s, P_SDENS), pat->seq_deg,
                       pat->seq_gate, pat->seq_vel);
+        if (eng(si) == ENG_DRUMS) {      /* DRUMS: the GROOVE window: each track's steps, and the FRACTAL track's tone */
+            float *t = fz_grv;
+            int tr;
+            for (tr = 0; tr < SYN_TRACKS; tr++)
+                for (j = 0; j < steps && j < SYN_MAX_STEPS; j++) {
+                    float u = ((float)j + 0.5f) / (float)steps + 0.125f * (float)tr;
+                    int k = (int)((u - f_floor(u)) * (float)SMALL_N) & (int)(SMALL_N - 1u);
+                    dr_gv[tr][j] = (int8_t)(int32_t)(f_clamp(fz_raw[k], -1.0f, 1.0f) * 127.0f);
+                }
+            for (j = 0; j < (int)SYN_EXC_N; j++)
+                t[j] = fz_raw[j] - mean;
+            syn_set_exc(si, t);
+            drum_publish(s);
+        }
     }
     return 1;
 }
@@ -702,7 +1057,7 @@ static void win_built(slot_t *s, int v, const fr_ctx_t *c)   /* a full build is 
     win_t *w = wwin(s, v);
     if (c != wctx(s, v))
         (*wctx(s, v)) = *c;
-    w->nm = fr_measure(wctx(s, v), win_cache(s, v), win_n(v));
+    w->nm = fr_measure(wctx(s, v), win_cache(s, v), win_n(s, v));
     w->have = (*wctx(s, v)).v;
     w->valid = 1;
     w->held = 0;
@@ -719,7 +1074,7 @@ static int win_fast(slot_t *s, int v, int moved, uint32_t now)
     const fr_view_t *t = &s->want[v];
     fr_view_t g;
     float *u;
-    uint32_t n = win_n(v), i, step;
+    uint32_t n = win_n(s, v), i, step;
     int32_t k = 0;
     int is2d = fr_is2d(t->func);
     if (!w->valid || s->vdirty[v])
@@ -760,7 +1115,7 @@ static int win_fast(slot_t *s, int v, int moved, uint32_t now)
         if (view_same(&g, &w->have))     /* less than a sample: shown at the settle */
             return 0;
     }
-    if (is_osc(v) && !free_mip(slot_of(s), osc_of(v)))
+    if (big(s, v) && !free_mip(slot_of(s), osc_of(v)))
         return 0;
     u = win_cache(s, v);
     if (k) {
@@ -778,7 +1133,7 @@ static int win_fast(slot_t *s, int v, int moved, uint32_t now)
         w->held = 1;                     /* (the placement stays the last full build's until the settle) */
         w->fast_at = now;
         n_slide++;
-        if (is_osc(v)) {                 /* new(p) = old(p + k/n): the render glides across it (synth.h) */
+        if (big(s, v)) {                 /* new(p) = old(p + k/n): the render glides across it (synth.h) */
             float *tg = &osc_tag[osc_of(v)];
             *tg += (float)k / (float)n;
             *tg -= f_floor(*tg);
@@ -837,10 +1192,6 @@ static int mod_routed(const slot_t *s, int id)   /* a row goes to value id (the 
             return 1;
     return 0;
 }
-
-static int iround(float x) { return (int)(x + (x < 0.0f ? -0.5f : 0.5f)); }
-
-static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 /* a window's view with the matrix's offsets (section 7.4, class T), at the editing resolution of section 6.11 */
 static void want_view(slot_t *s, int v)
@@ -948,7 +1299,9 @@ static int jobs_run(uint32_t budget_ms)
     }
     for (i = 0; i < NSLOTS; i++) {       /* the small windows: fast paths, and full builds while there is time */
         int si = (ed_slot + i) % NSLOTS;
-        for (v = V_LFO; v <= V_SEQ; v++) {
+        for (v = 0; v < NVIEW; v++) {    /* (LFO1 .. SEQ, and STRING's EXCITE) */
+            if (big(&slot[si], v) || !has_view(si, v))
+                continue;
             r = win_fast(&slot[si], v, moved[si][v], t0);
             if (r == 2 && (!small_done || !budget_ms || plat_ms() - t0 < budget_ms)) {
                 small_full(&slot[si], v);
@@ -986,11 +1339,13 @@ enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its 
        C_THEME = -11,                    /* the edited slot's colour (section 8.1) */
        C_SV_SLOT = -12, C_SV_CUR = -13, C_SV_LET = -14, C_SV_SPC = -15,   /* the SAVE page (section 5.4) */
        C_MROW = -16, C_MSRC = -17, C_MDST = -18, C_MDEP = -19,            /* the MATRIX page (section 7.1) */
-       C_RSTEP = -20, C_RNOTE = -21 };                                    /* the REC page (section 6.10) */
+       C_RSTEP = -20, C_RNOTE = -21,                                      /* the REC page (section 6.10) */
+       C_TRACK = -22, C_DVAL = -23 };                                     /* DRUMS: the track; a step's value */
 #define IS_WIN(c) ((c) <= C_ZOOM && (c) >= C_MORPH2)
 #define IS_SV(c) ((c) <= C_SV_SLOT && (c) >= C_SV_SPC)
 #define IS_MTX(c) ((c) <= C_MROW && (c) >= C_MDEP)
 #define IS_REC(c) ((c) == C_RSTEP || (c) == C_RNOTE)
+#define IS_DRM(c) ((c) == C_TRACK || (c) == C_DVAL)
 #define V_CTX (-2)                       /* a page's window: the one the EDIT pages were opened for */
 #define WAVE4 {C_ZOOM, C_X, C_Y, C_FUNC}
 typedef struct {
@@ -1026,6 +1381,31 @@ static const page_t PG[NPAGE] = {
     [PG_GLO1] = {"GLO1", "GLOBAL", B_GLO, -1, {P_SCALE, P_ROOT, P_TEMPO, P_LATCH}, {0}},
     [PG_GLO2] = {"GLO2", "GLOBAL", B_GLO, -1, {P_SWING, P_VOICES, P_KLOCK, C_THEME}, {0}},
 };
+/* STRING's EDIT group (docs/PLAN-V2.md section 8.4): its EXCITE window (the preset's OSC window), the string, the
+ * body, and in MIX's place EDIT5, the strum. EDIT1/EDIT2 opened on an LFO, ARP or SEQ page edit that window as on
+ * FRACTAL */
+static const page_t PG_STR[5] = {
+    {"EDIT1", "EXCITE", B_EDIT, V_CTX, {C_ZOOM, C_X, C_Y, C_FUNC}, {0}},
+    {"EDIT2", "EXCITE", B_EDIT, V_CTX, {C_MORPH, C_MORPH2, C_EDGE, P_SNOISE}, {0}},
+    {"EDIT3", "STRING", B_EDIT, -1, {P_SDECAY, P_SDAMP, P_SPOS, P_SSTIFF}, {0}},
+    {"EDIT4", "BODY", B_EDIT, -1, {P_SBOW, P_SBODY, P_SSIZE, P_SSPREAD}, {0}},
+    {"EDIT5", "STRUM", B_EDIT, -1, {P_STRUM, P_STROKE, P_SCHORD, P_SRING}, {0}},
+};
+/* CHAOS's EDIT pages (section 8.5): the attractor, the orbit (EDIT1/EDIT2 opened on a window page: as FRACTAL's) */
+static const page_t PG_CHA[2] = {
+    {"EDIT1", "ATTRACTOR", B_EDIT, -1, {P_CSYS, P_CCHAOS, P_CSHAPE, P_CVIEW}, {0}},
+    {"EDIT2", "ORBIT", B_EDIT, -1, {P_CLOCK, P_CSYNC, P_CFOLD, P_CDRIFT}, {0}},
+};
+/* DRUMS' own pages (section 8.6): the kit (each track's values: TRACK picks it, as the last pad played does), the
+ * sequencer's grid over the GROOVE window, its settings, and REC (a step of the track) */
+static const page_t PG_DRM[5] = {
+    {"EDIT1", "KIT", B_EDIT, -1, {C_TRACK, P_DTUNE0, P_DDEC0, P_DTONE0}, {0}},
+    {"EDIT2", "MIX", B_EDIT, -1, {C_TRACK, P_DLEV0, P_DPAN0, P_DDRV0}, {0}},
+    {"SEQ", "GROOVE", B_SEQ, V_SEQ, WAVE4, {0}},
+    {"SEQ", "SETTINGS", B_SEQ, V_SEQ, {P_SSTEPS, P_SDIV, P_DFUNC0, P_DDENS0}, {0}},
+    {"REC", "RECORD", B_REC, V_SEQ, {C_TRACK, C_RSTEP, C_DVAL, P_DROT0}, {0}},
+};
+static const page_t *pgp(int p);         /* page p as the edited slot's engine has it */
 /* the button groups, in ring order */
 static const struct { uint8_t button, first, n; } GROUP[] = {
     {B_HOME, PG_HOME, 1}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 2}, {B_SEQ, PG_SEQ, 2}, {B_REC, PG_REC, 1},
@@ -1036,6 +1416,10 @@ static const struct { uint8_t button, first, n; } GROUP[] = {
 static const char *const BTN_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                        "PLAY", "REC", "OCT-", "OCT+"};
 static const char *const VIEW_NAME[NVIEW] = {"OSC1", "LFO1", "LFO2", "ARP", "SEQ", "OSC2"};
+static const char *view_name(int v)     /* (STRING's OSC1 window is its EXCITE) */
+{
+    return v == V_OSC && SYN_ENGINE[ed_slot] == ENG_STRING ? "EXCITE" : VIEW_NAME[v];
+}
 static const char *const SRC_NAME[NMS] = {"OFF", "ENV1", "ENV2", "LFO1", "LFO2", "ARP", "SEQ1", "SEQ2", "VEL", "KEY",
                                           "PRESS", "RAND"};
 
@@ -1083,6 +1467,7 @@ static struct {
     uint8_t press;                       /* the held keys' pressure, as last sent (EV_PRESS) */
     uint32_t last_mod;                   /* the footer's modulation bars: last drawn */
     uint8_t rec_cur;                     /* the REC page's cursor: the step a key or NOTE writes (0..31) */
+    uint8_t dtrack;                      /* DRUMS: the track the kit and REC pages edit (the last pad played) */
     uint8_t rec_at[NKEYS];               /* a key recorded in real time: its step + 1 (0: none), for SUSTAIN at its release */
     uint8_t rec_from[NKEYS];             /* ... and the step playing when it was pressed */
     int32_t last_held;                   /* the ARP's pool as last drawn: its size and notes, hashed */
@@ -1144,17 +1529,20 @@ static void themes_init(void)            /* slots 2.. without a colour of their 
 /* ------------------------------------------------------------- controls */
 static int page_view(int p)              /* the window page p shows (-1: none) */
 {
-    int v = PG[p].view;
+    int v = pgp(p)->view;
     return v == V_CTX ? fu.edit_view : v;
 }
 
 static int in_group(int p, int b)        /* page p is in button b's group */
 {
-    return PG[p].button == b;
+    return pgp(p)->button == b;
 }
 
-static int ctl_param(int c)              /* the parameter a control edits now (RATE and TIME follow SYNC) */
+static int ctl_param(int c)              /* the parameter a control edits now (RATE and TIME follow SYNC; a DRUMS kind:
+                                            the track's) */
 {
+    if (P_IS_DRUM(c) && P_DTRACK(c) == 0)
+        return c + fu.dtrack;
     if (c == P_LRATE && pv(ES, P_LSYNC))
         return P_LDIV;
     if (c == P_L2RATE && pv(ES, P_L2SYNC))
@@ -1169,13 +1557,22 @@ static int ctl_param(int c)              /* the parameter a control edits now (R
 static uint8_t dst_list[NPARAM];
 static int n_dst;
 
-/* a registry value belongs to engine e (section 8.2): the oscillators' pages and WARP are FRACTAL's; DRUMS has no
- * ARP, SEQ (yet: its own in phase 7d), REC or ENV pages; everything else every engine shares */
+/* a registry value belongs to engine e (section 8.2): OSC2, MIX and WARP are FRACTAL's; OSC1's window is FRACTAL's
+ * and STRING's (its EXCITE); EXCITE, STRING, BODY and STRUM are STRING's; ATTRACTOR and ORBIT CHAOS's; the tracks'
+ * values DRUMS', which has no ARP, melodic SEQ, REC or ENV values; everything else every engine shares */
 static int par_in_eng(int id, int e)
 {
     const char *g = REG[id].page;
-    if (t_eq(g, "OSC") || t_eq(g, "OSC2") || t_eq(g, "MIX") || id == P_WARP)
+    if (P_IS_DRUM(id))
+        return e == ENG_DRUMS;
+    if (t_eq(g, "ATTRACTOR") || t_eq(g, "ORBIT"))
+        return e == ENG_CHAOS;
+    if (t_eq(g, "OSC"))
+        return e == ENG_FRACTAL || e == ENG_STRING;
+    if (t_eq(g, "OSC2") || t_eq(g, "MIX") || id == P_WARP)
         return e == ENG_FRACTAL;
+    if (t_eq(g, "EXCITE") || t_eq(g, "STRING") || t_eq(g, "BODY") || t_eq(g, "STRUM"))
+        return e == ENG_STRING;
     if (t_eq(g, "ARP") || t_eq(g, "SEQ") || t_eq(g, "REC") || t_eq(g, "ENV1") || t_eq(g, "ENV2"))
         return e != ENG_DRUMS;
     return 1;
@@ -1183,8 +1580,10 @@ static int par_in_eng(int id, int e)
 
 static void dst_init(int e)              /* the destinations of engine e's slot */
 {
-    static const char *const ORDER[] = {"VOICE", "OSC", "OSC2", "MIX", "LFO1", "LFO2", "ARP", "SEQ", "REC", "FX1",
-                                        "FX2", "FX3", "ENV1", "ENV2", "HOME", "GLO1", "MATRIX"};
+    static const char *const ORDER[] = {"VOICE", "OSC", "OSC2", "MIX", "EXCITE", "STRING", "BODY", "ATTRACTOR",
+                                        "ORBIT", "KICK", "SNARE", "CLAP", "C-HAT", "O-HAT", "TOM", "PERC", "FRACTAL",
+                                        "LFO1", "LFO2", "ARP", "SEQ", "REC", "FX1", "FX2", "FX3", "ENV1", "ENV2",
+                                        "HOME", "GLO1", "MATRIX"};
     int k, i;
     n_dst = 0;
     for (k = 0; k < (int)(sizeof ORDER / sizeof ORDER[0]); k++)
@@ -1203,6 +1602,11 @@ static int dst_index(int id)             /* its place in dst_list (0 if it isn't
     return 0;
 }
 
+static const char *page_label(int id)    /* a value's page, as the edited slot's engine names it */
+{
+    return eng(ed_slot) == ENG_STRING && t_eq(REG[id].page, "OSC") ? "EXCITE" : REG[id].page;
+}
+
 static void dst_label(int id, char *o)   /* "FX1:CUTOFF", "M3:DEPTH" */
 {
     char t[8];
@@ -1214,7 +1618,7 @@ static void dst_label(int id, char *o)   /* "FX1:CUTOFF", "M3:DEPTH" */
         t_cat(o, ":DEPTH");
         return;
     }
-    t_cat(o, REG[id].page);
+    t_cat(o, page_label(id));
     t_cat(o, ":");
     t_cat(o, REG[id].name);
 }
@@ -1231,7 +1635,7 @@ static int ctl_id(int c, int v)          /* the registry value a control shows (
 
 static const char *ctl_name(int i)
 {
-    int c = PG[fu.page].ctl[i];
+    int c = pgp(fu.page)->ctl[i];
     switch (c) {
     case C_ZOOM: return "ZOOM";
     case C_X: return "X";
@@ -1261,14 +1665,16 @@ static const char *ctl_name(int i)
             char u[4] = {'M', (char)('1' + id - P_MD0), 0, 0};
             t_cat(t, u);
         } else if (id < NPARAM) {
-            t_cat(t, REG[id].page);
+            t_cat(t, page_label(id));
         }
         return t;
     }
     case C_MDEP: return "DEPTH";
     case C_RSTEP: return "STEP";
     case C_RNOTE: return "NOTE";
-    case C_SOON: return PG[fu.page].soon[i] ? PG[fu.page].soon[i] : "";
+    case C_TRACK: return "TRACK";
+    case C_DVAL: return "VALUE";
+    case C_SOON: return pgp(fu.page)->soon[i] ? pgp(fu.page)->soon[i] : "";
     case C_NONE: return "";
     }
     return REG[ctl_param(c)].name;
@@ -1285,7 +1691,7 @@ static void note_text(int note, char *o)
 
 static void ctl_value(int i, char *o)
 {
-    int c = PG[fu.page].ctl[i], v = page_view(fu.page);
+    int c = pgp(fu.page)->ctl[i], v = page_view(fu.page);
     const fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
     const pre_row_t *mr = &ES->mtx[fu.mrow];
     int is2d = w ? fr_is2d(w->func) : 0;
@@ -1381,6 +1787,14 @@ static void ctl_value(int i, char *o)
             t_cat(o, rec_kind(r));
         break;
     }
+    case C_TRACK:
+        t_cat(o, SYN_TRACK_NAME[fu.dtrack]);
+        break;
+    case C_DVAL: {
+        static const char *const DV[3] = {"OFF", "HIT", "ACCENT"};
+        t_cat(o, DV[syn_drum[fu.dtrack][fu.rec_cur % SYN_MAX_STEPS] % 3u]);
+        break;
+    }
     case C_SOON:
         t_cat(o, "--");
         break;
@@ -1391,7 +1805,7 @@ static void ctl_value(int i, char *o)
         par_fmt(id, pv(ES, id), o);
         if (id == P_DDIV) {              /* longer than the delay holds: halved, and marked */
             int h;
-            sync_time(pv(ES, id), (float)glob[P_TEMPO], &h);
+            sync_time(ed_slot, pv(ES, id), (float)glob[P_TEMPO], &h);
             if (h)
                 t_cat(o, h == 1 ? " HALF" : h == 2 ? " QTR" : " /8");
         }
@@ -1636,6 +2050,15 @@ static void rec_release(int k)
 static void rec_clear(void)              /* REC held: every step a rest, FUNCTION RECORD: a clean sheet to record on */
 {
     int i;
+    if (eng(ed_slot) == ENG_DRUMS) {     /* DRUMS: every track's steps off, every track RECORD */
+        __builtin_memset(ES->rec, 0, sizeof ES->rec);
+        for (i = 0; i < SYN_TRACKS; i++)
+            pset(ES, P_DFUNC0 + i, DF_RECORD);
+        param_changed(P_DFUNC0);
+        fu.rec_cur = 0;
+        app_say("PATTERN CLEARED", "ALL TRACKS OFF");
+        return;
+    }
     for (i = 0; i < PRE_STEPS; i++)
         ES->rec[i].note = REC_REST, ES->rec[i].vel = 0;
     pset(ES, P_SSRC, 1);
@@ -1652,13 +2075,85 @@ static void rec_arm(void)                /* REC pressed: armed (and the REC page
     if (fu.rec_armed && fu.page != PG_REC)
         go_page(PG_REC);
     app_say(fu.rec_armed ? "RECORD ARMED" : "RECORD OFF",
-            !fu.rec_armed ? "" : syn_st[ed_slot].seq_playing ? "PLAY OVER THE SEQ" : "KEYS FILL THE STEPS");
+            !fu.rec_armed                                  ? ""
+            : eng(ed_slot) == ENG_DRUMS && !syn_st[ed_slot].seq_playing ? "KEYS ARE THE STEPS"
+            : syn_st[ed_slot].seq_playing                  ? "PLAY OVER THE SEQ"
+                                                           : "KEYS FILL THE STEPS");
     fu.redraw |= RD_ALL;
+}
+
+/* ----------------------------------------------------- DRUMS' steps (section 8.6) */
+static void drum_changed(void)           /* the edited slot's pattern edited */
+{
+    drum_publish(ES);
+    ES->dirty = 1;
+    fu.redraw |= RD_ALL;
+}
+
+/* a step of a generated track edited: the track takes the steps it plays (FUNCTION RECORD), so the edit is heard over
+ * them */
+static void drum_take(int tr)
+{
+    int n = drum_steps(ES), i;
+    if (pv(ES, P_DFUNC0 + tr) == DF_RECORD)
+        return;
+    for (i = 0; i < n; i++)
+        drum_put(ES, tr, drum_at(ES, tr, i), syn_drum[tr][i]);
+    pset(ES, P_DFUNC0 + tr, DF_RECORD);
+    param_changed(P_DFUNC0 + tr);
+}
+
+static void drum_step_set(int tr, int i, int v)   /* step i (as it plays) of track tr */
+{
+    drum_take(tr);
+    drum_put(ES, tr, drum_at(ES, tr, i), v);
+    drum_changed();
+}
+
+static void drum_turn(int c, int32_t d)
+{
+    if (c == C_TRACK) {
+        fu.dtrack = (uint8_t)(((fu.dtrack + d) % SYN_TRACKS + SYN_TRACKS) % SYN_TRACKS);
+        fu.redraw |= RD_ALL;
+    } else {                             /* VALUE: OFF, HIT, ACCENT */
+        int i = fu.rec_cur % rec_steps();
+        drum_step_set(fu.dtrack, i, clampi(syn_drum[fu.dtrack][i] + d, 0, 2));
+    }
+}
+
+/* key k on the DRUMS slot: keys 1-8 play the tracks (and pick the one edited); the keys above, the FRACTAL track at
+ * their pitch. Armed with the transport running: the pads record in real time; stopped: the 16 keys from F3 are the
+ * track's steps 1-16 (OCT+: 17-32), each press OFF, HIT, ACCENT, OFF */
+static void drum_key(int k, int vel)
+{
+    int playing = syn_st[ed_slot].seq_playing, n = rec_steps();
+    if (fu.rec_armed && !playing) {
+        int i = k + (pv(ES, P_OCT) > 0 ? 16 : 0);
+        if (k < 16 && i < n) {
+            fu.rec_cur = (uint8_t)i;
+            drum_step_set(fu.dtrack, i, (syn_drum[fu.dtrack][i] + 1) % 3);
+        }
+        return;
+    }
+    if (k < SYN_TRACKS) {
+        fu.dtrack = (uint8_t)k;
+        fu.redraw |= RD_ALL;
+        synth_event(ed_slot, EV_NOTE_ON, SYN_TRACK_GM[k], vel);
+        if (fu.rec_armed) {              /* real time: this step, or the next one late in it */
+            int cur = syn_st[ed_slot].seq_step, i = cur < 0 ? 0 : syn_st[ed_slot].seq_pos < REC_LATE ? cur : (cur + 1) % n;
+            if (cur >= 0 && i != cur)    /* it sounds now: the next step doesn't play it again */
+                synth_event(ed_slot, EV_REC_SKIP, i + SYN_MAX_STEPS * (k + 1), 0);
+            drum_step_set(k, i, vel > 100 ? 2 : 1);
+        }
+    } else {
+        int note = clampi(53 + k + 12 * pv(ES, P_OCT), 0, 127);
+        synth_event(ed_slot, EV_NOTE_ON, note, vel);
+    }
 }
 
 static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mult (1, 4 or 16) */
 {
-    int c = PG[fu.page].ctl[i], v = page_view(fu.page);
+    int c = pgp(fu.page)->ctl[i], v = page_view(fu.page);
     int m16 = mult;
     fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
     if (c == C_NONE)
@@ -1684,6 +2179,10 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
     }
     if (IS_REC(c)) {
         rec_turn(c, d, mult);
+        return;
+    }
+    if (IS_DRM(c)) {
+        drum_turn(c, d);
         return;
     }
     if (c >= 0) {                        /* a parameter */
@@ -1712,7 +2211,8 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
             w->y = f_clamp(w->y + (float)(d * m16) * (1.0f / 256.0f), -8.0f, 8.0f);
         break;
     case C_FUNC:
-        if (v == V_SEQ) {                /* the functions, then RECORD: the recorded steps (kept while it is not) */
+        if (v == V_SEQ && eng(ed_slot) != ENG_DRUMS) {   /* the functions, then RECORD: the recorded steps (kept
+                                                            while it is not) */
             int n = FR_NFUNC + 1, f = pv(ES, P_SSRC) ? FR_NFUNC : (int)w->func;
             f = (int)((f + d % n + n) % n);
             pset(ES, P_SSRC, f == FR_NFUNC);
@@ -1743,20 +2243,38 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
 static int is_edit(int p) { return p >= PG_EDIT1 && p <= PG_MIX; }   /* the EDIT group */
 static int win_page(int p)               /* an LFO, ARP or SEQ page: a long EDIT edits its window */
 {
-    return PG[p].view >= V_LFO && PG[p].view <= V_SEQ;
+    return pgp(p)->view >= V_LFO && pgp(p)->view <= V_SEQ;
 }
 
-/* the edited slot's engine has page p (section 8.1). FRACTAL: all. The stub engines of phase 7a: the shared pages;
- * EDIT1/EDIT2 only for a window a long EDIT opened (their own EDIT pages come in phases 7b-7d). DRUMS: no ARP, SEQ,
- * REC or ENV pages (its own sequencer comes in 7d) */
+static const page_t *pgp(int p)
+{
+    int e = eng(ed_slot), own = fu.edit_view == V_OSC;   /* (EDIT1/EDIT2 on another window: as FRACTAL's) */
+    if (e == ENG_STRING && p >= PG_EDIT1 && p <= PG_MIX && (p > PG_EDIT2 || own))
+        return &PG_STR[p - PG_EDIT1];
+    if (e == ENG_CHAOS && (p == PG_EDIT1 || p == PG_EDIT2) && own)
+        return &PG_CHA[p - PG_EDIT1];
+    if (e == ENG_DRUMS) {
+        if ((p == PG_EDIT1 || p == PG_EDIT2) && own)
+            return &PG_DRM[p - PG_EDIT1];
+        if (p == PG_SEQ || p == PG_SEQ_SET)
+            return &PG_DRM[2 + p - PG_SEQ];
+        if (p == PG_REC)
+            return &PG_DRM[4];
+    }
+    return &PG[p];
+}
+
+/* the edited slot's engine has page p (section 8.1). FRACTAL and STRING: all (STRING's MIX is EDIT5 STRUM). CHAOS
+ * and DRUMS: EDIT1 and EDIT2 (their own, or a window's a long EDIT opened); DRUMS no ARP and no ENV pages (its SEQ,
+ * SEQ SET and REC are its own) */
 static int pg_ok(int p)
 {
     int e = eng(ed_slot);
-    if (e == ENG_FRACTAL)
+    if (e == ENG_FRACTAL || e == ENG_STRING)
         return 1;
     if (is_edit(p))
-        return p <= PG_EDIT2 && fu.edit_view != V_OSC && is_edit(fu.page);
-    if (e == ENG_DRUMS && ((p >= PG_ARP && p <= PG_REC) || p == PG_ENV1 || p == PG_ENV2))
+        return p <= PG_EDIT2;
+    if (e == ENG_DRUMS && (p == PG_ARP || p == PG_ARP_SET || p == PG_ENV1 || p == PG_ENV2))
         return 0;
     return 1;
 }
@@ -1772,12 +2290,6 @@ static int ring_step(int p, int32_t d)   /* SELECT: d pages on in the ring, past
                 break;
         }
     return p;
-}
-
-static void soon_say(void)               /* the edited slot's engine has no EDIT pages yet */
-{
-    static const char *const WHEN[ENG_N] = {"", "STRING: PHASE 7B", "CHAOS: PHASE 7C", "DRUMS: PHASE 7D"};
-    app_say("EDIT PAGES", WHEN[eng(ed_slot)]);
 }
 
 static void go_page(int p)
@@ -1812,10 +2324,6 @@ static void group_button(int b)          /* the group's first page; pressed agai
  * or SEQ page opens EDIT1/EDIT2 for that page's window instead (EDIT then turns between those two) */
 static void edit_button(void)
 {
-    if (eng(ed_slot) != ENG_FRACTAL && !(is_edit(fu.page) && fu.edit_view != V_OSC)) {
-        soon_say();                      /* (its own EDIT pages: phases 7b-7d) */
-        return;
-    }
     if (is_edit(fu.page) && fu.edit_view != V_OSC && fu.page <= PG_EDIT2) {
         fu.page = fu.page == PG_EDIT1 ? PG_EDIT2 : PG_EDIT1;   /* (go_page would go back to OSC1) */
         fu.shown = -1;
@@ -1823,18 +2331,18 @@ static void edit_button(void)
         return;
     }
     if (is_edit(fu.page))
-        go_page(fu.page == PG_MIX ? PG_EDIT1 : fu.page + 1);
+        go_page(ring_step(fu.page, 1) > fu.page && is_edit(ring_step(fu.page, 1)) ? ring_step(fu.page, 1) : PG_EDIT1);
     else
         go_page(PG_EDIT1);
 }
 
 static void edit_window(void)            /* a long EDIT on a window page: EDIT1 for its window */
 {
-    fu.edit_view = (uint8_t)PG[fu.page].view;
+    fu.edit_view = (uint8_t)pgp(fu.page)->view;
     fu.page = PG_EDIT1;
     fu.shown = -1;
     fu.redraw |= RD_ALL;
-    app_say("EDIT", VIEW_NAME[fu.edit_view]);
+    app_say("EDIT", view_name(fu.edit_view));
 }
 
 static void octave_step(int d)
@@ -2019,10 +2527,8 @@ static void long_press(int b)
     case B_EDIT:                         /* (only on the EDIT and window pages: has_long) */
         if (win_page(p))
             edit_window();
-        else if (eng(ed_slot) == ENG_FRACTAL)
-            randomize();
         else
-            soon_say();
+            randomize();
         break;
     }
 }
@@ -2071,7 +2577,11 @@ static void input(void)
     keys = touch_keys();
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
-        if ((keys & bit) && !(fu.keys & bit)) {
+        if ((keys & bit) && !(fu.keys & bit) && eng(ed_slot) == ENG_DRUMS) {
+            fu.key_note[k] = SYN_TRACK_GM[0];
+            fu.key_slot[k] = ed_slot;
+            drum_key((int)k, touch_vel(k));
+        } else if ((keys & bit) && !(fu.keys & bit)) {
             int note = 53 + (int)k + 12 * pv(ES, P_OCT);
             if (pv(ES, P_KLOCK))
                 note = scale_quantize(scale_eff(ES), pv(ES, P_ROOT), note);
@@ -2083,7 +2593,7 @@ static void input(void)
                 rec_key((int)k, note, touch_vel(k));
         } else if (!(keys & bit) && (fu.keys & bit)) {
             synth_event(fu.key_slot[k], EV_NOTE_OFF, fu.key_note[k], 0);
-            if (fu.rec_armed)
+            if (fu.rec_armed && eng(fu.key_slot[k]) != ENG_DRUMS)
                 rec_release((int)k);
         }
     }
@@ -2149,7 +2659,7 @@ static void input(void)
             int i = (int)(k - EN_K1);
             turn(i, d, mult);
             fu.turned_at[i] = now;
-            if (PG[fu.page].ctl[i] != C_SOON) {
+            if (pgp(fu.page)->ctl[i] != C_SOON) {
                 fu.shown = (int8_t)i;
                 fu.shown_until = now + SHOW_MS;
                 fu.msg_until = 0;
@@ -2166,7 +2676,7 @@ void app_input_only(void) { input(); }
 
 static void lights(void)
 {
-    uint32_t b = PG[fu.page].button == B_REC ? 0 : 1u << PG[fu.page].button, dim = 0, keys = fu.keys, mid = 0, k;
+    uint32_t b = pgp(fu.page)->button == B_REC ? 0 : 1u << pgp(fu.page)->button, dim = 0, keys = fu.keys, mid = 0, k;
     int s;
     if (fu.rec_armed)                    /* REC: lit while record is armed, and only then (not for its page) */
         b |= 1u << B_REC;
@@ -2189,6 +2699,30 @@ static void lights(void)
         dim |= 1u << B_GLO;
     if (pv(ES, P_ENV2_ON))
         dim |= 1u << B_ENV;
+    if (eng(ed_slot) == ENG_DRUMS) {     /* DRUMS: armed, the track's steps (lit an accent, half a hit, the playhead
+                                            lit); else the pads as their tracks sound, the edited one half */
+        int n = rec_steps(), page = pv(ES, P_OCT) > 0 ? 16 : 0, cur = syn_st[ed_slot].seq_step;
+        keys &= ~0xFFFFu;
+        for (k = 0; k < 16u; k++) {
+            int i = (int)k + page;
+            if (fu.rec_armed) {
+                if (i >= n)
+                    continue;
+                if (syn_drum[fu.dtrack][i] == 2 || (syn_st[ed_slot].seq_playing && cur == i))
+                    keys |= 1u << k;
+                else if (syn_drum[fu.dtrack][i] == 1)
+                    mid |= 1u << k;
+            } else if (k < SYN_TRACKS) {
+                if (syn_dst.lvl[k] > 0.05f || (fu.keys >> k & 1u))
+                    keys |= 1u << k;
+                else if (k == fu.dtrack)
+                    mid |= 1u << k;
+            }
+        }
+        plat_lights(b, keys, dim, 0, 1);
+        plat_lights_mid(0, mid);
+        return;
+    }
     for (k = 0; k < NKEYS; k++) {        /* the keys: lit with the edited slot's notes, half with the others' */
         int note = 53 + (int)k + 12 * pv(ES, P_OCT);
         if (note < 0 || note > 127)
@@ -2633,7 +3167,7 @@ static void draw_off_tag(void)           /* "ARP OFF: HOLD ARP", where the page'
     t[0] = 0;
     t_cat(t, REG[id].name);
     t_cat(t, id == P_FLT_ON ? " BYPASSED: HOLD " : " OFF: HOLD ");
-    t_cat(t, BTN_NAME[PG[fu.page].button]);
+    t_cat(t, BTN_NAME[pgp(fu.page)->button]);
     cv_rect(0, MAIN_H - 19, text_w(&FONT_S, t) + 10, 19, C_BLACK);
     cv_text(5, MAIN_H - 17, &FONT_S, t, C_WHITE);
 }
@@ -2720,16 +3254,6 @@ static void draw_home(void)              /* the preset, large; the scope of the 
         if (ES->dirty)
             cv_text(x + 2, y, f, "*", C_WHITE);
     }
-    if (!syn_engine_live(eng(ed_slot))) {   /* phase 7a: an engine without its voices yet */
-        static const char *const WHEN[ENG_N] = {"", "PHASE 7B", "PHASE 7C", "PHASE 7D"};
-        char m[32] = "";
-        t_cat(m, SYN_ENGINE_NAME[eng(ed_slot)]);
-        t_cat(m, ": SOUND IN ");
-        t_cat(m, WHEN[eng(ed_slot)]);
-        text_centre(SCOPE_Y + 20, &FONT_B, m, C_WHITE);
-        text_centre(SCOPE_Y + 44, &FONT_S, "ALGO: ANOTHER SLOT", C_GRAY);
-        return;
-    }
     draw_scope(SCOPE_Y, SCOPE_H);
 }
 
@@ -2811,7 +3335,8 @@ static void draw_delay(void)             /* FX2: the repeats over two seconds, e
 {
     const int32_t base = 120, h = 96;
     int sync = pv(ES, P_DSYNC), halved = 0, on = pv(ES, P_DLY_ON), k;
-    float tm = sync ? sync_time(pd(ES, P_DDIV), (float)glob[P_TEMPO], &halved) : dms_of(pv(ES, P_DTIME)) * 0.001f;
+    float tm = sync ? sync_time(ed_slot, pd(ES, P_DDIV), (float)glob[P_TEMPO], &halved)
+                    : dms_of(pv(ES, P_DTIME)) * 0.001f;
     float fb = (float)pv(ES, P_DFB) * 0.01f, a = (float)pv(ES, P_DMIX) * 0.01f;
     uint16_t c = on ? C_HI : C_DIM;
     char t[40], u[12];
@@ -3027,17 +3552,19 @@ static void draw_top(void)
         ctl_value(fu.shown, u);
         cv_text(x + 8, 20, &FONT_B, u, C_WHITE);
     } else {
-        x = cv_text(6, 20, &FONT_B, PG[fu.page].title, C_HI);
+        x = cv_text(6, 20, &FONT_B, pgp(fu.page)->title, C_HI);
         if (is_edit(fu.page) && v >= 0) {
-            x = cv_text(x + 8, 21, &FONT_S, VIEW_NAME[v], C_WHITE);
+            x = cv_text(x + 8, 21, &FONT_S, view_name(v), C_WHITE);
             cv_text(x + 8, 21, &FONT_S, FR_NAME[ES->view[v].func], C_GRAY);
         } else if (fu.page == PG_REC && fu.rec_armed) {
             cv_rect(x + 8, 25, 8, 8, RGB(240, 60, 50));
             cv_text(x + 20, 21, &FONT_S, "ARMED", C_WHITE);
         } else if (fu.page == PG_HOME) {
             cv_text(x + 8, 21, &FONT_S, SYN_ENGINE_NAME[eng(ed_slot)], C_WHITE);
-        } else if (PG[fu.page].sub) {
-            cv_text(x + 8, 21, &FONT_S, PG[fu.page].sub, C_WHITE);
+        } else if (eng(ed_slot) == ENG_DRUMS && (fu.page == PG_EDIT1 || fu.page == PG_EDIT2 || fu.page == PG_SEQ_SET)) {
+            cv_text(x + 8, 21, &FONT_S, SYN_TRACK_NAME[fu.dtrack], C_WHITE);
+        } else if (pgp(fu.page)->sub) {
+            cv_text(x + 8, 21, &FONT_S, pgp(fu.page)->sub, C_WHITE);
         } else if (v >= 0) {
             cv_text(x + 8, 21, &FONT_S, v == V_SEQ && pv(ES, P_SSRC) ? "RECORD" : FR_NAME[ES->view[v].func], C_WHITE);
         }
@@ -3050,6 +3577,472 @@ static void draw_top(void)
     cv_blit(0, 0);
 }
 
+/* STRING's EDIT3: the newest voice's string between its bridges, as it moves (the render's snapshot, 30 times a
+ * second), the pluck's POSITION; no voice: the string at rest */
+static void draw_string(void)
+{
+    static float pk = 0.05f;             /* the drawing's scale: the recent peak */
+    const int32_t x0 = 14, x1 = 226, mid = 62, amp = 46;
+    float beta = 0.02f + 0.48f * (float)pv(ES, P_SPOS) * 0.01f, m = 0.0f, y[SYN_SHAPE_N];
+    int32_t j, px = x0, py = mid, on = syn_shape.on;
+    char t[40], u[16];
+    cv_rect(x0 - 3, mid - 16, 3, 33, C_GRAY);   /* the bridges */
+    cv_rect(x1 + 1, mid - 16, 3, 33, C_GRAY);
+    hline_dotted(mid, 6, C_LINE);
+    vline_dotted(x0 + (int32_t)(beta * (float)(x1 - x0)), mid - amp, mid + amp, 3, C_DIM);   /* POSITION */
+    for (j = 0; j < SYN_SHAPE_N; j++) {
+        y[j] = on ? syn_shape.y[j] : 0.0f;
+        m = f_max(m, f_abs(y[j]));
+    }
+    pk = m > pk ? m : pk * 0.9f + m * 0.1f;   /* (a quick rise, a slow fall: the string is seen dying away) */
+    pk = f_max(pk, 0.02f);
+    for (j = 0; j <= SYN_SHAPE_N; j++) {      /* (fixed at both ends: the line's period, wrapped) */
+        float v = j < SYN_SHAPE_N ? y[j] : y[0];
+        int32_t x = x0 + j * (x1 - x0) / SYN_SHAPE_N;
+        int32_t yy = mid - (int32_t)(f_clamp(v / pk, -1.0f, 1.0f) * (float)amp);
+        if (j)
+            cv_line(px, py, x, yy, on ? C_HI : C_GRAY);
+        px = x;
+        py = yy;
+    }
+    t[0] = 0;
+    if (on) {
+        t_int(t, (int32_t)(SYN_SR / f_max(syn_shape.period, 1.0f) + 0.5f));
+        t_cat(t, " HZ   ");
+    } else {
+        t_cat(t, "PLAY A KEY   ");
+    }
+    t_cat(t, "DECAY ");
+    par_fmt(P_SDECAY, pv(ES, P_SDECAY), u);
+    t_cat(t, u);
+    cv_text(6, MAIN_H - 22, &FONT_XS, t, C_GRAY);
+}
+
+/* STRING's EDIT4: the body's response (its two resonances, from 40 Hz to 2.5 kHz), BOW and SPREAD */
+static void draw_body(void)
+{
+    const int32_t top = 10, h = 96, base = top + h;
+    float body = (float)pv(ES, P_SBODY) * 0.01f, f0 = 420.0f * f_exp2(-2.2f * (float)pv(ES, P_SSIZE) * 0.01f);
+    int32_t x, py = base, sp = (int32_t)((float)pv(ES, P_SSPREAD) * 0.9f), k;
+    char t[40], u[16];
+    for (x = 0; x < 240; x++) {          /* 1 + 1.6 BODY (band-passes at f0 and 2.35 f0, unity peaks), in dB */
+        float f = 40.0f * f_exp2((float)x * (6.0f / 240.0f)), g = 1.0f, db;
+        int32_t y;
+        for (k = 0; k < 2; k++) {
+            float w = f / (k ? 2.35f * f0 : f0), a = 0.35f * w, d = (1.0f - w * w) * (1.0f - w * w) + a * a;
+            g += 1.6f * body * (k ? 0.7f : 1.0f) * a * f_rsqrt(f_max(d, 1e-9f));
+        }
+        db = 20.0f * 0.30103f * f_log2(g);   /* 0 .. ~9 dB */
+        y = base - (int32_t)(db * (float)h / 10.0f);
+        y = y < top ? top : y;
+        cv_rect(x, y, 1, base - y + 1, C_LINE);
+        if (x)
+            cv_line(x - 1, py, x, y, C_HI);
+        py = y;
+    }
+    vline_dotted((int32_t)(f_log2(f0 / 40.0f) * 40.0f), top, base, 3, C_DIM);
+    cv_rect(120 - sp, base + 14, 3, 9, C_WHITE);   /* SPREAD: the strings' places, left and right */
+    cv_rect(120 + sp - 2, base + 14, 3, 9, C_WHITE);
+    hline_dotted(base + 18, 4, C_LINE);
+    t[0] = 0;
+    t_cat(t, "AIR ");
+    t_int(u, (int32_t)(f0 + 0.5f));
+    t_cat(t, u);
+    t_cat(t, " HZ   BOW ");
+    par_fmt(P_SBOW, pv(ES, P_SBOW), u);
+    t_cat(t, u);
+    cv_text(6, MAIN_H - 22, &FONT_XS, t, C_GRAY);
+}
+
+/* STRING's EDIT5: six strings and when the stroke reaches each (down: the lowest, drawn at the bottom, first), over
+ * the 300 ms the slowest strum takes; what the ARP and the SEQ do with it */
+static void draw_strum(void)
+{
+    const int32_t x0 = 30, x1 = 226, top = 14, gap = 15;
+    int v = pv(ES, P_STRUM), stroke = pv(ES, P_STROKE), ch = pv(ES, P_SCHORD), ring = pv(ES, P_SRING), k;
+    float dt = strum_of(v);
+    int32_t px = 0, py = 0;
+    char t[40];
+    for (k = 0; k < 6; k++) {            /* k 0: the lowest string, at the bottom */
+        int32_t y = top + (5 - k) * gap, i = stroke == STK_UP ? 5 - k : k, x;
+        x = x0 + (int32_t)((float)i * dt * (float)(x1 - x0) / 0.3f);
+        cv_rect(x0 - 8, y, x1 - x0 + 8, 1 + (k < 3), C_LINE);   /* (the lower three thicker) */
+        cv_rect(x - 2, y - 2, 5, 5 + (k < 3), v ? C_HI : C_GRAY);
+        if (k && v)
+            cv_line(px, py, x, y, C_DIM);
+        px = x;
+        py = y;
+    }
+    t[0] = 0;
+    t_cat(t, !v ? "OFF: CHORDS PLAY AT ONCE"
+             : stroke == STK_UP ? "UP: HIGH STRING FIRST"
+             : stroke == STK_ALT ? "ALTERNATE: DOWN, UP, DOWN"
+             : stroke == STK_FRACTAL ? "FRACTAL: THE WINDOW CHOOSES"
+                                     : "DOWN: LOW STRING FIRST");
+    text_centre(top + 5 * gap + 14, &FONT_S, t, v ? C_WHITE : C_GRAY);
+    t[0] = 0;
+    t_cat(t, v ? "ARP: ALL HELD NOTES   " : "ARP: ONE NOTE   ");
+    t_cat(t, "SEQ: ");
+    t_cat(t, ch == CHD_NOTE ? (v ? "ONE STRING" : "ONE NOTE") : SYN_CHORD_NAME[ch]);
+    if (ring)
+        t_cat(t, "   RING");
+    cv_text(6, MAIN_H - 22, &FONT_XS, t, C_GRAY);
+}
+
+/* CHAOS's pictures (docs/PLAN-V2.md section 8.5): EDIT1 the orbit (the newest voice's, from the render; no voice: a
+ * preview the main loop integrates into the same ring), EDIT2 the bifurcation picture: CHAOS across, the orbit's
+ * peaks up, worked out a few columns a frame while the page is open */
+#define BIF_ROWS 8
+#define BIF_H 112                        /* the picture's rows */
+static uint8_t fz_bif[240][BIF_ROWS] PLAT_POOL;   /* each column's last 8 peaks: p1 -1..2.25 as 0..254 (255: none) */
+static struct {
+    ch_v3 st;                            /* the preview's orbit */
+    int16_t sys, chaos, shape, ok;       /* ... what it is for */
+    ch_v3 bst;                           /* the bifurcation column being worked: the orbit, */
+    float b1, b2, pk[BIF_ROWS];          /* ... its last two p1, the peaks seen (newest last) */
+    int16_t bsys, bshape, bok, col;      /* the picture: what for; columns done */
+    int16_t qlo, qhi;                    /* ... the lowest and highest peak in it (drawn to fit) */
+    int32_t bn, npk;                     /* ... steps into the column, peaks seen */
+} cz;
+
+/* each CHAOS slot's seed (synth.h syn_cseed): where its notes start, on the attractor at a turn's start; worked out
+ * here when SYSTEM, CHAOS or SHAPE change (40 ms apart at most): 64 turns from the start, 16 from the last seed */
+static struct { int16_t sys, chaos, shape, ok; uint32_t at; } cseed_k[NSLOTS];
+static void chaos_seed(int s, uint32_t now)
+{
+    const slot_t *sl = &slot[s];
+    int sys = pv(sl, P_CSYS), ch = pv(sl, P_CCHAOS), sh = pv(sl, P_CSHAPE), n, i, spt, b = (syn_cseed_i[s] + 1) & 1;
+    volatile syn_cseed_t *k = &syn_cseed[s][syn_cseed_i[s] & 1], *o = &syn_cseed[s][b];
+    ch_sys_t c;
+    ch_v3 st;
+    float h, sum = 0.0f, prev, u, thr;
+    if (cseed_k[s].ok && cseed_k[s].sys == sys && cseed_k[s].chaos == ch && cseed_k[s].shape == sh)
+        return;
+    if (cseed_k[s].ok && now - cseed_k[s].at < 40u)
+        return;
+    ch_setup(&c, sys, (float)ch * 0.001f, (float)sh * 0.01f);
+    spt = 32 * ch_steps(&c, c.t0 * (1.0f / 32.0f), &h);
+    n = k->ok && cseed_k[s].ok && cseed_k[s].sys == sys ? 16 : 64;
+    if (n == 16)
+        st.x = k->x, st.y = k->y, st.z = k->z;
+    else
+        st = ch_start(sys);
+    for (i = 0; i < n * spt; i++) {      /* onto the attractor; u's mean over the last 8 turns */
+        ch_rk2(&c, &st, h);
+        if (i >= (n - 8) * spt)
+            sum += ch_u(&c, st);
+    }
+    thr = sum / (float)(8 * spt);
+    prev = ch_u(&c, st);
+    for (i = 0; i < 4 * spt; i++) {      /* on to a turn's start */
+        ch_rk2(&c, &st, h);
+        u = ch_u(&c, st);
+        if (prev < thr && u >= thr)
+            break;
+        prev = u;
+    }
+    if (ch_bad(&c, st) || !(thr == thr)) /* (not settled: the next try from the start) */
+        st = ch_start(sys), thr = ch_u(&c, st), n = 0;
+    o->x = st.x, o->y = st.y, o->z = st.z, o->thr = thr;
+    o->ok = 1;
+    syn_cseed_i[s] = b;                  /* (published: the render reads the other half from its next note) */
+    cseed_k[s].sys = (int16_t)sys, cseed_k[s].chaos = (int16_t)ch, cseed_k[s].shape = (int16_t)sh;
+    cseed_k[s].ok = (int16_t)(n > 0);
+    cseed_k[s].at = now;
+}
+
+static void orbit_put(float h, float v)  /* a point into the screen's orbit ring */
+{
+    uint32_t w = syn_orbit.w % SYN_ORBIT_N;
+    if (!(h == h) || !(v == v))          /* (an orbit diverging: not a number) */
+        h = v = 0.0f;
+    syn_orbit.h[w] = (int16_t)(int32_t)f_clamp(h * 8192.0f, -32767.0f, 32767.0f);
+    syn_orbit.v[w] = (int16_t)(int32_t)f_clamp(v * 8192.0f, -32767.0f, 32767.0f);
+    syn_orbit.w = w + 1u;
+}
+
+/* no voice sounding: the orbit as the edited values make it, n points more (about 42 a turn, 6 turns on screen) */
+static void chaos_preview(int n)
+{
+    ch_sys_t c;
+    int sys = pv(ES, P_CSYS), ch = pv(ES, P_CCHAOS), sh = pv(ES, P_CSHAPE), i;
+    float view = (float)pv(ES, P_CVIEW) * 0.01f, cv = f_cos_turn(0.25f * view), sv = f_sin_turn(0.25f * view), dt;
+    float p1, p2, p3;
+    ch_setup(&c, sys, (float)ch * 0.001f, (float)sh * 0.01f);
+    dt = c.t0 * (1.0f / 42.0f);
+    if (!cz.ok || cz.sys != sys || cz.chaos != ch || cz.shape != sh || ch_bad(&c, cz.st)) {
+        if (!cz.ok || cz.sys != sys || ch_bad(&c, cz.st))   /* (CHAOS or SHAPE moved: on from where it is) */
+            cz.st = ch_start(sys);
+        float h;
+        int k = ch_steps(&c, dt, &h) * 42 * 24;
+        for (i = 0; i < k; i++)          /* onto the attractor: 24 turns */
+            ch_rk2(&c, &cz.st, h);
+        cz.ok = 1, cz.sys = (int16_t)sys, cz.chaos = (int16_t)ch, cz.shape = (int16_t)sh;
+        n = SYN_ORBIT_N;
+    }
+    for (i = 0; i < n; i++) {
+        float h;
+        int j, k = ch_steps(&c, dt, &h);
+        for (j = 0; j < k; j++)
+            ch_rk2(&c, &cz.st, h);
+        if (ch_bad(&c, cz.st))           /* diverged: from the start next frame */
+            break;
+        ch_proj(&c, cz.st, &p1, &p2, &p3);
+        orbit_put(p1 * cv + p2 * sv, p3);
+    }
+    if (ch_bad(&c, cz.st))
+        cz.ok = 0;
+}
+
+static void draw_attractor(void)
+{
+    static float sc = 0.0f;              /* the drawing's scale (8192ths a pixel), smoothed */
+    const int32_t cx = 120, cy = 62, hw = 112, hh = 56;
+    int32_t i, px = 0, py = 0, on = syn_orbit.on;
+    uint32_t w = syn_orbit.w;
+    float m = 1.0f, s;
+    char t[40], u[16];
+    if (!on)
+        chaos_preview(10);
+    w = syn_orbit.w;
+    for (i = 0; i < SYN_ORBIT_N; i++)
+        m = f_max(m, f_max(f_abs((float)syn_orbit.h[i]) / (float)hw, f_abs((float)syn_orbit.v[i]) / (float)hh));
+    sc = m > sc || sc <= 0.0f ? m : sc * 0.9f + m * 0.1f;
+    s = 1.0f / sc;
+    hline_dotted(cy, 6, C_LINE);
+    vline_dotted(cx, cy - hh, cy + hh, 6, C_LINE);
+    for (i = 0; i < SYN_ORBIT_N; i++) {  /* oldest to newest: the newest half lit */
+        uint32_t k = (w + (uint32_t)i) % SYN_ORBIT_N;
+        int32_t x = cx + (int32_t)((float)syn_orbit.h[k] * s), y = cy - (int32_t)((float)syn_orbit.v[k] * s);
+        if (i)
+            cv_line(px, py, x, y, i < SYN_ORBIT_N / 2 ? C_DIM : on ? C_HI : C_GRAY);
+        px = x;
+        py = y;
+    }
+    if (on)
+        cv_rect(px - 2, py - 2, 5, 5, C_WHITE);
+    t[0] = 0;
+    t_cat(t, SYN_CSYS_NAME[pv(ES, P_CSYS) & 3]);
+    t_cat(t, "   CHAOS ");
+    par_fmt(P_CCHAOS, pv(ES, P_CCHAOS), u);
+    t_cat(t, u);
+    if (!on)
+        t_cat(t, "   PLAY A KEY");
+    cv_text(6, MAIN_H - 22, &FONT_XS, t, C_GRAY);
+}
+
+/* the bifurcation picture's next steps (main loop, while CHAOS's EDIT2 is open): a column a CHAOS value, the orbit
+ * carried on from the column before; 24 turns to settle, then the peaks of p1 over 16 turns. 1: a column finished */
+static int bif_run(uint32_t budget)
+{
+    ch_sys_t c;
+    int sys = pv(ES, P_CSYS), sh = pv(ES, P_CSHAPE), done = 0;
+    uint32_t t0 = plat_ms(), k = 0;
+    if (!cz.bok || cz.bsys != sys || cz.bshape != sh) {   /* a new system or SHAPE: from the start */
+        cz.bok = 1, cz.bsys = (int16_t)sys, cz.bshape = (int16_t)sh, cz.col = 0, cz.bn = 0, cz.npk = 0;
+        cz.bst = ch_start(sys);
+        cz.b1 = cz.b2 = 0.0f;
+        cz.qlo = 254, cz.qhi = 0;
+        __builtin_memset(fz_bif, 255, sizeof fz_bif);
+    }
+    while (cz.col < 240 && k < budget) {
+        float dt, p1, p2, p3;
+        int32_t spt, settle, i;
+        ch_setup(&c, sys, (float)cz.col * (1.0f / 239.0f), (float)sh * 0.01f);
+        spt = 32 * ch_steps(&c, c.t0 * (1.0f / 32.0f), &dt);   /* steps a turn (stable) */
+        settle = (cz.col ? 24 : 64) * spt;
+        for (i = 0; i < 64 && cz.bn < settle + 16 * spt; i++, cz.bn++) {
+            ch_rk2(&c, &cz.bst, dt);
+            if (cz.bn < settle)
+                continue;
+            ch_proj(&c, cz.bst, &p1, &p2, &p3);
+            if (cz.b1 > cz.b2 && cz.b1 >= p1) {   /* a peak */
+                int32_t j;
+                for (j = 0; j < BIF_ROWS - 1; j++)
+                    cz.pk[j] = cz.pk[j + 1];
+                cz.pk[BIF_ROWS - 1] = cz.b1;
+                cz.npk++;
+            }
+            cz.b2 = cz.b1;
+            cz.b1 = p1;
+        }
+        k += (uint32_t)i;
+        if (ch_bad(&c, cz.bst)) {        /* diverged: this column empty, the next from the start */
+            cz.bst = ch_start(sys);
+            cz.npk = 0;
+            cz.bn = settle + 16 * spt;
+        }
+        if (cz.bn >= settle + 16 * spt) { /* the column: its last peaks */
+            int32_t j, n = cz.npk < BIF_ROWS ? cz.npk : BIF_ROWS;
+            for (j = 0; j < BIF_ROWS; j++)
+                fz_bif[cz.col][j] = 255;
+            for (j = 0; j < n; j++) {
+                int q = clampi(iround((cz.pk[BIF_ROWS - 1 - j] + 1.0f) * (254.0f / 3.25f)), 0, 254);
+                fz_bif[cz.col][j] = (uint8_t)q;
+                cz.qlo = (int16_t)(q < cz.qlo ? q : cz.qlo);
+                cz.qhi = (int16_t)(q > cz.qhi ? q : cz.qhi);
+            }
+            cz.col++, cz.bn = 0, cz.npk = 0;
+            done = 1;
+        }
+        if (plat_ms() - t0 >= 3u)
+            break;
+    }
+    return done;
+}
+
+static void draw_bif(void)
+{
+    const int32_t top = 6;
+    int32_t x, j, cur = pv(ES, P_CCHAOS) * 239 / 1000, lo = cz.qlo - 2, span = cz.qhi - cz.qlo + 4;
+    char t[48], u[16];
+    if (span < 16)                       /* (one orbit so far: a line across the middle) */
+        lo -= (16 - span) / 2, span = 16;
+    for (x = 0; x < 240; x++) {
+        if (x >= cz.col) {               /* not worked out yet */
+            if (x % 4 == 0)
+                cv_pset(x, top + BIF_H / 2, C_LINE);
+            continue;
+        }
+        for (j = 0; j < BIF_ROWS; j++)
+            if (fz_bif[x][j] != 255)
+                cv_pset(x, top + (BIF_H - 1) - (fz_bif[x][j] - lo) * (BIF_H - 1) / span, x == cur ? C_WHITE : C_HI);
+    }
+    vline_dotted(cur, top, top + BIF_H, 2, C_WHITE);
+    cv_rect(0, top + BIF_H + 2, 240, 1, C_LINE);
+    if (cz.col < 240)
+        cv_rect(0, top + BIF_H + 2, cz.col, 2, C_AMB);
+    t[0] = 0;
+    t_cat(t, "LOCK ");
+    par_fmt(P_CLOCK, pv(ES, P_CLOCK), u);
+    t_cat(t, u);
+    t_cat(t, "   SYNC ");
+    par_fmt(P_CSYNC, pv(ES, P_CSYNC), u);
+    t_cat(t, u);
+    cv_text(6, MAIN_H - 22, &FONT_XS, t, C_GRAY);
+    cv_text(6, top + BIF_H - 12, &FONT_XS, "ORDER", C_DIM);
+    cv_text(234 - text_w(&FONT_XS, "CHAOS"), top + BIF_H - 12, &FONT_XS, "CHAOS", C_DIM);
+}
+
+/* DRUMS' pages (section 8.6) */
+static uint16_t mix565(uint16_t a, uint16_t b, float t)   /* a to b, t 0..1 */
+{
+    int32_t k = (int32_t)(f_clamp(t, 0.0f, 1.0f) * 32.0f), r, g, bl;
+    r = ((a >> 11) * (32 - k) + (b >> 11) * k) >> 5;
+    g = (((a >> 5) & 63) * (32 - k) + ((b >> 5) & 63) * k) >> 5;
+    bl = ((a & 31) * (32 - k) + (b & 31) * k) >> 5;
+    return (uint16_t)(r << 11 | g << 5 | bl);
+}
+
+/* KIT: the 8 pads, each lit as its drum sounds; the edited one outlined, its TUNE and DECAY as bars */
+static void draw_kit(void)
+{
+    int tr;
+    for (tr = 0; tr < SYN_TRACKS; tr++) {
+        int32_t x = 4 + (tr & 3) * 59, y = 6 + (tr >> 2) * 64, w = 54, h = 58;
+        float l = syn_dst.lvl[tr];
+        uint16_t bg = mix565(C_BLACK, C_HI, l * 0.8f);
+        cv_rect(x, y, w, h, tr == fu.dtrack ? C_WHITE : C_LINE);
+        cv_rect(x + 1, y + 1, w - 2, h - 2, C_BLACK);
+        cv_rect(x + 3, y + 3, w - 6, h - 6, bg);
+        cv_text(x + (w - text_w(&FONT_XS, SYN_TRACK_NAME[tr])) / 2, y + 8, &FONT_XS, SYN_TRACK_NAME[tr],
+                l > 0.4f ? C_BLACK : tr == fu.dtrack ? C_WHITE : C_GRAY);
+        {                                /* TUNE: from the middle, -24..24 semitones */
+            int32_t tu = pv(ES, P_DTUNE0 + tr) * (w / 2 - 6) / 24;
+            cv_rect(tu < 0 ? x + w / 2 + tu : x + w / 2, y + h - 16, (tu < 0 ? -tu : tu) + 1, 3, C_AMB);
+        }
+        cv_rect(x + 6, y + h - 10, (w - 12) * pv(ES, P_DDEC0 + tr) / 100, 3, C_GRAY);
+    }
+    cv_text(6, MAIN_H - 22, &FONT_XS, "KEYS 1-8 THE PADS   9-27 FRACT, PITCHED", C_GRAY);
+}
+
+static const char *const DR_SHORT[SYN_TRACKS] = {"BD", "SD", "CP", "CH", "OH", "TM", "PC", "FR"};
+
+/* MIX: each track's LEVEL as a bar, its PAN as a dot below; DRIVE as the bar's top tick */
+static void draw_dmix(void)
+{
+    const int32_t top = 10, h = 96;
+    int tr;
+    for (tr = 0; tr < SYN_TRACKS; tr++) {
+        int32_t x = 6 + tr * 29, lv = pv(ES, P_DLEV0 + tr) * h / 100, pan = pv(ES, P_DPAN0 + tr);
+        int32_t dr = pv(ES, P_DDRV0 + tr);
+        uint16_t c = tr == fu.dtrack ? C_WHITE : C_HI;
+        float l = syn_dst.lvl[tr];
+        cv_rect(x, top, 22, h, C_LINE);
+        cv_rect(x + 1, top + 1, 20, h - 2, C_BLACK);
+        cv_rect(x + 3, top + h - lv, 16, lv, mix565(c == C_WHITE ? C_GRAY : C_DIM, c, 0.5f + 0.5f * l));
+        if (dr)
+            cv_rect(x + 3, top + h - lv - 3, 16 * dr / 100 + 1, 2, C_AMB);
+        hline_dotted(top + h + 14, 6, C_LINE);
+        cv_rect(x + 11 + pan * 11 / 50 - 2, top + h + 12, 5, 5, c);
+        cv_text(x + (22 - text_w(&FONT_XS, DR_SHORT[tr])) / 2, top + h + 22, &FONT_XS, DR_SHORT[tr],
+                tr == fu.dtrack ? C_WHITE : C_GRAY);
+    }
+}
+
+/* SEQ, SEQ SETTINGS and REC: the 8 tracks' steps as they play (an accent full, a hit smaller), the step playing, the
+ * edited track lit; on REC the cursor; behind a GROOVE track, its window */
+static void draw_grid(int rec)
+{
+    const int32_t top = 14, rh = 15, lx = 54;
+    int n = clampi(pv(ES, P_SSTEPS), 1, SYN_MAX_STEPS), tr, i, cur = syn_st[ed_slot].seq_playing ? syn_st[ed_slot].seq_step : -1;
+    for (tr = 0; tr < SYN_TRACKS; tr++) {
+        int32_t y = top + tr * rh, f = pv(ES, P_DFUNC0 + tr);
+        char u[8];
+        u[0] = (char)"RGE"[f % DF_N];
+        u[1] = 0;
+        cv_text(2, y + 2, &FONT_T, SYN_TRACK_NAME[tr], tr == fu.dtrack ? C_WHITE : C_GRAY);
+        cv_text(lx - 9, y + 2, &FONT_T, u, f == DF_RECORD ? C_DIM : C_AMB);
+        if (tr == fu.dtrack)
+            cv_rect(lx - 1, y, 240 - lx + 1, 1, C_LINE);
+        for (i = 0; i < n; i++) {
+            int32_t xa = lx + i * (240 - lx) / n, xb = lx + (i + 1) * (240 - lx) / n, v = syn_drum[tr][i];
+            int32_t w = xb - xa - 2;
+            uint16_t c = i == cur ? C_WHITE : tr == fu.dtrack ? C_HI : C_AMB;
+            if (f == DF_GROOVE && !rec) {   /* the window at this track's step: how near it is to DENSITY */
+                int32_t g = (dr_gv[tr][drum_at(ES, tr, i)] + 127) * (rh - 4) / 254;
+                cv_rect(xa + 1, y + rh - 2 - g, w, g, C_LINE);
+            }
+            if (v == 2)
+                cv_rect(xa + 1, y + 2, w, rh - 4, c);
+            else if (v == 1)
+                cv_rect(xa + 1 + w / 4, y + 4, w - w / 2 > 1 ? w - w / 2 : 1, rh - 8, c);
+            else if (i % 4 == 0)
+                cv_pset(xa + 1 + w / 2, y + rh / 2, C_DIM);
+            else if (i == cur)
+                cv_pset(xa + 1 + w / 2, y + rh / 2, C_GRAY);
+        }
+    }
+    if (rec) {                           /* the cursor: its column, the edited track's step outlined */
+        int32_t i = fu.rec_cur % n, xa = lx + i * (240 - lx) / n, xb = lx + (i + 1) * (240 - lx) / n;
+        int32_t y = top + fu.dtrack * rh;
+        cv_rect(xa, top - 3, xb - xa - 1, 2, C_WHITE);
+        cv_rect(xa, y, xb - xa - 1, 1, C_WHITE);
+        cv_rect(xa, y + rh - 1, xb - xa - 1, 1, C_WHITE);
+        cv_rect(xa, y, 1, rh, C_WHITE);
+        cv_rect(xb - 2, y, 1, rh, C_WHITE);
+        if (fu.rec_armed) {
+            const char *m = syn_st[ed_slot].seq_playing ? "REC" : "STEP REC";
+            int32_t w = text_w(&FONT_XS, m);
+            cv_rect(236 - w - 12, MAIN_H - 20, 8, 8, RGB(240, 60, 50));
+            cv_text(236 - w, MAIN_H - 22, &FONT_XS, m, C_WHITE);
+        }
+    }
+    {
+        char t[48], u[16];
+        t[0] = 0;
+        t_cat(t, SYN_TRACK_NAME[fu.dtrack]);
+        t_cat(t, ": ");
+        t_cat(t, SYN_DFUNC_NAME[pv(ES, P_DFUNC0 + fu.dtrack) % DF_N]);
+        if (pv(ES, P_DFUNC0 + fu.dtrack) != DF_RECORD) {
+            t_cat(t, " ");
+            par_fmt(P_DDENS0 + fu.dtrack, pv(ES, P_DDENS0 + fu.dtrack), u);
+            t_cat(t, u);
+        }
+        cv_text(6, MAIN_H - 22, &FONT_XS, t, C_GRAY);
+    }
+}
+
 static void draw_main(void)
 {
     int p = fu.page, v = page_view(p);
@@ -3058,8 +4051,8 @@ static void draw_main(void)
     case PG_HOME:
         if (fu.remake) {                 /* SAVE held at power-on */
             text_centre(20, &FONT_M, "REMAKE PRESETS", C_HI);
-            text_centre(52, &FONT_B, "1 TO 32: NEW FACTORY SOUNDS", C_WHITE);
-            text_centre(74, &FONT_S, "33 TO 64 ARE KEPT", C_GRAY);
+            text_centre(52, &FONT_B, "FRACTAL 1-32, OTHERS 1-8", C_WHITE);
+            text_centre(74, &FONT_S, "THE OTHERS ARE KEPT", C_GRAY);
             text_centre(108, &FONT_B, "PRESS SAVE TO REMAKE", C_AMB);
             text_centre(130, &FONT_S, "ANY OTHER BUTTON: KEEP THEM", C_GRAY);
             break;
@@ -3067,7 +4060,12 @@ static void draw_main(void)
         draw_home();
         break;
     case PG_SAVE: draw_save(); break;
-    case PG_REC: draw_rec(); break;
+    case PG_REC:
+        if (eng(ed_slot) == ENG_DRUMS)
+            draw_grid(1);
+        else
+            draw_rec();
+        break;
     case PG_FX1: draw_filter(); break;
     case PG_FX2: draw_delay(); break;
     case PG_FX3: draw_chorus(); break;
@@ -3076,8 +4074,48 @@ static void draw_main(void)
     case PG_ENV2: draw_env(P_E2A, P_E2D, P_E2S, P_E2R); break;
     case PG_GLO1: draw_glo(); break;
     case PG_GLO2: draw_glo2(); break;
-    case PG_MIX: draw_mix(); break;
+    case PG_EDIT1:
+    case PG_EDIT2:
+        if (eng(ed_slot) == ENG_CHAOS) {
+            if (p == PG_EDIT1)
+                draw_attractor();
+            else
+                draw_bif();
+            break;
+        }
+        if (eng(ed_slot) == ENG_DRUMS) {
+            if (p == PG_EDIT1)
+                draw_kit();
+            else
+                draw_dmix();
+            break;
+        }
+        if (v >= 0)
+            draw_view_area(v, 0);
+        break;
+    case PG_MIX:
+        if (eng(ed_slot) == ENG_STRING)
+            draw_strum();
+        else
+            draw_mix();
+        break;
+    case PG_EDIT3:
+    case PG_EDIT4:
+        if (eng(ed_slot) == ENG_STRING) {
+            if (p == PG_EDIT3)
+                draw_string();
+            else
+                draw_body();
+            break;
+        }
+        if (v >= 0)
+            draw_view_area(v, 0);
+        break;
     default:
+        if (eng(ed_slot) == ENG_DRUMS && (p == PG_SEQ || p == PG_SEQ_SET)) {
+            draw_grid(0);
+            break;
+        }
         if (v >= 0)
             draw_view_area(v, p == PG_ARP_SET || p == PG_SEQ_SET || p == PG_LFO1_SET || p == PG_LFO2_SET);
         break;
@@ -3089,7 +4127,7 @@ static void draw_main(void)
 /* control i's place in its range, 0..1 (0: it has none, e.g. a list of names or a SAVE cell) */
 static int ctl_frac(int i, float *f)
 {
-    int c = PG[fu.page].ctl[i], v = page_view(fu.page);
+    int c = pgp(fu.page)->ctl[i], v = page_view(fu.page);
     const fr_view_t *w = v >= 0 ? &ES->view[v] : 0;
     float x;
     if (c >= 0) {
@@ -3140,8 +4178,8 @@ static void draw_foot(void)
     cv_begin(240, FOOT_H, C_BLACK);
     cv_rect(0, 0, 240, 1, C_LINE);
     for (i = 0; i < 4; i++) {
-        int soon = PG[fu.page].ctl[i] == C_SOON, lit = fu.turned_at[i] && now - fu.turned_at[i] < LIT_MS;
-        int id = ctl_id(PG[fu.page].ctl[i], page_view(fu.page)), modded = id >= 0 && mod_routed(ES, id);
+        int soon = pgp(fu.page)->ctl[i] == C_SOON, lit = fu.turned_at[i] && now - fu.turned_at[i] < LIT_MS;
+        int id = ctl_id(pgp(fu.page)->ctl[i], page_view(fu.page)), modded = id >= 0 && mod_routed(ES, id);
         int32_t x = i * 60;
         float f;
         const felucca_font_t *vf;
@@ -3183,13 +4221,16 @@ static void draw_foot(void)
 /* ================================================================ contract */
 static int16_t fz_delay[SYN_DLY_TOTAL] PLAT_POOL;        /* the slots' delay lines: int16 at 22.05 kHz, 743/371 ms */
 static float fz_cho[NSLOTS * SYN_CHO_N] PLAT_POOL;       /* each slot's chorus line: 23 ms */
+static float fz_str[SYN_STR_LINES * SYN_STR_N];         /* STRING's lines: in RAM, the pool is full (section 10) */
 
-static void midi_out_cb(int s, int on, int note, int vel)   /* the render's notes, to USB: slot s on channel s + 1 */
+/* the render's notes, to USB: slot s on channel s + 1 (DRUMS: the General MIDI drum channel, 10) */
+static void midi_out_cb(int s, int on, int note, int vel)
 {
+    uint32_t ch = eng(s) == ENG_DRUMS ? 9u : (uint32_t)s;
     if (on)
-        plat_midi_send(0x09u | (0x90u | (uint32_t)s) << 8 | (uint32_t)note << 16 | (uint32_t)vel << 24, TO_USB);
+        plat_midi_send(0x09u | (0x90u | ch) << 8 | (uint32_t)note << 16 | (uint32_t)vel << 24, TO_USB);
     else
-        plat_midi_send(0x08u | (0x80u | (uint32_t)s) << 8 | (uint32_t)note << 16, TO_USB);
+        plat_midi_send(0x08u | (0x80u | ch) << 8 | (uint32_t)note << 16, TO_USB);
 }
 
 static void midi_in(void)                /* in the render: the packets that came in */
@@ -3199,6 +4240,8 @@ static void midi_in(void)                /* in the render: the packets that came
     while (plat_midi_in(&pkt, &port)) {
         uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, ch = st & 0x0Fu;
         int s = ch < (uint32_t)NSLOTS ? (int)ch : ed_slot;   /* channel n: slot n; the others: the edited slot */
+        if (ch == 9u)                    /* channel 10, the drum channel: the DRUMS slot */
+            s = NSLOTS - 1;
         switch (st & 0xF0u) {
         case 0x90u:                      /* (a note on at velocity 0 is a note off) */
             if (d2)
@@ -3256,6 +4299,10 @@ static void load_all(void)               /* the settings, the names and the slot
     int s, found;
     settings_load();
     found = names_load();
+    for (s = ENG_STRING; s < ENG_N; s++)   /* an engine's banks not there (a first run, or an FM-1 from before its
+                                          * phase): its factory set (a bank saved already is kept) */
+        if (eng_bfound[s] != (1u << NEBANK) - 1u)
+            eng_banks_make(s, ~(uint32_t)eng_bfound[s] & ((1u << NEBANK) - 1u));
     first_run = !found;                  /* no bank at all: make them (app_ui_init). Never over banks that exist */
     if (first_run) {                     /* the slots start on presets 1..4, drawn now as app_ui_init will draw them */
         rng_seed = rng_state = seed_make();
@@ -3290,7 +4337,7 @@ void app_init(void)
     int v, s;
     load_all();
     dst_init(eng(ed_slot));
-    synth_init(fz_delay, fz_cho);
+    synth_init(fz_delay, fz_cho, fz_str);
     for (s = 0; s < NSLOTS; s++) {
         synth_defaults(&syn_par[s]);
         disc_init(&slot[s]);
@@ -3333,7 +4380,7 @@ static void factory_remake(void)
     int b, s;
     cv_begin(240, MAIN_H, C_BLACK);
     text_centre(50, &FONT_M, "MAKING PRESETS", C_HI);
-    text_centre(84, &FONT_S, "1 TO 32", C_GRAY);
+    text_centre(84, &FONT_S, "1 TO 32, OTHERS 1 TO 8", C_GRAY);
     cv_blit(0, MAIN_Y);
     rng_seed = rng_state = seed_make();
     for (b = 0; b < PRE_FACTORY / PRE_PER_BANK; b++) {
@@ -3341,12 +4388,14 @@ static void factory_remake(void)
         bank_write(ENG_FRACTAL, b);
         names_from_bank(ENG_FRACTAL, b);
     }
+    for (b = ENG_STRING; b < ENG_N; b++)   /* the other engines' 1..8 (9..16, the user's, kept) */
+        eng_banks_make(b, (1u << (8 / PRE_PER_BANK)) - 1u);
     for (s = 0; s < NSLOTS; s++)
-        if (eng(s) == ENG_FRACTAL && slot[s].preset >= 1 && slot[s].preset <= PRE_FACTORY && !slot[s].dirty) {
+        if (slot[s].preset <= (eng(s) == ENG_FRACTAL ? PRE_FACTORY : 8) && slot[s].preset >= 1 && !slot[s].dirty) {
             slot_from_preset(s, slot[s].preset);
             slot_loaded(s);
         }
-    app_say("PRESETS 1-32", "REMADE");
+    app_say("FACTORY PRESETS", "REMADE");
 }
 
 void app_ui_init(void)
@@ -3383,6 +4432,11 @@ void app_frame(void)
     mod_frame();
     if (jobs_run(4u))
         fu.redraw |= RD_MAIN;
+    for (s = 0; s < NSLOTS; s++)
+        if (eng(s) == ENG_CHAOS)
+            chaos_seed(s, now);
+    if (fu.page == PG_EDIT2 && eng(ed_slot) == ENG_CHAOS && !job.busy && bif_run(3072u))
+        fu.redraw |= RD_MAIN;            /* CHAOS's bifurcation picture: a few columns more */
     if (job.busy && job.slot == ed_slot && job.view == v)   /* the progress bar */
         fu.redraw |= RD_MAIN;
     if (syn_st[ed_slot].arp_step != fu.last_arp || syn_st[ed_slot].seq_step != fu.last_seq ||
@@ -3390,13 +4444,20 @@ void app_frame(void)
         fu.last_arp = syn_st[ed_slot].arp_step;
         fu.last_seq = syn_st[ed_slot].seq_step;
         fu.last_play = syn_st[ed_slot].seq_playing;
-        if (v == V_ARP || v == V_SEQ)
+        if (v == V_ARP || v == V_SEQ || (fu.page == PG_REC && eng(ed_slot) == ENG_DRUMS))
             fu.redraw |= RD_MAIN;
         fu.redraw |= RD_TOP;
     }
-    for (s = 0; s < NSLOTS; s++)         /* the header's dots: which slots sound */
+    for (s = 0; s < NSLOTS; s++) {       /* the header's dots: which slots sound */
         if (syn_st[s].notes[0] | syn_st[s].notes[1] | syn_st[s].notes[2] | syn_st[s].notes[3])
             snd |= (uint8_t)(1u << s);
+        if (eng(s) == ENG_DRUMS) {       /* (the drums: a drum still ringing) */
+            int tr;
+            for (tr = 0; tr < SYN_TRACKS; tr++)
+                if (syn_dst.lvl[tr] > 0.05f)
+                    snd |= (uint8_t)(1u << s);
+        }
+    }
     if (snd != fu.sounding) {
         fu.sounding = snd;
         fu.redraw |= RD_TOP;
@@ -3413,14 +4474,18 @@ void app_frame(void)
                 fu.redraw |= RD_MAIN;
         }
     }
-    if ((v == V_LFO || v == V_LFO2 || fu.page == PG_MTX || fu.page == PG_HOME) && now - fu.last_anim >= 33u) {
-        fu.last_anim = now;              /* the LFO's dot, the matrix's amounts, the scope: 30 times a second */
+    if ((v == V_LFO || v == V_LFO2 || fu.page == PG_MTX || fu.page == PG_HOME ||
+         (fu.page == PG_EDIT3 && eng(ed_slot) == ENG_STRING) || (fu.page == PG_EDIT1 && eng(ed_slot) == ENG_CHAOS) ||
+         ((fu.page == PG_EDIT1 || fu.page == PG_EDIT2) && eng(ed_slot) == ENG_DRUMS)) &&
+        now - fu.last_anim >= 33u) {
+        fu.last_anim = now;              /* the LFO's dot, the matrix's amounts, the scope, the string, the orbit, the
+                                          * pads: 30 a second */
         fu.redraw |= RD_MAIN;
     }
     if (pv(ES, P_MTX_ON) && now - fu.last_mod >= 50u) {   /* the footer's modulation bars, 20 times a second */
         int k, any = 0;
         for (k = 0; k < 4; k++)
-            any |= ctl_id(PG[fu.page].ctl[k], v) >= 0 && mod_routed(ES, ctl_id(PG[fu.page].ctl[k], v));
+            any |= ctl_id(pgp(fu.page)->ctl[k], v) >= 0 && mod_routed(ES, ctl_id(pgp(fu.page)->ctl[k], v));
         if (any) {
             fu.last_mod = now;
             fu.redraw |= RD_FOOT;
@@ -3580,6 +4645,8 @@ int app_expect(const char *what, int *got)
             ;
     else if (!strncmp(what, "name_", 5) && what[5] >= '0' && what[5] <= '9')   /* name_I: the name's letter I */
         *got = atoi(what + 5) < PRE_NAME ? (int)(unsigned char)ES->name[atoi(what + 5)] : -1;
+    else if (!strcmp(what, "shape_on"))  /* STRING: the render shows a voice's string (EDIT3) */
+        *got = syn_shape.on;
     else if (!strncmp(what, "pname_", 6))    /* pname_N: preset N's name table entry, its first letter */
         *got = (int)(unsigned char)pre_names[(atoi(what + 6) - 1) % NALLPRE][0];
     else if (!strcmp(what, "sv_slot"))
@@ -3673,7 +4740,43 @@ int app_expect(const char *what, int *got)
         *got = fu.remake;
     else if (!strcmp(what, "pview"))     /* the window the page shows (-1: none) */
         *got = page_view(fu.page);
-    else if (!strcmp(what, "names_max")) {   /* the longest name in the name table */
+    else if (!strcmp(what, "dtrack"))    /* DRUMS: the edited track */
+        *got = fu.dtrack;
+    else if (!strncmp(what, "drum_", 5)) {   /* drum_T_S: track T's step S as it plays (0 off, 1 hit, 2 accent) */
+        const char *u = strchr(what + 5, '_');
+        *got = syn_drum[atoi(what + 5) & 7][u ? atoi(u + 1) % SYN_MAX_STEPS : 0];
+    } else if (!strncmp(what, "dpat_", 5)) {   /* dpat_T_S: track T's stored step S */
+        const char *u = strchr(what + 5, '_');
+        *got = drum_get(ES, atoi(what + 5) & 7, u ? atoi(u + 1) % SYN_MAX_STEPS : 0);
+    } else if (!strncmp(what, "dcount_", 7)) {   /* dcount_T: track T's steps that play (of STEPS) */
+        int i, tr = atoi(what + 7) & 7;
+        for (*got = 0, i = 0; i < drum_steps(ES); i++)
+            *got += syn_drum[tr][i] != 0;
+    } else if (!strncmp(what, "dfunc_", 6))   /* dfunc_T: track T's FUNCTION */
+        *got = pv(ES, P_DFUNC0 + (atoi(what + 6) & 7));
+    else if (!strncmp(what, "dhits_", 6))   /* dhits_T: track T's hits since boot */
+        *got = (int)syn_dst.hits[atoi(what + 6) & 7];
+    else if (!strncmp(what, "dlvl_", 5))   /* dlvl_T: track T's level now, x100 */
+        *got = iround(syn_dst.lvl[atoi(what + 5) & 7] * 100.0f);
+    else if (!strcmp(what, "orbit_on"))  /* CHAOS: a voice writes the screen's orbit */
+        *got = syn_orbit.on;
+    else if (!strcmp(what, "orbit_span")) {   /* the orbit's widest extent (8192ths) */
+        int i, lo = 32767, hi = -32767;
+        for (i = 0; i < SYN_ORBIT_N; i++)
+            lo = syn_orbit.h[i] < lo ? syn_orbit.h[i] : lo, hi = syn_orbit.h[i] > hi ? syn_orbit.h[i] : hi;
+        *got = hi - lo;
+    } else if (!strcmp(what, "bif_col"))     /* CHAOS: the bifurcation picture's columns done */
+        *got = cz.col;
+    else if (!strncmp(what, "bif_n_", 6)) {  /* bif_n_X: the picture's peaks in column X (distinct rows) */
+        int x = atoi(what + 6) % 240, j, k, n = 0;
+        for (j = 0; j < BIF_ROWS; j++) {
+            int dup = fz_bif[x][j] == 255;
+            for (k = 0; k < j && !dup; k++)
+                dup = fz_bif[x][k] / 3 == fz_bif[x][j] / 3;
+            n += !dup;
+        }
+        *got = n;
+    } else if (!strcmp(what, "names_max")) {   /* the longest name in the name table */
         int n, i;
         for (*got = 0, n = 0; n < NPRESETS; n++) {
             for (i = 0; i < PRE_NAME && pre_names[n][i]; i++)
