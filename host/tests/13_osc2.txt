@@ -1,14 +1,14 @@
 # Before phase 7: the second oscillator (EDIT3, EDIT4, MIX), the basic shapes, the ARP's order modes, the EDIT key
-# from a window's page, RANDOMIZE leaving the ARP and SEQ alone, 16-letter names, 1-2 matrix rows in the factory
-# presets, and SAVE held at power-on remaking presets 1..32.
-# the factory presets: names of 16 letters at most, 1-2 rows
+# from a window's page, RANDOMIZE leaving the ARP and SEQ alone, 16-letter names, matrix rows in the factory presets,
+# and SAVE held at power-on remaking each slot's presets 1..16 (Appendix F).
+# the factory presets: names of 16 letters at most, a row or two
 expect names_max 16
 atmost rows_max 2
 atleast rows_max 1
-# start on INIT (preset 33): OSC2 a SAW, not heard (MIX 0)
-enc PRESET -32
+# start on INIT (preset 17): OSC2 a SAW, not heard (MIX 0)
+enc PRESET -16
 frames 25
-expect preset 33
+expect preset 17
 expect p127 0
 expect func2 10
 # EDIT always opens OSC1; then EDIT2, EDIT3 (OSC2), EDIT4 (OSC2), MIX
@@ -188,7 +188,7 @@ frames 5
 expect remake 1
 press HOME
 expect remake 0
-# asked again; SAVE remakes presets 1..32
+# asked again; SAVE remakes each slot's presets 1..16 (banks 1-4: objects 2, 10, 18, 26 ..); 17..32 kept
 hold SAVE
 reboot
 frames 5
@@ -201,3 +201,10 @@ expect remake 0
 expect names_max 16
 atmost rows_max 2
 expect saves_2 2
+expect saves_5 2
+expect saves_10 2
+expect saves_18 2
+expect saves_26 2
+expect saves_29 2
+expect saves_6 1
+expect saves_30 1

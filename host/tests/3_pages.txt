@@ -1,6 +1,6 @@
 # The other pages, the scale, the slot's colour, saving and restoring.
-# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
-enc PRESET -32
+# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -16
 frames 25
 frames 10
 press ENV
@@ -22,13 +22,13 @@ expect p38 1
 frames 5
 shot fx_delay
 press GLO
-expect page 22
+expect page 29
 enc K1 4
 enc K2 2
 frames 5
 shot glo_lydian_d
 press GLO
-expect page 23
+expect page 30
 enc K4 1
 expect theme 4
 frames 5

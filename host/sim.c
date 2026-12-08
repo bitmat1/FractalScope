@@ -32,7 +32,7 @@ static uint64_t sim_samples;             /* audio frames since the start: the cl
 static uint32_t sim_btn, sim_keys, sim_vel[NKEYS], sim_press[NKEYS];
 static int32_t sim_enc[NE];
 static uint32_t midi_q[64], midi_qn;
-#define SIM_OBJS 32                      /* store objects the harness keeps (the device: APP_STORE_MAP's) */
+#define SIM_OBJS 40                      /* store objects the harness keeps (the device: APP_STORE_MAP's) */
 static uint8_t store[SIM_OBJS][PLAT_STORE_MAX];
 static int store_len[SIM_OBJS];          /* -1: never written (main sets it) */
 static uint32_t store_saves[SIM_OBJS];
@@ -164,9 +164,10 @@ static uint16_t pal[5];
 static void palette_set(uint32_t i) { memcpy(pal, PALETTES[i % NPALETTES].c, sizeof pal); }
 
 static uint16_t fb[240 * 240];
-#define CV_MAX (240u * 164u)
+#define CV_MAX APP_CANVAS_PX             /* as gfx.c has it */
 static uint16_t cv_px[CV_MAX];
 static uint32_t cv_w, cv_h, cv_cuts;
+static int32_t cv_oy;                    /* rows drawn shifted by this (gfx.c's: a canvas drawn in bands) */
 
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
 {
@@ -184,6 +185,7 @@ static void cv_begin(uint32_t w, uint32_t h, uint16_t bg)
     }
     cv_w = w;
     cv_h = h;
+    cv_oy = 0;
     for (i = 0; i < w * h; i++)
         cv_px[i] = bg;
 }
@@ -196,6 +198,7 @@ static void cv_blit(uint32_t x, uint32_t y)
 }
 static inline void cv_pset(int32_t x, int32_t y, uint16_t c)
 {
+    y += cv_oy;
     if ((uint32_t)x < cv_w && (uint32_t)y < cv_h)
         cv_px[(uint32_t)y * cv_w + (uint32_t)x] = c;
 }
@@ -241,7 +244,7 @@ static int32_t cv_text(int32_t x, int32_t y, const felucca_font_t *f, const char
         for (j = 0; j < f->h; j++)
             for (i = 0; i < f->w[gi]; i++) {
                 uint32_t a = f->alpha[f->off[gi] + j * f->w[gi] + i];
-                int32_t px = x - f->pad + (int32_t)i, py = y + (int32_t)j;
+                int32_t px = x - f->pad + (int32_t)i, py = y + (int32_t)j + cv_oy;
                 if (a && (uint32_t)px < cv_w && (uint32_t)py < cv_h)
                     cv_px[py * (int32_t)cv_w + px] = blend(cv_px[py * (int32_t)cv_w + px], c, a);
             }

@@ -1,34 +1,38 @@
-# Phase 7c (docs/PLAN-V2.md section 8.5): CHAOS, slot 3. A strange attractor's orbit as the waveform, a turn a period,
-# its step trimmed to the note (LOCK). Its factory presets, EDIT1 ATTRACTOR (the orbit, live) and EDIT2 ORBIT (the
-# bifurcation picture), and recordings for host/chaos_check.py: the pitch at low CHAOS, a period doubling an octave
-# down, LFO1 sweeping CHAOS (never silent, never NaN), SYNC repeating the orbit.
+# Appendix F (docs/PLAN-V2.md): the attractor layer (section 8.5), here in slot 3, whose factory sounds lead with it.
+# A strange attractor's orbit as a waveform, a turn a period, its step trimmed to the note (LOCK). The factory
+# presets, EDIT11 ATTRACTOR (the orbit, live) and EDIT12 ORBIT (the bifurcation picture), and recordings for
+# host/chaos_check.py: the pitch at low CHAOS, a period doubling an octave down, LFO1 sweeping CHAOS (never silent,
+# never NaN), SYNC repeating the orbit. Presets 1..8 play the attractor alone (LAYERS: FRACTAL 0, CHAOS 100).
 frames 10
 enc ALGO 2
 expect slot 2
-expect engine 2
-expect n_pre 16
-# its factory set, made because the store had no CHAOS bank: 1 ROSSLER TONE .. 8 STRANGE BELL, then INIT
+expect engine 0
+expect n_pre 32
+# its factory set, made because the store had no bank: 1 ROSSLER TONE .. 16 DOUBLE SCROLL, then INIT (objects 18..25)
 expect preset 1
-expect pname_81 82
-expect pname_88 83
-expect pname_89 73
-expect saves_22 1
+expect pname_65 82
+expect pname_72 83
+expect pname_81 73
+expect saves_18 1
 expect saves_25 1
 expect rows 0
+expect p226 0
+expect p228 100
 frames 20
 shot chaos_home
-# EDIT1: no voice: the orbit as the values make it (a preview); a voice: its own orbit
+# EDIT11: no voice: the orbit as the values make it (a preview); a voice: its own orbit
 press EDIT
-expect page 17
+enc SELECT 10 slow
+expect page 27
 frames 10
 expect orbit_on 0
 atleast orbit_span 2000
-shot chaos_edit1_idle
+shot chaos_edit11_idle
 key 7 down 100
 frames 30
 expect orbit_on 1
 atleast orbit_span 2000
-shot chaos_edit1
+shot chaos_edit11
 key 7 up
 frames 60
 expect orbit_on 0
@@ -115,10 +119,10 @@ frames 50
 key 7 up
 frames 20
 recstop 0.005
-# EDIT2: the bifurcation picture, worked out while the page is open
+# EDIT12: the bifurcation picture, worked out while the page is open
 press EDIT
 frames 2
-expect page 18
+expect page 28
 enc K2 -4
 expect p151 0
 rec ch_free
@@ -131,27 +135,27 @@ frames 700
 expect bif_col 240
 expect bif_n_8 1
 atleast bif_n_230 5
-shot chaos_edit2_bif
+shot chaos_edit12_bif
 # a new SYSTEM: the picture starts again
-press EDIT
+enc SELECT -1 slow
 enc K1 1
 expect p146 1
-press EDIT
+enc SELECT 1 slow
 frames 3
 atmost bif_col 120
 frames 700
 expect bif_col 240
-shot chaos_edit2_lorenz
-press EDIT
+shot chaos_edit12_lorenz
+enc SELECT -1 slow
 frames 5
-shot chaos_edit1_lorenz
+shot chaos_edit11_lorenz
 # every system sounds at every CHAOS: SYSTEM 0..3, CHAOS 0 and 1000, a held note each (on 1 ROSSLER TONE)
 enc PRESET -7
 frames 2
 enc PRESET -7
 frames 40
 expect preset 1
-expect page 17
+expect page 27
 expect p146 0
 enc K2 -100
 rec ch_r0

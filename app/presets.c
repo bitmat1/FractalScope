@@ -3,7 +3,7 @@
 #include "presets.h"
 #include "dsp/fmath.h"
 
-_Static_assert(sizeof(preset_t) == 740u, "the stored preset's layout");
+_Static_assert(sizeof(preset_t) == 820u, "the stored preset's layout");
 _Static_assert(sizeof(preset_t) <= 900u, "a preset fits its budget (section 5.1)");
 _Static_assert(sizeof(bank_t) <= 3840u, "a bank fits a store object (PLAT_STORE_MAX)");
 _Static_assert(NPARAM <= PRE_V2, "a preset has room for every registry value, and OSC2's window after them");
@@ -11,7 +11,7 @@ _Static_assert(PRE_V2 * 2 + PRE_VIEW_B <= PRE_MAXVALS * 2, "OSC2's window fits i
 _Static_assert(sizeof(fr_view_t) == PRE_VIEW_B, "a window fills its place in the preset");
 
 /* the 32 factory names (section 5.3), in order */
-static const char *const PUN[PRE_FACTORY] = {
+static const char *const PUN[32] = {   /* v2 phase 2..7 FRACTAL factory names (pre_name_fix) */
     "MANDEL MADNESS", "FRACTAL FUN", "JULIA JAMS", "JULIA SET MATCH", "BURNIN' SHIP", "STAIRS TO CANTOR",
     "CANTOR SING", "TAKAGI ME HOME", "BLANCMANGE TRIO", "RIEMANN IN BLACK", "RIEMANN SUMTHING", "WEIERD SCIENCE",
     "STRASSE PARTY", "SELF SIMILARITEA", "ITERATE & GREAT", "TIME TO ESCAPE", "INFINITE ZOOMBA", "ZOOM WITH A VIEW",
@@ -219,7 +219,7 @@ void pre_seal(preset_t *p)
 
 int pre_ok(const preset_t *p)
 {
-    return p->magic == PRE_MAGIC && p->version >= 1u && p->version <= PRE_VERSION && p->nvals >= 1u &&
+    return p->magic == PRE_MAGIC && p->version == PRE_VERSION && p->nvals >= 1u &&   /* (1-3: another layout) */
            p->nvals <= PRE_MAXVALS && p->crc == pre_crc(p);
 }
 
@@ -267,18 +267,13 @@ static int seq_part(int id)             /* a value of the ARP, SEQ or REC (RANDO
            (g[0] == 'R' && g[1] == 'E' && g[2] == 'C');
 }
 
-/* value id is drawn for a preset of engine e: STRING's pages (and STRUM) only for STRING, OSC2's and MIX's only for FRACTAL (so
- * FRACTAL's draw is as it was before STRING) */
+/* value id is drawn for a preset of engine e: the drums' values for DRUMS, the layers' (oscillators, string,
+ * attractor: par_layer_page) for FRACTAL (Appendix F) */
 static int pre_drawn(int id, int e)
 {
-    const char *g = REG[id].page;
     if (P_IS_DRUM(id))
         return e == ENG_DRUMS;
-    if (t_eq(g, "ATTRACTOR") || t_eq(g, "ORBIT"))
-        return e == ENG_CHAOS;
-    if (t_eq(g, "EXCITE") || t_eq(g, "STRING") || t_eq(g, "BODY") || t_eq(g, "STRUM"))
-        return e == ENG_STRING;
-    if (t_eq(g, "OSC2") || t_eq(g, "MIX") || id == P_WARP)
+    if (par_layer_page(REG[id].page) || id == P_WARP)
         return e == ENG_FRACTAL;
     return 1;
 }
@@ -333,12 +328,3 @@ void pre_randomize(preset_t *p, uint32_t *rng, int sound)
     pre_seal(p);
 }
 
-void pre_factory(preset_t *p, int n, uint32_t *rng)
-{
-    pre_init(p);
-    if (n < PRE_FACTORY) {
-        pre_name(p, PUN[n]);
-        pre_randomize(p, rng, 0);
-    }
-    pre_seal(p);
-}

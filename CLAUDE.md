@@ -24,8 +24,12 @@ onto a fractal function is the oscillator's waveform. It is an app for
   Strong with a fractal pluck, EDIT1–EDIT5, the owner's strum for the ARP and SEQ on EDIT5), **P7c CHAOS** (strange
   attractors played in tune, the live orbit and the bifurcation picture) and **P7d DRUMS** (8 synthesized drums, the
   8-track grid with RECORD/GROOVE/EUCLID tracks, step and real-time recording) are built and wait for the owner's
-  report. P7e's host side (19_together, level_check) is done; its CPU and by-ear parts wait for the owner's FM-1. P8 (README for v2, words, screenshots, fm1.toml) is done, except the `15_smooth` test. Memory is very tight: ~9 KB of pool (the build
-  wants 8 KB spare) and ~4 KB of RAM left; free RAM before adding anything (plan section 10). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
+  report. P7e's host side (19_together, level_check) is done; its CPU and by-ear parts wait for the owner's FM-1. P8 (README for v2, words, screenshots, fm1.toml) is done, except the `15_smooth` test. The owner's fifth request
+  (**Appendix F**, P7f) is built and waits for their report: slots 1–3 now run **one engine**, FRACTAL, whose voices
+  carry the string and the attractor as **layers** beside the oscillators (EDIT6 LAYERS .. EDIT12 ORBIT, 31 pages in
+  the ring); DRUMS gained SHAPE and COLOR pages (six values per drum); every slot has 32 presets (16 factory, 16
+  INIT, banks in objects 2–33). Memory is tight: ~10.5 KB of pool (the build wants 8 KB spare) and ~7 KB of RAM
+  left; free memory before adding anything (plan section 10 and Appendix F.5). Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
   - the decisions and open questions
@@ -43,8 +47,8 @@ onto a fractal function is the oscillator's waveform. It is an app for
 | `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the factory names and the random draw (first run and RANDOMIZE). Included by `app.c`. |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
 | `app/dsp/fractal.[ch]` | The 8 fractal functions and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
-| `app/dsp/chaos.h` | CHAOS's four strange attractors (header only: the voices and the screen's pictures integrate the same flows) |
-| `app/dsp/synth.[ch]` | Voices, mip-mapped tables (crossfaded on a swap), two ADSRs, SVF filter types, two LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, chorus, int16 delay. Runs in the audio interrupt. |
+| `app/dsp/chaos.h` | The four strange attractors (header only: the voices and the screen's pictures integrate the same flows) |
+| `app/dsp/synth.[ch]` | Voices with three layers (oscillators, int16 string line, attractor) and the drums, mip-mapped tables (crossfaded on a swap), two ADSRs, SVF filter types, two LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, chorus, int16 delay. Runs in the audio interrupt. |
 | `app/dsp/music.[ch]` | Scales, quantising, ARP note choice, SEQ generation |
 | `app/dsp/fmath.h` | Freestanding float maths (the device has no libm): sin, exp2, log2, pow, tan, soft clip, hash |
 | `app/fm1.toml` | fm1-base build settings (`o2 = ["dsp/*.c"]`: the DSP compiles at -O2 outside the unity build) |
@@ -101,7 +105,8 @@ base/tools/setup_toolchain.sh        # once: JieLi toolchain + AC79 SDK files in
    - at most 3,840 bytes per object (`PLAT_STORE_MAX`)
    - each object has an A/B sector pair at its `APP_STORE_MAP` offset, in the data area 0x97000..0xDFFFF
    - **object numbers are stored in flash, so never renumber them**: `OBJ_SETTINGS = 0`, `OBJ_PANEL` is the
-     platform's, `OBJ_BANK0..OBJ_BANK0 + 15` (2..17) the preset banks at 0xBC000..0xDBFFF
+     platform's, objects 2..33 the preset banks, 8 per slot (`bank_obj`: 2..17 at 0xBC000..0xDBFFF, 18..29 at
+     0xA4000..0xBBFFF, 30..33 at 0x9C000..0xA3FFF)
    - an erase silences the sound for 8–17 ms unless `FM1B_ERASE_SLICED` is set
    - stored layouts carry a magic and a size, and must load older versions or ignore them safely
 7. **Screen:** 240×240 RGB565. The canvas API is `cv_*` from fm1-base. Fonts: `FONT_T/XS/S/B/M/L`. The layout is a top

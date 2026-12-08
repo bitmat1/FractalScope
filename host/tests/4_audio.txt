@@ -1,7 +1,7 @@
 # A clean oscillator (filter open, no envelope on it, no drive, LFO or delay) for the pitch and aliasing checks
 # (host/audio_check.py reads the recordings). The delay is off and the matrix has no rows already (INIT).
-# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
-enc PRESET -32
+# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -16
 frames 25
 frames 5
 press FX

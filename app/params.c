@@ -11,6 +11,7 @@ static const char *const OFF_ON[] = {"OFF", "ON"};
 static const char *const FTYPE_NAME[] = {"LOW", "HIGH", "BAND", "NOTCH", "PEAK", "LOW24"};
 static const char *const CTYPE_NAME[] = {"CHORUS", "FLANGER"};
 static const char *const RETRIG_NAME[] = {"FREE", "NOTE", "FIRST"};
+static const char *const EXC_NAME[] = {"OSC1", "OSC2"};   /* P_SEXC: the window that plucks the string */
 static const char *const SSRC_NAME[] = {"WINDOW", "RECORD"};   /* P_SSRC: shown as the SEQ window's FUNCTION */
 #define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
@@ -128,7 +129,7 @@ const param_t REG[NPARAM] = {
     R(P_SDAMP, "DAMP", "STRING", 0, 100, 40, 5, 85, 8, F_PCT, MOD_V, SC_PRESET, 0),
     R(P_SPOS, "POSITION", "STRING", 0, 100, 25, 5, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_SSTIFF, "STIFF", "STRING", 0, 100, 0, 0, 30, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_SNOISE, "NOISE", "EXCITE", 0, 100, 10, 0, 50, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_SNOISE, "NOISE", "TUNE", 0, 100, 10, 0, 50, 8, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_SBOW, "BOW", "BODY", 0, 100, 0, NR, 8, F_PCT, MOD_V, SC_PRESET, 0),
     R(P_SBODY, "BODY", "BODY", 0, 100, 30, 0, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_SSIZE, "SIZE", "BODY", 0, 100, 50, 0, 100, 8, F_PCT, MOD_S, SC_PRESET, 0),
@@ -219,6 +220,63 @@ const param_t REG[NPARAM] = {
     R(P_DROT0 + 5, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 6, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 7, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
+    /* Appendix F: the layers of slots 1-3's voices */
+    R(P_LFRAC, "FRACTAL", "LAYERS", 0, 100, 100, 40, 100, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_LSTR, "STRING", "LAYERS", 0, 100, 0, 0, 80, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_LCHA, "CHAOS", "LAYERS", 0, 100, 0, 0, 70, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_FEED, "FEED", "LAYERS", 0, 100, 0, 0, 40, 8, F_PCT, MOD_V, SC_PRESET, 0),
+    R(P_STRSEMI, "STR PITCH", "TUNE", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),
+    R(P_CHASEMI, "CHA PITCH", "TUNE", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),
+    R(P_SEXC, "EXCITE", "TUNE", 0, 1, 0, 0, 1, 1, F_LIST, MOD_NONE, SC_PRESET, EXC_NAME),
+    /* Appendix F: DRUMS, each track's SHAPE and COLOR (bipolar ones: 0 is the sound as phase 7d made it) */
+    R(P_DSWP0 + 0, "SWEEP", "KICK", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 1, "SWEEP", "SNARE", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 2, "SWEEP", "CLAP", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 3, "SWEEP", "C-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 4, "SWEEP", "O-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 5, "SWEEP", "TOM", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 6, "SWEEP", "PERC", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSWP0 + 7, "SWEEP", "FRACTAL", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 0, "BEND", "KICK", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 1, "BEND", "SNARE", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 2, "BEND", "CLAP", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 3, "BEND", "C-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 4, "BEND", "O-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 5, "BEND", "TOM", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 6, "BEND", "PERC", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DBEND0 + 7, "BEND", "FRACTAL", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 0, "SNAP", "KICK", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 1, "SNAP", "SNARE", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 2, "SNAP", "CLAP", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 3, "SNAP", "C-HAT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 4, "SNAP", "O-HAT", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 5, "SNAP", "TOM", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 6, "SNAP", "PERC", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DSNAP0 + 7, "SNAP", "FRACTAL", 0, 100, 0, 0, 40, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 0, "NOISE", "KICK", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 1, "NOISE", "SNARE", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 2, "NOISE", "CLAP", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 3, "NOISE", "C-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 4, "NOISE", "O-HAT", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 5, "NOISE", "TOM", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 6, "NOISE", "PERC", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DNOIS0 + 7, "NOISE", "FRACTAL", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 0, "ATTACK", "KICK", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 1, "ATTACK", "SNARE", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 2, "ATTACK", "CLAP", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 3, "ATTACK", "C-HAT", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 4, "ATTACK", "O-HAT", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 5, "ATTACK", "TOM", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 6, "ATTACK", "PERC", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DATK0 + 7, "ATTACK", "FRACTAL", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 0, "VELO", "KICK", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 1, "VELO", "SNARE", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 2, "VELO", "CLAP", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 3, "VELO", "C-HAT", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 4, "VELO", "O-HAT", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 5, "VELO", "TOM", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 6, "VELO", "PERC", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DVEL0 + 7, "VELO", "FRACTAL", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
 };
 #undef R
 #undef NR
@@ -262,6 +320,13 @@ static int t_eq(const char *a, const char *b)
     while (*a && *a == *b)
         a++, b++;
     return *a == *b;
+}
+
+/* a page of FRACTAL's own values (slots 1-3, Appendix F): the oscillators, the layers, the string, the attractor */
+static int par_layer_page(const char *g)
+{
+    return t_eq(g, "OSC") || t_eq(g, "OSC2") || t_eq(g, "MIX") || t_eq(g, "LAYERS") || t_eq(g, "TUNE") ||
+           t_eq(g, "STRING") || t_eq(g, "BODY") || t_eq(g, "STRUM") || t_eq(g, "ATTRACTOR") || t_eq(g, "ORBIT");
 }
 
 static void t_fix(char *b, float v, int dec, int sign)   /* fixed point, dec decimals */

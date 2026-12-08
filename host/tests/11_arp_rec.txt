@@ -1,7 +1,7 @@
 # v2 phase 5: the ARP plays only the pressed notes (docs/PLAN-V2.md section 6.9), REC records over the sequence (6.10).
 # The notes are checked in the MIDI out log. Keys: key 0 = F3 (53); C4 = key 7, E4 = key 11, G4 = key 14.
-# start on INIT (preset 33)
-enc PRESET -32
+# start on INIT (preset 17)
+enc PRESET -16
 frames 25
 frames 5
 # ARP on, its window page

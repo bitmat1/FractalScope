@@ -1,8 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* The sound engine: NSLOTS running instruments ("slots"), each its own engine (docs/PLAN-V2.md section 8: FRACTAL,
- * STRING, CHAOS, DRUMS), with its fractal LFOs, clock-stepped arpeggiator and sequencer, matrix, drive, chorus and
- * delay. FRACTAL's voices (each a mip-mapped fractal wavetable, an ADSR and a state-variable filter) are a pool that
- * plays for the FRACTAL slot. One clock (tempo, swing) for every slot.
+/* The sound engine: NSLOTS running instruments ("slots"), each with its fractal LFOs, clock-stepped arpeggiator and
+ * sequencer, matrix, drive, chorus and delay. Slots 1-3 run one engine (docs/PLAN-V2.md Appendix F): FRACTAL, whose
+ * voices have three layers, two mip-mapped fractal wavetables, a Karplus-Strong string and a strange attractor, then
+ * an ADSR and a state-variable filter. Slot 4 runs DRUMS. The voices are a pool that plays for any slot. One clock
+ * (tempo, swing) for every slot.
  *
  * Threading: synth_render runs in the audio interrupt. The main loop writes syn_par[slot] and syn_clk (whole 32-bit
  * fields), publishes tables by swapping a pointer (syn_set_osc, syn_set_lfo), writes the patterns (syn_pat[slot]), and
@@ -13,7 +14,9 @@
 
 #define SYN_SR 44100.0f
 #define NSLOTS 4                       /* running slots, one engine each; everything per slot is indexed [NSLOTS] */
-/* the engines (section 8.1), and the slot each one is: fixed (Q15). Stored in presets (P_ENGINE): never renumber */
+/* the engines (section 8.1), and the slot each one is: fixed (Q15). Stored in presets (P_ENGINE): never renumber.
+ * Since Appendix F slots 1-3 all run FRACTAL (with STRING and CHAOS as its layers); STRING and CHAOS remain only as
+ * numbers that old presets carry */
 enum { ENG_FRACTAL, ENG_STRING, ENG_CHAOS, ENG_DRUMS, ENG_N };
 extern const uint8_t SYN_ENGINE[NSLOTS];  /* slot -> ENG_* */
 extern const char *const SYN_ENGINE_NAME[ENG_N];
@@ -24,6 +27,12 @@ int syn_engine_live(int engine);          /* its voices are built (all four sinc
 #define SYN_MIP_SIZE 2042              /* the levels (2040 floats), then the fundamental's cos and sin parts */
 #define SYN_MIP_TAG SYN_MIP_SIZE       /* then the table's phase tag: turns, 0..1 (see syn_set_osc) */
 #define SYN_MIP_ALLOC (SYN_MIP_SIZE + 2)   /* a table buffer's floats */
+/* Slots 2 and 3 have half-size tables (the pool: Appendix F): 512 points, their levels laid out as the big table's
+ * from its second level on, so a small table is a big one with its first SYN_TABLE floats cut off. SYN_TAB_BASE:
+ * each slot's cut (0: a big table) */
+#define SYN_SMALL 512
+#define SYN_MIP_SMALL (SYN_MIP_ALLOC - SYN_TABLE)   /* a small table buffer's floats */
+extern const uint16_t SYN_TAB_BASE[NSLOTS];
 #define SYN_LFO_N 256
 #define SYN_CHUNK 32                   /* control rate: modulation, clock and envelopes' coefficients */
 #define SYN_MAX_STEPS 32
@@ -65,6 +74,7 @@ enum { MD_NONE,
        MD_E2A, MD_E2D, MD_E2S, MD_E2R, MD_GLIDE, MD_MIX, MD_PITCH2,
        MD_SDECAY, MD_SDAMP, MD_SSTIFF, MD_SBOW,                                    /* STRING's (V) */
        MD_CCHAOS, MD_CSHAPE, MD_CVIEW, MD_CFOLD,                                   /* CHAOS's (V) */
+       MD_LFRAC, MD_LSTR, MD_LCHA, MD_FEED,                                        /* the layers (V) */
        MD_S0,                                                                    /* S from here */
        MD_LEVEL = MD_S0, MD_PAN, MD_DRIVE, MD_DTIME, MD_DFB, MD_DMIX, MD_CRATE, MD_CDEPTH, MD_CMIX,
        MD_L1RATE, MD_L2RATE, MD_L1PH, MD_L2PH, MD_AGATE, MD_SGATE,
@@ -143,10 +153,19 @@ typedef struct {                       /* one slot's sound: written by the main 
     float cha_lock;                    /* 0..1: how hard each voice's turns are held to the note's period */
     int32_t cha_sync;                  /* 0: free; n: the orbit starts again from its seed every n turns */
     float cha_fold, cha_drift;         /* wavefolding 0..1; CHAOS wandering slowly in each voice, 0..1 */
+    /* the layers of slots 1-3's voices (Appendix F) */
+    float lay_frac, lay_str, lay_cha;  /* each layer's level, 0..1 */
+    float feed;                        /* 0..1: the fractal and chaos layers into the string (bowed by them) */
+    float str_semi, cha_semi;          /* the string's and the attractor's pitch from the note's, semitones */
+    int32_t str_exc;                   /* the window that plucks the string: 0 OSC1, 1 OSC2 */
     /* DRUMS (docs/PLAN-V2.md section 8.6), each track */
     float dr_tune[SYN_TRACKS];         /* semitones from the track's own pitch */
     float dr_dec[SYN_TRACKS], dr_tone[SYN_TRACKS];   /* 0..1: the decay (each track its own span), its character */
     float dr_lev[SYN_TRACKS], dr_pan[SYN_TRACKS], dr_drive[SYN_TRACKS];   /* 0..1; -1..1; 0..1 */
+    /* (Appendix F) SHAPE and COLOR, as the knobs have them (bytes: RAM): SWEEP, BEND -50..50 (0: as before), SNAP
+     * 0..100, NOISE -50..50, ATTACK 0..100 (0..50 ms), VELO 0..100 (velocity's share of the level) */
+    int8_t dr_swp[SYN_TRACKS], dr_bend[SYN_TRACKS], dr_snap[SYN_TRACKS];
+    int8_t dr_nois[SYN_TRACKS], dr_atk[SYN_TRACKS], dr_vel[SYN_TRACKS];
 } syn_params_t;
 
 typedef struct {                       /* the generated parts' patterns (main loop -> render) */
@@ -173,8 +192,10 @@ typedef struct {                       /* one slot, render -> screen */
     float depth[SYN_ROWS];             /* each row's depth now (rows modulate rows) */
 } syn_status_t;
 
+/* the slot whose newest voice draws the screen's string and orbit (the main loop's edited slot) */
+extern volatile int32_t syn_view_slot;
 #define SYN_SHAPE_N 64                 /* STRING: the newest voice's string, as the screen draws it */
-typedef struct {                       /* the STRING slot's newest voice, render -> screen, every block */
+typedef struct {                       /* syn_view_slot's newest voice, render -> screen, every block */
     float y[SYN_SHAPE_N];              /* the string's displacement along its length (one period of the line) */
     int32_t on;                        /* a voice sounds */
     float period;                      /* its loop in samples */
@@ -221,12 +242,13 @@ extern volatile syn_info_t syn_info;
 #define SYN_DLY_TOTAL (SYN_DLY_N + (NSLOTS - 1u) * SYN_DLY_N2)
 float syn_dly_max(int slot);           /* the slot's longest delay, seconds */
 #define SYN_CHO_N 1024u                /* a slot's chorus line: float at 44.1 kHz, 23 ms */
-#define SYN_STR_LINES 6                /* STRING's voices: one string line each (voices 0..5 of the pool) */
-#define SYN_STR_N 1024u                /* a line's floats: one period down to 43 Hz (lower: an octave up) */
+#define SYN_STR_LINES 6                /* the voices with a string line (0..5 of the pool): a slot whose string layer
+                                          sounds plays on them only */
+#define SYN_STR_N 1024u                /* a line's samples (int16): one period down to 43 Hz (lower: an octave up) */
 #define SYN_EXC_N 256u                 /* the EXCITE window's table (syn_set_exc) */
 /* delay_buf: SYN_DLY_TOTAL int16 (slot 1's line, then the others'); cho_buf: NSLOTS lines of SYN_CHO_N floats;
- * str_buf: SYN_STR_LINES lines of SYN_STR_N floats */
-void synth_init(int16_t *delay_buf, float *cho_buf, float *str_buf);
+ * str_buf: SYN_STR_LINES lines of SYN_STR_N int16 */
+void synth_init(int16_t *delay_buf, float *cho_buf, int16_t *str_buf);
 void synth_defaults(syn_params_t *p);
 void synth_render(int32_t *lr, uint32_t n, float gain);   /* gain: full scale of the 24-bit output */
 /* main loop only; 0 = the ring was full. type < 64, slot < NSLOTS, a 16 bits, b 8 bits */
@@ -243,8 +265,10 @@ void synth_shed(void);                                    /* the render ran late
 void syn_set_osc(int slot, int osc, const float *mip);    /* osc: 0 OSC1, 1 OSC2 */
 int syn_osc_uses(int slot, int osc, const float *mip);    /* 1: published, playing, or fading out */
 void syn_set_lfo(int slot, int which, const float *tab);  /* LFO1 (0) or LFO2 (1): SYN_LFO_N floats, or 0 */
-void syn_set_exc(int slot, const float *tab);  /* STRING's EXCITE window, DRUMS' GROOVE (its FRACTAL track's tone):
-                                                  SYN_EXC_N floats, no DC, or 0 */
-/* the mip-map: src (SYN_TABLE samples, any DC) into dst (SYN_MIP_SIZE), the DC taken off */
-void syn_build_mip(float *dst, const float *src, float dc);
+void syn_set_exc(int slot, const float *tab);  /* DRUMS' GROOVE (its FRACTAL track's tone): SYN_EXC_N floats, no DC,
+                                                  or 0 */
+/* the mip-map: src (SYN_TABLE samples, or SYN_SMALL for base SYN_TABLE: a small table; any DC) into dst
+ * (SYN_MIP_ALLOC floats, or SYN_MIP_SMALL), the DC taken off; the tag goes at mip_tag(dst, base) */
+void syn_build_mip(float *dst, const float *src, float dc, uint32_t base);
+static inline float *syn_mip_tag(float *mip, uint32_t base) { return mip + SYN_MIP_TAG - base; }
 extern void (*syn_midi_out)(int slot, int on, int note, int vel);   /* called from the render for every note it plays */

@@ -42,22 +42,35 @@ enum {                                   /* the registry IDs: never renumber */
     P_OMIX, P_OMODE, P_O2SEMI, P_O2DET,  /* the MIX page: how much OSC2, how (OM_*), its pitch and detune */
     /* before phase 7: the SEQ's FUNCTION is RECORD (the recorded steps play) or the window's function (all GEN) */
     P_SSRC,
-    /* phase 7a: the engine a preset is for (ENG_*; slot n always runs one engine, synth.h SYN_ENGINE) */
+    /* phase 7a: the engine a preset is for (ENG_*; slot n always runs one engine, synth.h SYN_ENGINE: since Appendix F
+     * ENG_FRACTAL in slots 1-3, ENG_DRUMS in slot 4; ENG_STRING and ENG_CHAOS are no slot's) */
     P_ENGINE,
-    /* phase 7b: STRING (docs/PLAN-V2.md section 8.4); its EXCITE window is the preset's OSC window (P_WIN(PW_OSC, f)) */
-    P_SDECAY, P_SDAMP, P_SPOS, P_SSTIFF,   /* EDIT3 STRING */
-    P_SNOISE,                            /* EDIT2: noise in the pluck */
-    P_SBOW, P_SBODY, P_SSIZE, P_SSPREAD, /* EDIT4 BODY */
-    P_STRUM, P_STROKE, P_SCHORD, P_SRING,   /* EDIT5 STRUM: the time between strings, the stroke, the SEQ's chord, RING */
-    /* phase 7c: CHAOS (docs/PLAN-V2.md section 8.5) */
-    P_CSYS, P_CCHAOS, P_CSHAPE, P_CVIEW, /* EDIT1 ATTRACTOR */
-    P_CLOCK, P_CSYNC, P_CFOLD, P_CDRIFT, /* EDIT2 ORBIT */
+    /* phase 7b: STRING (docs/PLAN-V2.md section 8.4; Appendix F: the string layer, plucked by an oscillator's window) */
+    P_SDECAY, P_SDAMP, P_SPOS, P_SSTIFF,   /* EDIT8 STRING */
+    P_SNOISE,                            /* EDIT7 TUNE: noise in the pluck */
+    P_SBOW, P_SBODY, P_SSIZE, P_SSPREAD, /* EDIT9 BODY */
+    P_STRUM, P_STROKE, P_SCHORD, P_SRING,   /* EDIT10 STRUM: the time between strings, the stroke, the SEQ's chord,
+                                               RING */
+    /* phase 7c: CHAOS (docs/PLAN-V2.md section 8.5; Appendix F: the attractor layer) */
+    P_CSYS, P_CCHAOS, P_CSHAPE, P_CVIEW, /* EDIT11 ATTRACTOR */
+    P_CLOCK, P_CSYNC, P_CFOLD, P_CDRIFT, /* EDIT12 ORBIT */
     /* phase 7d: DRUMS (section 8.6): each kind a value per track, KICK .. FRACTAL (synth.h TR_*) */
     P_DTUNE0, P_DDEC0 = P_DTUNE0 + 8, P_DTONE0 = P_DDEC0 + 8,   /* EDIT1 KIT */
     P_DLEV0 = P_DTONE0 + 8, P_DPAN0 = P_DLEV0 + 8, P_DDRV0 = P_DPAN0 + 8,   /* EDIT2 MIX */
     P_DFUNC0 = P_DDRV0 + 8, P_DDENS0 = P_DFUNC0 + 8, P_DROT0 = P_DDENS0 + 8,   /* the sequencer: FUNCTION, DENSITY,
                                                                             ROTATE */
     P_DLAST = P_DROT0 + 7,
+    /* Appendix F: slots 1-3 one engine, FRACTAL with STRING and CHAOS as layers of every voice (EDIT6 LAYERS, EDIT7
+     * TUNE). (Below 256: the matrix's destination list keeps IDs in a byte) */
+    P_LFRAC, P_LSTR, P_LCHA, P_FEED,     /* LAYERS: each layer's level; the fractal and chaos sound into the string */
+    P_STRSEMI, P_CHASEMI, P_SEXC,        /* TUNE: the string's and the attractor's pitch, which oscillator plucks
+                                            the string (and P_SNOISE, the pluck's noise) */
+    /* Appendix F: DRUMS, each track's sound, KICK .. FRACTAL: EDIT3 SHAPE and EDIT4 COLOR */
+    P_DSWP0, P_DBEND0 = P_DSWP0 + 8, P_DSNAP0 = P_DBEND0 + 8,   /* SHAPE: the pitch's (or filter's) fall, its time,
+                                                                   the attack's click */
+    P_DNOIS0 = P_DSNAP0 + 8, P_DATK0 = P_DNOIS0 + 8, P_DVEL0 = P_DATK0 + 8,   /* COLOR: the noise in it, a softer
+                                                                                attack, velocity's share */
+    P_DLAST2 = P_DVEL0 + 7,
     NPARAM
 };
 
@@ -73,8 +86,8 @@ enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, 
        F_PERMIL,                         /* tenths of a percent: 12.3% */
        F_TURNS };                        /* CHAOS's SYNC: OFF, else every N turns */
 /* a DRUMS track's value (P_DTUNE0 .. P_DLAST): its kind's first, and its track */
-#define P_IS_DRUM(id) ((id) >= P_DTUNE0 && (id) <= P_DLAST)
-#define P_DTRACK(id) (((id) - P_DTUNE0) % 8)
+#define P_IS_DRUM(id) (((id) >= P_DTUNE0 && (id) <= P_DLAST) || ((id) >= P_DSWP0 && (id) <= P_DLAST2))
+#define P_DTRACK(id) (((id) >= P_DSWP0 ? (id) - P_DSWP0 : (id) - P_DTUNE0) % 8)
 /* whether and how often the matrix may modulate it (section 7.4): not at all, per voice each chunk, per slot each
  * chunk, or a fractal window's value rebuilt in the main loop */
 enum { MOD_NONE, MOD_V, MOD_S, MOD_T };

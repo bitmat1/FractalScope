@@ -1,38 +1,38 @@
-# Phase 7a (docs/PLAN-V2.md section 8): four slots, an engine each (1 FRACTAL, 2 STRING, 3 CHAOS, 4 DRUMS). ALGO
-# picks the slot: its colour, its pages, its presets (FRACTAL 64, the others 16) and its matrix destinations. Each
-# engine has its own test: 16_string, 17_chaos, 18_drums.
+# Four slots (docs/PLAN-V2.md section 8 and Appendix F): slots 1-3 the same engine (the fractal oscillators with the
+# string and the attractor as layers), slot 4 DRUMS. ALGO picks the slot: its colour, its pages, its 32 presets (16
+# factory sounds, 16 INITs) and its matrix destinations. The layers' test: 16_string, 17_chaos; the drums': 18_drums.
 frames 10
 expect nslots 4
 expect slot 0
 expect engine 0
-expect n_pre 64
-expect n_dst 96
+expect n_pre 32
+expect n_dst 113
 expect themes_differ 1
-# slot 3: CHAOS, on its first preset, its own colour
+# slot 3: slot 1's engine, on its own first preset (an attractor sound), its own colour
 enc ALGO 2
 expect slot 2
-expect engine 2
-expect p132 2
-expect n_pre 16
+expect engine 0
+expect p132 0
+expect n_pre 32
 expect preset 1
 expect page 0
-atmost n_dst 94
+expect n_dst 113
 frames 5
 shot slot3_home
-# its EDIT pages: EDIT1 ATTRACTOR, EDIT2 ORBIT; SELECT steps past EDIT3-MIX (GLO2 23, GLO1 22, EDIT2 18)
+# its EDIT pages: all twelve, EDIT1 first; SELECT back from HOME: GLO2 30, GLO1 29, EDIT12 ORBIT 28
 press EDIT
 expect page 17
 press EDIT
 expect page 18
 press EDIT
-expect page 17
+expect page 19
 press HOME
 enc SELECT -1 slow
-expect page 23
+expect page 30
 enc SELECT -1 slow
-expect page 22
+expect page 29
 enc SELECT -1 slow
-expect page 18
+expect page 28
 # keys play the edited slot
 press HOME
 key 7 down 100
@@ -61,27 +61,27 @@ enc SELECT 1 slow
 expect page 4
 frames 5
 shot slot4_seq
-# its presets wrap at 16; a quick save writes DRUMS' own bank (object 29: presets 13-16; its first write: the
+# its presets wrap at 32; a quick save writes DRUMS' own bank (object 33: presets 29-32; its first write: the
 # factory set at power-on)
 press HOME
 enc PRESET -1
 frames 25
-expect preset 16
+expect preset 32
 long SAVE
 frames 5
-expect saves_29 2
+expect saves_33 2
 expect saves_2 1
 # the slot and its preset come back after a power cut
 reboot
 frames 10
 expect slot 3
 expect engine 3
-expect preset 16
+expect preset 32
 # back to slot 1: FRACTAL as it was; a latched chord keeps sounding while slot 3 is edited
 enc ALGO 1
 expect slot 0
 expect engine 0
-expect n_dst 96
+expect n_dst 113
 press GLO
 enc K4 1
 expect p45 1

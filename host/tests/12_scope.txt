@@ -1,6 +1,6 @@
 # v2 phase 6: HOME's scope (docs/PLAN-V2.md section 6.8). A held note's trace stands on 2 of its periods; with nothing
 # sounding, or a note too low for 2 periods in the tap, it runs free over 10 ms.
-enc PRESET -32
+enc PRESET -16
 frames 25
 frames 5
 press HOME

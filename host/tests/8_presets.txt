@@ -1,14 +1,15 @@
-# Presets (docs/PLAN-V2.md section 5): the first run makes 32 factory presets and 32 INITs; PRESET browses and loads
-# after 300 ms; the unsaved warning; the SAVE page names and writes a preset; RANDOMIZE (long EDIT) and its UNDO.
+# Presets (docs/PLAN-V2.md section 5 and Appendix F): the first run makes each slot's 16 factory presets and 16
+# INITs; PRESET browses and loads after 300 ms; the unsaved warning; the SAVE page names and writes a preset;
+# RANDOMIZE (long EDIT) and its UNDO.
 frames 10
 expect banks_made 1
 expect preset 1
 expect name_mandel 1
 expect dirty 0
-expect pname_2 70
-expect pname_32 75
-expect pname_33 73
-expect pname_64 73
+expect pname_2 87
+expect pname_16 67
+expect pname_17 73
+expect pname_32 73
 shot factory_home
 # PRESET: the header shows the target, dim; it loads 300 ms after the last detent
 enc PRESET 1
@@ -48,8 +49,8 @@ expect preset 3
 press SAVE
 expect page 1
 expect sv_slot 3
-enc K1 37
-expect sv_slot 40
+enc K1 21
+expect sv_slot 24
 enc K2 -20
 expect sv_cur 0
 enc K4 -18
@@ -59,17 +60,17 @@ enc K3 9
 expect sv_cur 1
 shot save_page
 press SAVE
-expect preset 40
+expect preset 24
 expect dirty 0
 expect name_0 72
 expect name_1 73
 expect name_len 2
-expect pname_40 72
-expect saves_11 2
+expect pname_24 72
+expect saves_7 2
 # it comes back after a reboot
 reboot
 frames 5
-expect preset 40
+expect preset 24
 expect name_len 2
 expect dirty 0
 # RANDOMIZE: long EDIT on EDIT1/EDIT2. Values inside their random ranges; LEVEL, the name and the globals kept
@@ -109,26 +110,26 @@ expect page 17
 # quick save (long SAVE) over the slot's own preset
 long SAVE
 expect dirty 0
-expect saves_11 3
-# a factory preset has 1-2 matrix rows; INIT none
-enc PRESET -39
+expect saves_7 3
+# a factory preset has a matrix row or none; INIT none
+enc PRESET -23
 frames 25
 expect preset 1
-expect rows 2
-enc PRESET 32
+expect rows 1
+enc PRESET 16
 frames 25
-expect preset 33
+expect preset 17
 expect rows 0
 expect name_init 1
-# v1's sound: into slot 1, dirty, on preset 33; the banks stay; saving it ends the migration
+# v1's sound: into slot 1, dirty, on preset 17; the banks stay; saving it ends the migration
 v1store
 reboot
 frames 5
 expect migrated 1
 expect name_v1 1
-expect preset 33
+expect preset 17
 expect dirty 1
-expect pname_40 72
+expect pname_24 72
 press SAVE
 press SAVE
 expect migrated 0
@@ -137,5 +138,5 @@ reboot
 frames 5
 expect migrated 0
 expect name_v1 1
-expect preset 33
+expect preset 17
 expect dirty 0

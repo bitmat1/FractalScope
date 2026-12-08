@@ -1,8 +1,8 @@
 # v2 phase 1: long presses (docs/PLAN-V2.md section 4.1). A button held 500 ms turns its function on or off, once,
 # while it is still held; a short press only changes the page. The LEDs follow (4.2): the current page's button lit
 # (which wins over dim), the others dim while their function is on.
-# start on INIT (preset 33): a fresh store makes the factory presets, and slot 1 starts on preset 1
-enc PRESET -32
+# start on INIT (preset 17): a fresh store makes the factory presets, and slot 1 starts on preset 1
+enc PRESET -16
 frames 25
 frames 10
 expect p35 0
@@ -98,7 +98,7 @@ expect lit_PLAYG 0
 expect dirty 1
 expect lit_SAVE 1
 long SAVE
-expect saves_10 2
+expect saves_6 2
 expect dirty 0
 expect lit_SAVE 0
 # v1's sound in the store: its ARP mode LATCH becomes ARP on + LATCH; SEQ and the delay on, as v1 had them
@@ -107,7 +107,7 @@ reboot
 frames 5
 expect name_v1 1
 expect migrated 1
-expect preset 33
+expect preset 17
 expect dirty 1
 expect p35 1
 expect p45 1

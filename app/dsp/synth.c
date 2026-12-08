@@ -21,7 +21,9 @@ const char *const SYN_TRACK_NAME[SYN_TRACKS] = {"KICK", "SNARE", "CLAP", "C-HAT"
 const uint8_t SYN_TRACK_GM[SYN_TRACKS] = {36, 38, 39, 42, 46, 45, 37, 76};
 const char *const SYN_DFUNC_NAME[DF_N] = {"RECORD", "GROOVE", "EUCLID"};
 const char *const SYN_CSYS_NAME[4] = {"ROSSLER", "LORENZ", "THOMAS", "HALVORSEN"};
-const uint8_t SYN_ENGINE[NSLOTS] = {ENG_FRACTAL, ENG_STRING, ENG_CHAOS, ENG_DRUMS};
+const uint8_t SYN_ENGINE[NSLOTS] = {ENG_FRACTAL, ENG_FRACTAL, ENG_FRACTAL, ENG_DRUMS};   /* (Appendix F) */
+const uint16_t SYN_TAB_BASE[NSLOTS] = {0, SYN_TABLE, SYN_TABLE, 0};   /* slots 2 and 3: small tables */
+volatile int32_t syn_view_slot;
 const char *const SYN_ENGINE_NAME[ENG_N] = {"FRACTAL", "STRING", "CHAOS", "DRUMS"};
 int syn_engine_live(int engine) { return engine >= 0 && engine < ENG_N; }
 float syn_dly_max(int slot) { return slot ? SYN_DLY_MAX2 : SYN_DLY_MAX; }
@@ -124,14 +126,18 @@ typedef struct {
     int32_t left;                      /* generated notes: samples until the gate closes (0: held by a key) */
     uint32_t age;
     uint8_t stage, stage2, note, src, echo, slot;
-    float *line;                       /* STRING (voices 0 .. SYN_STR_LINES - 1): its line (fixed at init) */
-    union {                            /* (a voice plays one engine at a time: its state, by engine) */
+    int16_t *line;                     /* the string (voices 0 .. SYN_STR_LINES - 1): its line (fixed at init) */
+    uint8_t sidle, cidle;              /* the string layer, the attractor's, wasn't run for this voice since its last
+                                          start (the next note starts it afresh) */
+    struct {                           /* (every layer at once: the string's state and the attractor's) */
         struct {                       /* STRING: the line's write place and loop delay, and the loop's filters */
             uint32_t sw, sd;           /* the write place; the line's whole samples of the loop */
             float sp;                  /* the loop's length now, samples */
             float sa, sc, seta, sg, sgin;   /* the low-pass's side taps (DAMP); STIFF's allpasses; the fraction's
                                                allpass; the loop gain; the bow's input gain */
+            float sfg;                 /* 1 - the loop's gain at the pitch: an input's gain that holds its level */
             float sx1, sx2, s1x, s1y, s2x, s2y, sfx, sfy, sbph;   /* their states; the bow's phase (turns) */
+            float serr;                /* the line's last rounding error, LSBs (str_run's error feedback) */
             uint8_t sdead;             /* the string has died away (nothing computed until it is excited) */
         };
         struct {                       /* CHAOS: the orbit and the loop that keeps it in tune */
@@ -151,14 +157,31 @@ static voice_t vc[SYN_VOICES];         /* the pool: any voice plays for any slot
 static uint32_t age_ctr;
 static volatile uint32_t shed_req;
 
-static int slot_lim(int s)             /* the voices the slot's engine may use: 0 .. this - 1 */
+/* a layer of slot s's voices sounds (Appendix F): its level above 0, or a matrix row moves it */
+static int layer_on(int s, float lvl, int md)
 {
-    return SYN_ENGINE[s] == ENG_STRING ? SYN_STR_LINES : SYN_VOICES;
+    const syn_params_t *p = &syn_par[s];
+    int i;
+    if (SYN_ENGINE[s] != ENG_FRACTAL)
+        return 0;
+    if (lvl > 0.0005f)
+        return 1;
+    for (i = 0; i < SYN_ROWS && p->mtx_on; i++)
+        if (p->row[i].dst == md && p->row[i].src != SM_OFF && p->row[i].depth != 0.0f)
+            return 1;
+    return 0;
+}
+static int uses_str(int s) { return layer_on(s, syn_par[s].lay_str, MD_LSTR); }
+static int uses_cha(int s) { return layer_on(s, syn_par[s].lay_cha, MD_LCHA); }
+
+static int slot_lim(int s)             /* the voices the slot may use: 0 .. this - 1 (the string: those with a line) */
+{
+    return uses_str(s) ? SYN_STR_LINES : SYN_VOICES;
 }
 
-static int slot_voices(int s)          /* the slot's polyphony limit (CHAOS: 4, section 8.2) */
+static int slot_voices(int s)          /* the slot's polyphony limit (the attractor sounding: 4, section 8.2) */
 {
-    int nv = syn_par[s].voices, lim = SYN_ENGINE[s] == ENG_CHAOS ? 4 : slot_lim(s);
+    int nv = syn_par[s].voices, lim = uses_cha(s) && slot_lim(s) > 4 ? 4 : slot_lim(s);
     return nv < 1 ? 1 : nv > lim ? lim : nv;
 }
 
@@ -289,11 +312,33 @@ static void str_tune(voice_t *v, float inc, float damp, float stiff, float decay
     H = 1.0f - 2.0f * v->sa + 2.0f * v->sa * f_cos_turn(1.0f / P);   /* the low-pass's gain there, made up */
     v->sg = f_min(G / H, 0.99995f);
     v->sgin = (1.0f - G) * bow;
+    v->sfg = 1.0f - G;
 }
 
-static inline float exc_read(const float *e, float u)   /* the EXCITE window at u turns (none yet: a ramp) */
+/* a string line holds int16 (RAM, Appendix F): x SL_Q, so +-2 fits. str_run carries each sample's rounding error into
+ * the next (first-order error feedback): no bias, so the decay is the same at every pitch (truncation toward 0 damped
+ * high notes, which pass through the line more often; rounding would hold a dying string's last steps for ever) */
+#define SL_Q 16384.0f
+#define SL_DEAD (4.0f / SL_Q)            /* a string below 4 LSBs has died away */
+static inline float sl_get(const int16_t *L, uint32_t i) { return (float)L[i] * (1.0f / SL_Q); }
+static inline void sl_put(int16_t *L, uint32_t i, float x)   /* (a pluck's write: truncated toward 0) */
 {
-    return e ? tab_read(e, SYN_EXC_N, u) : 1.0f - 2.0f * u;
+    L[i] = (int16_t)(int32_t)(f_clamp(x, -1.9999f, 1.9999f) * SL_Q);
+}
+
+static inline float exc_read(const float *e, uint32_t n, float u)   /* the exciting table (n points) at u turns
+                                                                       (none yet: a ramp) */
+{
+    return e ? tab_read(e, n, u) : 1.0f - 2.0f * u;
+}
+
+/* the table that plucks slot s's strings: the top level of the oscillator TUNE's EXCITE names (OSC1 or OSC2), as the
+ * voices play it; n its points (0: none yet) */
+static const float *exc_tab(int s, uint32_t *n)
+{
+    const float *t = ss[s].osc[syn_par[s].str_exc & 1].cur;
+    *n = t ? (SYN_TAB_BASE[s] ? SYN_SMALL : SYN_TABLE) : 0u;
+    return t;
 }
 
 /* One period of the EXCITE window into the line, combed at POSITION (in the window's own phase: half a period takes
@@ -304,11 +349,13 @@ static void str_pluck(voice_t *v, int s, int fresh)
 {
     const syn_params_t *p = &syn_par[s];
     slot_state_t *t = &ss[s];
-    const float *e = t->exc_tab;
-    float *L = v->line, beta, nz, pk = 0.0f, amp = 0.25f + 0.75f * v->vel, inv, rn, rp, sum = 0.0f, mean;
+    uint32_t en;
+    const float *e = exc_tab(s, &en);
+    int16_t *L = v->line;
+    float beta, nz, pk = 0.0f, amp = 0.25f + 0.75f * v->vel, inv, rn, rp, sum = 0.0f, mean;
     uint32_t n, i, k, mm, msk = SYN_STR_N - 1u, w = v->sw & msk;   /* (masked: the voice may have played another
                                                                      * engine, whose state shares sw's place) */
-    str_tune(v, 440.0f * f_exp2((v->pitch - 69.0f + t->bend) * (1.0f / 12.0f)) / SYN_SR, p->str_damp,
+    str_tune(v, 440.0f * f_exp2((v->pitch - 69.0f + t->bend + p->str_semi) * (1.0f / 12.0f)) / SYN_SR, p->str_damp,
              p->str_stiff, p->str_decay, 0.0f);
     n = (uint32_t)(v->sp + 0.5f);
     rn = 1.0f / (float)n;
@@ -317,33 +364,33 @@ static void str_pluck(voice_t *v, int s, int fresh)
     beta = f_clamp(0.02f + 0.48f * (p->str_pos + t->spos), 0.02f, 0.5f);   /* POSITION: the comb's delay, turns */
     nz = f_clamp(p->str_noise + t->snoise, 0.0f, 1.0f);
     for (i = 0; i < n; i++) {          /* the combed window's peak */
-        float u = (float)i * rn, c = exc_read(e, u) - exc_read(e, u + (u < beta ? 1.0f - beta : -beta));
+        float u = (float)i * rn, c = exc_read(e, en, u) - exc_read(e, en, u + (u < beta ? 1.0f - beta : -beta));
         pk = f_max(pk, f_abs(c));
     }
     inv = pk > 1e-6f ? (1.0f - nz) / pk : 0.0f;
     if (fresh)
         for (i = 0; i < SYN_STR_N; i++)
-            L[i] = 0.0f;
+            L[i] = 0;
     for (k = mm; k >= 1u; k--) {       /* k samples before the write place: the window at phase -k / P */
         float u = -(float)k * rp, c, r, x;
         uint32_t j = (w - k) & msk;
         u -= f_floor(u);
-        c = exc_read(e, u) - exc_read(e, u + (u < beta ? 1.0f - beta : -beta));
+        c = exc_read(e, en, u) - exc_read(e, en, u + (u < beta ? 1.0f - beta : -beta));
         r = (float)(int32_t)f_hash(v->age * 0x9E3779B9u + k) * (1.0f / 2147483648.0f);
         x = amp * (c * inv + nz * r);
-        L[j] = fresh ? x : L[j] * 0.5f + x * 0.8f;
+        sl_put(L, j, fresh ? x : sl_get(L, j) * 0.5f + x * 0.8f);
         if (k <= n)
-            sum += L[j];
+            sum += sl_get(L, j);
     }
     mean = sum * rn;                   /* no DC: the loop keeps it longest of all */
     for (k = mm; k >= 1u; k--)
-        L[(w - k) & msk] -= mean;
+        sl_put(L, (w - k) & msk, sl_get(L, (w - k) & msk) - mean);
     if (fresh) {                       /* the filters over the reads before the first: in step with the string */
         float a = v->sa, b = 1.0f - 2.0f * v->sa, c = v->sc, eta = v->seta;
         v->sx1 = v->sx2 = v->s1x = v->s1y = v->s2x = v->s2y = v->sfx = v->sfy = 0.0f;
         v->sbph = 0.0f;
         for (k = mm; k > v->sd; k--) {
-            float x = L[(w - k) & msk], f = a * x + b * v->sx1 + a * v->sx2, y1, y2;
+            float x = sl_get(L, (w - k) & msk), f = a * x + b * v->sx1 + a * v->sx2, y1, y2;
             v->sx2 = v->sx1;
             v->sx1 = x;
             y1 = c * f + v->s1x - c * v->s1y;
@@ -357,22 +404,25 @@ static void str_pluck(voice_t *v, int s, int fresh)
         }
     }
     v->sdead = 0;
+    v->sidle = 0;
 }
 
-/* the string's next m samples into out; bow: BOW now (0 once the key is up), e the EXCITE window */
-static void str_run(voice_t *v, const float *e, float bow, float *out, uint32_t m)
+/* the string's next m samples into out; bow: BOW now (0 once the key is up), e the exciting table (en points); in: the
+ * other layers fed into the loop (FEED; 0: none) */
+static void str_run(voice_t *v, const float *e, uint32_t en, float bow, const float *fin, float *out, uint32_t m)
 {
-    float *L = v->line, a = v->sa, b = 1.0f - 2.0f * v->sa, c = v->sc, eta = v->seta, g = v->sg, gin = v->sgin;
+    int16_t *L = v->line;
+    float a = v->sa, b = 1.0f - 2.0f * v->sa, c = v->sc, eta = v->seta, g = v->sg, gin = v->sgin;
     float x1 = v->sx1, x2 = v->sx2, p1x = v->s1x, p1y = v->s1y, p2x = v->s2x, p2y = v->s2y, fx = v->sfx, fy = v->sfy;
-    float ph = v->sbph, dph = 1.0f / v->sp, peak = 0.0f;
+    float ph = v->sbph, dph = 1.0f / v->sp, peak = 0.0f, er = v->serr;
     uint32_t i, msk = SYN_STR_N - 1u, wp = v->sw & msk, d = v->sd & msk;
-    if (v->sdead && bow <= 0.0f) {
+    if (v->sdead && bow <= 0.0f && !fin) {
         for (i = 0; i < m; i++)
             out[i] = 0.0f;
         return;
     }
     for (i = 0; i < m; i++) {
-        float x = L[(wp - d) & msk], f, y1, y2, y3, in = 0.0f;
+        float x = sl_get(L, (wp - d) & msk), f, y1, y2, y3, in = 0.0f;
         f = a * x + b * x1 + a * x2;   /* DAMP */
         x2 = x1;
         x1 = x;
@@ -386,21 +436,30 @@ static void str_run(voice_t *v, const float *e, float bow, float *out, uint32_t 
         fx = y2;
         fy = y3;
         if (bow > 0.0f) {              /* BOW: the window at the pitch, a little noise, kept up by the loop */
-            in = gin * (exc_read(e, ph) +
+            in = gin * (exc_read(e, en, ph) +
                         0.15f * (float)(int32_t)f_hash(wp * 0x9E3779B9u + v->age) * (1.0f / 2147483648.0f));
             ph += dph;
             ph -= ph >= 1.0f ? 1.0f : 0.0f;
         }
+        if (fin)                       /* FEED: the other layers into the loop (kept up by it, as the bow is) */
+            in += fin[i];
         y3 = y3 * g + in;
-        L[wp] = y3;
+        {                              /* y3 into the line, rounded down, its error carried into the next sample */
+            float q = f_clamp(y3, -1.9999f, 1.9999f) * SL_Q + er;
+            int32_t k = (int32_t)(q + 32768.0f) - 32768;   /* (floor: q + 32768 is positive) */
+            k = k < -32767 ? -32767 : k > 32767 ? 32767 : k;
+            er = q - (float)k;
+            L[wp] = (int16_t)k;
+        }
         wp = (wp + 1u) & msk;
         peak = f_max(peak, f_abs(y3));
         out[i] = x;
     }
-    if (peak < 1e-9f && bow <= 0.0f) { /* died away: no denormals, no work until the next pluck */
+    if (peak < SL_DEAD && bow <= 0.0f && !fin) {   /* died away: no denormals, no work until the next pluck */
         v->sdead = 1;
-        x1 = x2 = p1x = p1y = p2x = p2y = fx = fy = 0.0f;
+        x1 = x2 = p1x = p1y = p2x = p2y = fx = fy = er = 0.0f;
     }
+    v->serr = er;
     v->sx1 = x1;
     v->sx2 = x2;
     v->s1x = p1x;
@@ -615,22 +674,36 @@ typedef struct {                       /* a track's values for one chunk (the ma
     float tune, dec, tone, lev, pan, drive;
 } drum_run_t;
 
-/* track tr's next m samples, added into l and r */
+/* track tr's next m samples, added into l and r. SHAPE and COLOR (Appendix F; 0: the sound as phase 7d made it):
+ * SWEEP scales the kick's and tom's pitch fall (x1/4 .. x4), gives the others one (down, or up below 0) and the clap
+ * and hats a falling filter; BEND scales the fall's time (x1/4 .. x4); SNAP adds a click; NOISE scales the noise in
+ * it (x1/4 .. x4; the tonal drums: some noise above 0); ATTACK fades the hit in over 0..50 ms; VELO: velocity's
+ * share of the level */
 static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, uint32_t m)
 {
     drum_t *d = &dv[tr];
+    const syn_params_t *P = &syn_par[s];
     const float *e = ss[s].exc_tab;
     float T = f_exp2(q->tune * (1.0f / 12.0f)), dec = f_clamp(q->dec, 0.0f, 1.0f), tone = f_clamp(q->tone, 0.0f, 1.0f);
-    float ec, e2c = 1.0f, pc = 1.0f, f0 = 0.0f, f1 = 0.0f, k1 = 0.0f, kk = 1.0f, a1 = 0.0f, a2 = 0.0f;
-    float a3 = 0.0f, g = q->lev * d->vel * 0.5f, dg = 1.0f + 6.0f * f_clamp(q->drive, 0.0f, 1.0f), dn;
+    float swp = (float)P->dr_swp[tr] * (1.0f / 50.0f), smul = f_exp2((float)P->dr_swp[tr] * (1.0f / 25.0f));
+    float bmul = f_exp2((float)P->dr_bend[tr] * (1.0f / 25.0f)), snap = (float)P->dr_snap[tr] * 0.01f;
+    float nmul = f_exp2((float)P->dr_nois[tr] * (1.0f / 25.0f));
+    float nbody = P->dr_nois[tr] > 0 ? (float)P->dr_nois[tr] * (0.4f / 50.0f) : 0.0f;
+    float velo = f_clamp((float)P->dr_vel[tr] * 0.01f, 0.0f, 1.0f);
+    float ainc = P->dr_atk[tr] > 0 ? 1.0f / ((float)P->dr_atk[tr] * 0.0005f * SYN_SR) : 0.0f;
+    float ec, e2c = 1.0f, pc = 1.0f, f0 = 0.0f, f1 = 0.0f, k1 = 0.0f, kk = 1.0f, a1 = 0.0f, a2 = 0.0f, fs = 0.0f;
+    float a3 = 0.0f, g = q->lev * (1.0f - velo + velo * d->vel) * 0.5f, dn;
+    float dg = 1.0f + 6.0f * f_clamp(q->drive, 0.0f, 1.0f);
     float gl = g * (1.0f - q->pan), gr = g * (1.0f + q->pan);
     uint32_t i;
     dn = 1.0f / f_soft(dg);
+    if (tr != TR_KICK && tr != TR_TOM) /* the others' fall (pitch, or the noise drums' filter): SWEEP's own */
+        pc = dcoef(0.05f * bmul);
     switch (tr) {
     case TR_KICK:                      /* 50 Hz, falling from 3.5..7.5 times; 0.08..1.2 s */
         f0 = 50.0f * T / SYN_SR;
-        k1 = 2.5f + 4.0f * tone;
-        pc = dcoef(0.07f - 0.04f * tone);
+        k1 = (2.5f + 4.0f * tone) * smul;
+        pc = dcoef((0.07f - 0.04f * tone) * bmul);
         ec = dcoef(0.08f * f_exp2(3.9f * dec));
         break;
     case TR_SNARE:                     /* two tones and high-passed noise (TONE: 800 Hz .. 6.8 kHz); 0.08..0.64 s */
@@ -638,22 +711,24 @@ static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, u
         f1 = 330.0f * T / SYN_SR;
         e2c = dcoef(0.15f);
         k1 = pole(800.0f + 6000.0f * tone);
+        fs = 1.5f * swp;
         ec = dcoef(0.08f * f_exp2(3.0f * dec));
         break;
     case TR_CLAP:                      /* noise through a band-pass (1.1 kHz, TONE: its Q): three bursts, a tail */
         kk = 1.3f - 1.0f * tone;
         ec = dcoef(0.1f * f_exp2(3.0f * dec));
-        f0 = 1100.0f * T;
+        f0 = 1100.0f * T * (1.0f + 2.0f * f_max(swp, -0.45f) * d->pe);   /* (SWEEP: the band falls) */
         break;
     case TR_CHAT:
     case TR_OHAT:                      /* six square "metal" partials and noise, high-passed (TONE: 3..7 kHz) */
-        k1 = pole(5000.0f * (0.6f + 0.8f * tone));
+        k1 = pole(f_clamp(5000.0f * (0.6f + 0.8f * tone) * (1.0f + 2.0f * f_max(swp, -0.45f) * d->pe), 200.0f,
+                          18000.0f));
         ec = d->choke ? dcoef(0.01f) : tr == TR_CHAT ? dcoef(0.02f * f_exp2(3.3f * dec))
                                                      : dcoef(0.2f * f_exp2(3.0f * dec));
         break;
     case TR_TOM:                       /* 110 Hz falling 70 %; 0.1..0.8 s; TONE: a stick's click */
         f0 = 110.0f * T / SYN_SR;
-        pc = dcoef(0.1f);
+        pc = dcoef(0.1f * bmul);
         ec = dcoef(0.1f * f_exp2(3.0f * dec));
         break;
     case TR_PERC:                      /* two squares through a band-pass: TONE from cowbell to rim shot */
@@ -662,11 +737,13 @@ static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, u
         kk = 0.6f;
         ec = dcoef(f_max(0.03f * f_exp2(4.0f * dec) * (1.0f - 0.85f * tone), 0.006f));
         a3 = (1700.0f + 2500.0f * tone) * T;
+        fs = 1.5f * swp;
         break;
     default:                           /* FRACTAL: the GROOVE window as a tone at C4 (+ the key), low-passed */
         f0 = 261.63f * f_exp2((q->tune + d->semi) * (1.0f / 12.0f)) / SYN_SR;
         k1 = pole(200.0f * f_exp2(6.5f * tone));
         ec = dcoef(0.05f * f_exp2(4.9f * dec));
+        fs = 1.5f * swp;
         break;
     }
     if (tr == TR_CLAP || tr == TR_PERC) {   /* the band-pass (TPT state-variable) */
@@ -681,20 +758,20 @@ static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, u
         case TR_KICK:
             d->ph[0] += f0 * (1.0f + k1 * d->pe);
             d->ph[0] -= d->ph[0] >= 1.0f ? 1.0f : 0.0f;
-            d->pe *= pc;
             x = f_sin_turn(d->ph[0]) * d->env;
             if (d->t < 200u)           /* the beater's click */
                 x += dnoise(&d->nz) * tone * 0.6f * (1.0f - (float)d->t * (1.0f / 200.0f));
             break;
         case TR_SNARE:
-            d->ph[0] += f0;
-            d->ph[0] -= d->ph[0] >= 1.0f ? 1.0f : 0.0f;
-            d->ph[1] += f1;
-            d->ph[1] -= d->ph[1] >= 1.0f ? 1.0f : 0.0f;
+            d->ph[0] += f0 * (1.0f + fs * d->pe);
+            d->ph[0] -= d->ph[0] >= 1.0f ? 1.0f : d->ph[0] < 0.0f ? -1.0f : 0.0f;
+            d->ph[1] += f1 * (1.0f + fs * d->pe);
+            d->ph[1] -= d->ph[1] >= 1.0f ? 1.0f : d->ph[1] < 0.0f ? -1.0f : 0.0f;
             d->env2 *= e2c;
             n = dnoise(&d->nz);
             d->z1 += (n - d->z1) * k1;
-            x = 0.45f * (f_sin_turn(d->ph[0]) + 0.6f * f_sin_turn(d->ph[1])) * d->env2 + 0.8f * (n - d->z1) * d->env;
+            x = 0.45f * (f_sin_turn(d->ph[0]) + 0.6f * f_sin_turn(d->ph[1])) * d->env2 +
+                0.8f * nmul * (n - d->z1) * d->env;
             break;
         case TR_CLAP: {
             float v3, v1, v2, b = 0.0f;
@@ -707,7 +784,7 @@ static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, u
             d->z2 = 2.0f * v2 - d->z2;
             if (ms < 1323u)            /* three bursts 10 ms apart */
                 b = f_exp2(-(float)(ms % 441u) * (1.0f / 255.0f));
-            x = v1 * (b + 0.6f * d->env) * 2.5f;
+            x = v1 * (b + 0.6f * nmul * d->env) * 2.5f;
             break;
         }
         case TR_CHAT:
@@ -721,7 +798,7 @@ static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, u
                 d->ph[j] -= d->ph[j] >= 1.0f ? 1.0f : 0.0f;
                 sq += d->ph[j] < 0.5f ? 1.0f : -1.0f;
             }
-            h = sq * (1.0f / 6.0f) + 0.6f * dnoise(&d->nz);
+            h = sq * (1.0f / 6.0f) + 0.6f * nmul * dnoise(&d->nz);
             d->z1 += (h - d->z1) * k1;   /* two high-passes */
             h -= d->z1;
             d->z2 += (h - d->z2) * k1;
@@ -729,19 +806,18 @@ static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, u
             break;
         }
         case TR_TOM:
-            d->ph[0] += f0 * (1.0f + 0.7f * d->pe);
+            d->ph[0] += f0 * (1.0f + 0.7f * smul * d->pe);
             d->ph[0] -= d->ph[0] >= 1.0f ? 1.0f : 0.0f;
-            d->pe *= pc;
             x = f_sin_turn(d->ph[0]) * d->env;
             if (d->t < 130u)
                 x += dnoise(&d->nz) * tone * 0.5f * (1.0f - (float)d->t * (1.0f / 130.0f));
             break;
         case TR_PERC: {
             float v3, v1, v2, sq;
-            d->ph[0] += f0;
-            d->ph[0] -= d->ph[0] >= 1.0f ? 1.0f : 0.0f;
-            d->ph[1] += f1;
-            d->ph[1] -= d->ph[1] >= 1.0f ? 1.0f : 0.0f;
+            d->ph[0] += f0 * (1.0f + fs * d->pe);
+            d->ph[0] -= d->ph[0] >= 1.0f ? 1.0f : d->ph[0] < 0.0f ? -1.0f : 0.0f;
+            d->ph[1] += f1 * (1.0f + fs * d->pe);
+            d->ph[1] -= d->ph[1] >= 1.0f ? 1.0f : d->ph[1] < 0.0f ? -1.0f : 0.0f;
             sq = (d->ph[0] < 0.5f ? 0.5f : -0.5f) + (d->ph[1] < 0.5f ? 0.5f : -0.5f);
             v3 = sq - d->z2;
             v1 = a1 * d->z1 + a2 * v3;
@@ -753,13 +829,20 @@ static void drum_track(int s, int tr, const drum_run_t *q, float *l, float *r, u
         }
         default: {
             float w = e ? tab_read(e, SYN_EXC_N, d->ph[0]) : f_sin_turn(d->ph[0]);
-            d->ph[0] += f0;
-            d->ph[0] -= d->ph[0] >= 1.0f ? f_floor(d->ph[0]) : 0.0f;
+            d->ph[0] += f0 * (1.0f + fs * d->pe);
+            d->ph[0] -= f_floor(d->ph[0]);
             d->z1 += (w - d->z1) * k1;
             x = d->z1 * d->env * (d->t < 44u ? (float)d->t * (1.0f / 44.0f) : 1.0f) * 1.5f;
             break;
         }
         }
+        if (nbody > 0.0f && (tr == TR_KICK || tr == TR_TOM || tr == TR_PERC || tr == TR_FRACT))
+            x += nbody * dnoise(&d->nz) * d->env;   /* NOISE above 0: some in the tonal drums */
+        if (snap > 0.0f && d->t < 90u)   /* SNAP: a 2 ms click */
+            x += snap * 0.9f * dnoise(&d->nz) * (1.0f - (float)d->t * (1.0f / 90.0f));
+        if (ainc > 0.0f)               /* ATTACK: the hit faded in */
+            x *= f_min((float)d->t * ainc, 1.0f);
+        d->pe *= pc;
         d->env *= ec;
         d->t++;
         if (dg > 1.0001f)
@@ -815,10 +898,15 @@ static void voice_on(int s, int note, int vel, int src, int32_t gate_samples, in
     v->left = gate_samples > 0 && gate_samples < (int32_t)SYN_CHUNK ? (int32_t)SYN_CHUNK : gate_samples;
     v->age = ++age_ctr;
     v->echo = (uint8_t)echo;
-    if (SYN_ENGINE[s] == ENG_STRING && v->line)
-        str_pluck(v, s, fresh);
-    else if (SYN_ENGINE[s] == ENG_CHAOS)
-        chaos_on(v, s, fresh);
+    if (uses_str(s) && v->line)        /* the layers that sound: the string plucked, the orbit started (a voice whose
+                                          layer hasn't run since: from the start) */
+        str_pluck(v, s, fresh || v->sdead || v->sidle);
+    else
+        v->sidle = 1;
+    if (uses_cha(s))
+        chaos_on(v, s, fresh || v->cidle);
+    else
+        v->cidle = 1;
     note_bit(s, note, 1);
     syn_st[s].last_note = note;
     if (syn_midi_out && echo)
@@ -934,7 +1022,7 @@ static void strum_chunk(int s)         /* the strum's strings whose time has com
     t->npq = (uint8_t)j;
 }
 
-static int strumming(int s) { return SYN_ENGINE[s] == ENG_STRING && syn_par[s].str_strum > 0.0f; }
+static int strumming(int s) { return SYN_ENGINE[s] == ENG_FRACTAL && syn_par[s].str_strum > 0.0f; }
 
 /* the SEQ's chord on note (STRING's CHORD): in the key by its degrees (a note outside it, or CHROMATIC: major),
  * low to high */
@@ -1046,7 +1134,7 @@ static void seq_fire(int s)
     release_src_note(s, SRC_SEQ, -1);
     held += len * (t->sgate > 0.0f ? t->sgate : p->seq_gate);
     t->seq_held = t->seq_len > 0.0f ? held / t->seq_len : 0.0f;
-    if (SYN_ENGINE[s] == ENG_STRING && (p->str_chord != CHD_NOTE || p->str_strum > 0.0f)) {   /* its chord */
+    if (SYN_ENGINE[s] == ENG_FRACTAL && (p->str_chord != CHD_NOTE || p->str_strum > 0.0f)) {   /* its chord */
         uint8_t ch[4];
         strum(s, ch, chord_notes(p, note, ch), vel, SRC_SEQ, (int32_t)held, pt->seq_v[i]);
         return;
@@ -1206,14 +1294,14 @@ static void handle(uint32_t e)
 void synth_event_now(int slot, uint32_t type, int32_t a, int32_t b) { handle(ev_pack(slot, type, a, b)); }
 
 /* --------------------------------------------------------------- set-up --- */
-void synth_init(int16_t *delay_buf, float *cho_buf, float *str_buf)
+void synth_init(int16_t *delay_buf, float *cho_buf, int16_t *str_buf)
 {
     uint32_t i;
     int s;
     for (s = 0; s < SYN_VOICES; s++) {  /* STRING's lines: the first voices' */
         vc[s].line = str_buf && s < SYN_STR_LINES ? str_buf + (uint32_t)s * SYN_STR_N : 0;
         for (i = 0; vc[s].line && i < SYN_STR_N; i++)
-            vc[s].line[i] = 0.0f;
+            vc[s].line[i] = 0;
         vc[s].sdead = 1;
     }
     syn_clk.bpm = 120.0f;
@@ -1310,11 +1398,17 @@ void synth_defaults(syn_params_t *p)
     p->cha_lock = 0.7f;
     p->cha_sync = 0;
     p->cha_fold = p->cha_drift = 0.0f;
+    p->lay_frac = 1.0f;                /* (the layers: FRACTAL alone, as before Appendix F) */
+    p->lay_str = p->lay_cha = p->feed = 0.0f;
+    p->str_semi = p->cha_semi = 0.0f;
+    p->str_exc = 0;
     for (i = 0; i < SYN_TRACKS; i++) {
         p->dr_tune[i] = 0.0f;
         p->dr_dec[i] = p->dr_tone[i] = 0.5f;
         p->dr_lev[i] = 0.8f;
         p->dr_pan[i] = p->dr_drive[i] = 0.0f;
+        p->dr_swp[i] = p->dr_bend[i] = p->dr_snap[i] = p->dr_nois[i] = p->dr_atk[i] = 0;
+        p->dr_vel[i] = 100;
     }
     for (i = 0; i < SYN_ROWS; i++) {
         p->row[i].src = SM_OFF;
@@ -1358,9 +1452,9 @@ static inline float tab_read(const float *t, uint32_t len, float ph)
     return t[i] + (t[(i + 1u) & (len - 1u)] - t[i]) * fr;
 }
 
-static inline float fund(const float *t, float ph)   /* the table's fundamental: past the last level */
+static inline float fund(const float *t, uint32_t base, float ph)   /* the table's fundamental: past the last level */
 {
-    return t[SYN_MIP_SIZE - 2] * f_cos_turn(ph) + t[SYN_MIP_SIZE - 1] * f_sin_turn(ph);
+    return t[SYN_MIP_SIZE - 2 - base] * f_cos_turn(ph) + t[SYN_MIP_SIZE - 1 - base] * f_sin_turn(ph);
 }
 
 static float att_inc(float t) { return 1.0f / (f_max(t, 0.0005f) * SYN_SR); }
@@ -1372,6 +1466,7 @@ typedef struct {                       /* an oscillator's tables for one chunk *
     float fw0, fwstep;                 /* the new table's weight at the chunk's start, and per sample */
     float fshift;                      /* the old table read at p + w x fshift, the new at p - (1 - w) x fshift */
     uint32_t noise;                    /* NOISE: fresh random values a period (0: the table) */
+    uint32_t base;                     /* SYN_TAB_BASE: a small table (its levels from the second on) */
 } osc_run_t;
 
 typedef struct {                       /* a slot's values for one block, and for one chunk (the matrix's S results) */
@@ -1389,9 +1484,11 @@ typedef struct {                       /* a slot's values for one block, and for
     int cho_on, cho_type;
     float cmix, cd0, cd1[3], cd0v[3];  /* the chorus's mix; its taps' delays at the chunk's start and end */
     float mixl[SYN_CHUNK], mixr[SYN_CHUNK];
-    int str;                           /* STRING: */
+    int str, cha, osc;                 /* the layers that run: the string, the attractor, the oscillators */
+    float lf, ls, lc, feed;            /* the layers' levels; FEED */
+    float smul, cmul;                  /* the string's and the attractor's pitch, times the note's */
     float sbody, sspread, ba1[2], ba2[2], ba3[2];   /* the body (0: none), the voices' spread; its band-passes */
-    int cha, drm;                      /* CHAOS; DRUMS: */
+    int drm;                           /* DRUMS: */
     drum_run_t dr[SYN_TRACKS];         /* each track's values this chunk */
     float fa1, fa2, fa3, fkk, dgain;   /* the bus filter (FX1); the bus gain (AMP) */
 } slot_run_t;
@@ -1425,8 +1522,16 @@ static void slot_block(int s, slot_run_t *r)   /* the slot's values for this blo
     r->semi2 = p->osc2_semi;
     r->mode = p->osc_mode;
     r->vmod = r->tmod = r->mix_mod = 0;
-    r->str = SYN_ENGINE[s] == ENG_STRING;
-    r->cha = SYN_ENGINE[s] == ENG_CHAOS;
+    r->str = uses_str(s);
+    r->cha = uses_cha(s);
+    r->lf = f_clamp(p->lay_frac, 0.0f, 1.0f);
+    r->ls = f_clamp(p->lay_str, 0.0f, 1.0f);
+    r->lc = f_clamp(p->lay_cha, 0.0f, 1.0f);
+    r->feed = r->str ? f_clamp(p->feed, 0.0f, 1.0f) : 0.0f;
+    /* the oscillators: heard, or feeding the string */
+    r->osc = layer_on(s, p->lay_frac, MD_LFRAC) || (r->str && layer_on(s, p->feed, MD_FEED));
+    r->smul = f_exp2(p->str_semi * (1.0f / 12.0f));
+    r->cmul = f_exp2(p->cha_semi * (1.0f / 12.0f));
     r->drm = SYN_ENGINE[s] == ENG_DRUMS;
     for (i = 0; i < SYN_ROWS && p->mtx_on; i++) {
         int d = p->row[i].dst;
@@ -1492,7 +1597,7 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
             o->fade_pos = 0;
             o->fshift = 0.0f;
             if (o->prev && o->cur) {   /* the tags: how far the window slid between them */
-                float d = o->cur[SYN_MIP_TAG] - o->prev[SYN_MIP_TAG];
+                float d = o->cur[SYN_MIP_TAG - SYN_TAB_BASE[s]] - o->prev[SYN_MIP_TAG - SYN_TAB_BASE[s]];
                 o->fshift = d - f_floor(d + 0.5f);
             }
         }
@@ -1505,6 +1610,7 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
             ro->fshift = o->fshift;
         }
         ro->noise = p->osc_noise[k];
+        ro->base = SYN_TAB_BASE[s];
     }
     /* the sources */
     for (k = 0; k < 2; k++) {
@@ -1658,7 +1764,7 @@ static inline float vsrc(const voice_t *v, const slot_run_t *r, int s)   /* a so
 
 typedef struct {                       /* an oscillator's mip levels for one voice and chunk */
     const float *t0, *t1, *p0, *p1;    /* the pair of levels, of the table and of the one it fades from */
-    uint32_t l0, l1, lev;
+    uint32_t l0, l1, lev, base;
     float wl;                          /* the brighter level's weight */
 } osc_lv_t;
 
@@ -1669,8 +1775,9 @@ static void osc_levels(osc_lv_t *l, const osc_run_t *o, float inc)
 {
     float kf = f_log2(inc * (float)SYN_TABLE) + 0.8f;
     uint32_t lev;
-    if (kf < 0.0f)
-        kf = 0.0f;
+    float k0 = o->base ? 1.0f : 0.0f;  /* (a small table: from its own top level, the big one's second) */
+    if (kf < k0)
+        kf = k0;
     lev = (uint32_t)kf;
     l->wl = kf - (float)lev;
     if (lev >= SYN_LEVELS) {
@@ -1678,22 +1785,23 @@ static void osc_levels(osc_lv_t *l, const osc_run_t *o, float inc)
         l->wl = 0.0f;
     }
     l->lev = lev;
+    l->base = o->base;
     l->l0 = SYN_TABLE >> lev;
     l->l1 = l->l0 >> 1;
-    l->t0 = o->tab ? o->tab + LV_OFF[lev] : 0;
-    l->t1 = o->tab ? o->tab + LV_OFF[lev < SYN_LEVELS ? lev + 1u : lev] : 0;
+    l->t0 = o->tab ? o->tab + LV_OFF[lev] - o->base : 0;
+    l->t1 = o->tab ? o->tab + LV_OFF[lev < SYN_LEVELS ? lev + 1u : lev] - o->base : 0;
     l->p0 = l->p1 = 0;
     if (o->fade) {
-        l->p0 = o->prev + LV_OFF[lev];
-        l->p1 = o->prev + LV_OFF[lev < SYN_LEVELS ? lev + 1u : lev];
+        l->p0 = o->prev + LV_OFF[lev] - o->base;
+        l->p1 = o->prev + LV_OFF[lev < SYN_LEVELS ? lev + 1u : lev] - o->base;
     }
 }
 
 static inline float lv_read(const float *a, const float *b, const float *tab, const osc_lv_t *l, float ph)
 {
-    float s = l->lev < SYN_LEVELS ? tab_read(a, l->l0, ph) : fund(tab, ph);
+    float s = l->lev < SYN_LEVELS ? tab_read(a, l->l0, ph) : fund(tab, l->base, ph);
     if (l->wl > 0.0f)
-        s += ((l->lev + 1u < SYN_LEVELS ? tab_read(b, l->l1, ph) : fund(tab, ph)) - s) * l->wl;
+        s += ((l->lev + 1u < SYN_LEVELS ? tab_read(b, l->l1, ph) : fund(tab, l->base, ph)) - s) * l->wl;
     return s;
 }
 
@@ -1732,8 +1840,9 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
     float e2inc = r->e2_inc, e2d = r->e2_dcoef, e2r = r->e2_rcoef, e2s = r->e2_sus;
     osc_lv_t l1v, l2v;
     uint32_t i;
-    int j, use2, str = r->str && v->line, cha = r->cha;
-    float sbuf[SYN_CHUNK];
+    int j, use2, str = r->str && v->line, cha = r->cha, osc = r->osc;
+    float lf, ls, lc, fd, vg;
+    float obuf[SYN_CHUNK], cbuf[SYN_CHUNK], sbuf[SYN_CHUNK], fbuf[SYN_CHUNK];
     if (v->left > 0) {                 /* a generated note's gate */
         v->left -= (int32_t)m;
         if (v->left <= 0) {
@@ -1767,23 +1876,74 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
     }
     inc = 440.0f * f_exp2((v->pitch - 69.0f + ss[v->slot].bend + vm[MD_PITCH]) * (1.0f / 12.0f)) / SYN_SR;
     mix = f_clamp(r->mix + vm[MD_MIX], 0.0f, 1.0f);
-    use2 = !str && !cha && mix > 0.0005f;   /* OSC2 costs nothing while it isn't heard */
-    if (str) {                         /* STRING: the string, its loop tuned to the pitch now */
-        float bow = v->stage < ST_REL ? f_clamp(p->str_bow + vm[MD_SBOW], 0.0f, 1.0f) : 0.0f;
-        str_tune(v, inc, p->str_damp + vm[MD_SDAMP], p->str_stiff + vm[MD_SSTIFF],
-                 f_clamp(p->str_decay * f_exp2(vm[MD_SDECAY]), 0.05f, 40.0f), bow);
-        str_run(v, ss[v->slot].exc_tab, bow, sbuf, m);
-    } else if (cha) {                  /* CHAOS: the orbit */
+    lf = f_clamp(r->lf + vm[MD_LFRAC], 0.0f, 1.0f);   /* the layers (Appendix F) */
+    ls = f_clamp(r->ls + vm[MD_LSTR], 0.0f, 1.0f);
+    lc = f_clamp(r->lc + vm[MD_LCHA], 0.0f, 1.0f);
+    fd = str ? f_clamp(r->feed + vm[MD_FEED], 0.0f, 1.0f) : 0.0f;
+    vg = 0.3f + 0.7f * v->vel;         /* velocity: the oscillators' and the attractor's level (the string: its pluck) */
+    use2 = osc && mix > 0.0005f;       /* OSC2 costs nothing while it isn't heard */
+    if (vm[MD_WARP] != 0.0f) {         /* v1's phase distortion: the cycle's middle moved */
+        wk = 0.5f + 0.45f * f_clamp(vm[MD_WARP], -1.0f, 1.0f);
+        w1 = 0.5f / wk;
+        w2 = 0.5f / (1.0f - wk);
+    }
+    if (osc) {                         /* the oscillators: OSC2, then with OSC1 crossfaded, ring, or bending its phase */
+        osc_levels(&l1v, &r->o[0], inc);
+        if (use2) {
+            inc2 = inc * f_exp2((r->semi2 + vm[MD_PITCH2]) * (1.0f / 12.0f));
+            osc_levels(&l2v, &r->o[1], inc2);
+        }
+        for (i = 0; i < m; i++) {
+            float ph, o1;
+            v->ph += inc;
+            if (v->ph >= 1.0f)
+                v->ph -= 1.0f;
+            ph = v->ph < wk ? v->ph * w1 : 0.5f + (v->ph - wk) * w2;
+            if (use2) {
+                float s2;
+                v->ph2 += inc2;
+                if (v->ph2 >= 1.0f)
+                    v->ph2 -= f_floor(v->ph2);
+                s2 = osc_read(v, 1, &r->o[1], &l2v, v->ph2, i);
+                if (r->mode == OM_PM) {
+                    ph += mix * 0.7f * s2;
+                    o1 = osc_read(v, 0, &r->o[0], &l1v, ph - f_floor(ph), i);
+                } else {
+                    o1 = osc_read(v, 0, &r->o[0], &l1v, ph, i);
+                    o1 = r->mode == OM_RING ? o1 * (1.0f - mix + mix * s2) : o1 + (s2 - o1) * mix;
+                }
+            } else {
+                o1 = osc_read(v, 0, &r->o[0], &l1v, ph, i);
+            }
+            obuf[i] = o1;
+        }
+    }
+    if (cha) {                         /* the attractor: the orbit at its pitch */
         chaos_run(v, v->slot, p->cha_chaos + vm[MD_CCHAOS], p->cha_shape + vm[MD_CSHAPE],
                   f_clamp(p->cha_view + vm[MD_CVIEW], 0.0f, 1.0f), f_clamp(p->cha_fold + vm[MD_CFOLD], 0.0f, 1.0f),
-                  inc, sbuf, m, (int)k == orbit_voice);
+                  inc * r->cmul, cbuf, m, (int)k == orbit_voice);
+        v->cidle = 0;
     } else {
-        osc_levels(&l1v, &r->o[0], inc);
+        v->cidle = 1;
     }
-    if (use2) {
-        inc2 = inc * f_exp2((r->semi2 + vm[MD_PITCH2]) * (1.0f / 12.0f));
-        osc_levels(&l2v, &r->o[1], inc2);
+    if (str) {                         /* the string: its loop tuned to the pitch now, bowed, and fed the others */
+        uint32_t en;
+        const float *e = exc_tab(v->slot, &en);
+        float bow = v->stage < ST_REL ? f_clamp(p->str_bow + vm[MD_SBOW], 0.0f, 1.0f) : 0.0f;
+        str_tune(v, inc * r->smul, p->str_damp + vm[MD_SDAMP], p->str_stiff + vm[MD_SSTIFF],
+                 f_clamp(p->str_decay * f_exp2(vm[MD_SDECAY]), 0.05f, 40.0f), bow);
+        if (fd > 0.0f && v->stage < ST_REL) {   /* FEED: as the bow is scaled, so the loop holds it at its level */
+            float fg = 1.5f * fd * v->sfg;
+            for (i = 0; i < m; i++)
+                fbuf[i] = fg * ((osc ? obuf[i] : 0.0f) + (cha ? cbuf[i] : 0.0f));
+        }
+        str_run(v, e, en, bow, fd > 0.0f && v->stage < ST_REL ? fbuf : 0, sbuf, m);
+        v->sidle = 0;
+    } else {
+        v->sidle = 1;
     }
+    for (i = 0; i < m; i++)            /* the layers, mixed */
+        obuf[i] = (osc ? lf * vg * obuf[i] : 0.0f) + (cha ? lc * vg * cbuf[i] : 0.0f) + (str ? ls * sbuf[i] : 0.0f);
     fc = r->cut * f_exp2(vm[MD_CUT] + r->keytrack * ((float)v->note - 60.0f) * (1.0f / 12.0f));
     fc = f_clamp(fc, 20.0f, 0.45f * SYN_SR);
     kk = 2.0f - 1.9f * f_clamp(r->reso + vm[MD_RES], 0.0f, 1.0f);
@@ -1791,17 +1951,12 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
     a1 = 1.0f / (1.0f + g * (g + kk));
     a2 = g * a1;
     a3 = g * a2;
-    if (vm[MD_WARP] != 0.0f) {         /* v1's phase distortion: the cycle's middle moved */
-        wk = 0.5f + 0.45f * f_clamp(vm[MD_WARP], -1.0f, 1.0f);
-        w1 = 0.5f / wk;
-        w2 = 0.5f / (1.0f - wk);
-    }
-    gain = f_clamp(1.0f + vm[MD_AMP], 0.0f, 2.0f) * (str ? 0.22f : (0.3f + 0.7f * v->vel) * 0.22f);
+    gain = f_clamp(1.0f + vm[MD_AMP], 0.0f, 2.0f) * 0.22f;
     pan = (k & 1u) ? 0.25f : -0.25f;
     if (str)                           /* SPREAD: the strings apart, alternately left and right */
         pan = (k & 1u) ? 0.9f * r->sspread : -0.9f * r->sspread;
     for (i = 0; i < m; i++) {
-        float ph, s, v1, v2, v3, out, f;
+        float s = obuf[i], v1, v2, v3, out, f;
         switch (v->stage) {
         case ST_ATK:
             v->env += ainc;
@@ -1834,28 +1989,6 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
         default:
             v->env2 *= e2r;
             break;
-        }
-        v->ph += inc;
-        if (v->ph >= 1.0f)
-            v->ph -= 1.0f;
-        ph = v->ph < wk ? v->ph * w1 : 0.5f + (v->ph - wk) * w2;
-        if (str || cha) {
-            s = sbuf[i];
-        } else if (use2) {                    /* OSC2, then with OSC1: crossfaded, ring, or bending OSC1's phase */
-            float s2;
-            v->ph2 += inc2;
-            if (v->ph2 >= 1.0f)
-                v->ph2 -= f_floor(v->ph2);
-            s2 = osc_read(v, 1, &r->o[1], &l2v, v->ph2, i);
-            if (r->mode == OM_PM) {
-                ph += mix * 0.7f * s2;
-                s = osc_read(v, 0, &r->o[0], &l1v, ph - f_floor(ph), i);
-            } else {
-                s = osc_read(v, 0, &r->o[0], &l1v, ph, i);
-                s = r->mode == OM_RING ? s * (1.0f - mix + mix * s2) : s + (s2 - s) * mix;
-            }
-        } else {
-            s = osc_read(v, 0, &r->o[0], &l1v, ph, i);
         }
         v3 = s - v->ic2;               /* TPT state-variable filter */
         v1 = a1 * v->ic1 + a2 * v3;
@@ -2014,13 +2147,12 @@ static void slot_out(int s, slot_run_t *r, float *outl, float *outr, uint32_t m)
     }
 }
 
-static void shape_take(void)           /* the STRING slot's newest voice's string, for the screen */
+static void shape_take(void)           /* the edited slot's newest voice's string, for the screen */
 {
-    int s, nv = -1, j;
-    for (s = 0; s < NSLOTS; s++)
-        if (SYN_ENGINE[s] == ENG_STRING)
-            nv = newest_voice(s);
-    if (nv < 0 || !vc[nv].line || vc[nv].sdead) {
+    int s = syn_view_slot, nv = -1, j;
+    if (s >= 0 && s < NSLOTS && uses_str(s))
+        nv = newest_voice(s);
+    if (nv < 0 || !vc[nv].line || vc[nv].sdead || vc[nv].sidle) {
         syn_shape.on = 0;
         return;
     }
@@ -2028,7 +2160,7 @@ static void shape_take(void)           /* the STRING slot's newest voice's strin
         const voice_t *v = &vc[nv];
         uint32_t n = (uint32_t)(v->sp + 0.5f);
         for (j = 0; j < SYN_SHAPE_N; j++)
-            syn_shape.y[j] = v->line[(v->sw - n + (uint32_t)j * n / SYN_SHAPE_N) & (SYN_STR_N - 1u)];
+            syn_shape.y[j] = sl_get(v->line, (v->sw - n + (uint32_t)j * n / SYN_SHAPE_N) & (SYN_STR_N - 1u));
         syn_shape.period = v->sp;
         syn_shape.on = 1;
     }
@@ -2055,9 +2187,9 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
         while (over-- > 0)             /* past the slot's limit (it was lowered): its oldest voices fade out */
             voice_kill(&vc[oldest_voice(s, OLD_SOUNDING, SYN_VOICES)]);
         slot_block(s, &run[s]);
-        if (SYN_ENGINE[s] == ENG_CHAOS)   /* (its newest voice draws the screen's orbit) */
-            orbit_voice = newest_voice(s);
     }
+    orbit_voice = syn_view_slot >= 0 && syn_view_slot < NSLOTS && run[syn_view_slot].cha ?
+                  newest_voice(syn_view_slot) : -1;   /* (the edited slot's newest voice draws the screen's orbit) */
     syn_orbit.on = orbit_voice >= 0;
     for (c = 0; c < n; c += SYN_CHUNK) {
         uint32_t m = n - c < SYN_CHUNK ? n - c : SYN_CHUNK;
@@ -2096,14 +2228,14 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
     shape_take();
 }
 
-void syn_build_mip(float *dst, const float *src, float dc)
+void syn_build_mip(float *dst, const float *src, float dc, uint32_t base)
 {
-    uint32_t lv, i, len;
-    for (i = 0; i < SYN_TABLE; i++)
+    uint32_t lv, i, len, n = SYN_TABLE - base / 2u, l0 = base ? 1u : 0u;   /* (a small table: 512 points, from level 1) */
+    for (i = 0; i < n; i++)
         dst[i] = src[i] - dc;
-    for (lv = 1; lv < SYN_LEVELS; lv++) {   /* each level: the one above, half-band filtered and halved */
-        const float *a = dst + LV_OFF[lv - 1u];
-        float *b = dst + LV_OFF[lv];
+    for (lv = l0 + 1u; lv < SYN_LEVELS; lv++) {   /* each level: the one above, half-band filtered and halved */
+        const float *a = dst + LV_OFF[lv - 1u] - base;
+        float *b = dst + LV_OFF[lv] - base;
         len = SYN_TABLE >> (lv - 1u);
         for (i = 0; i < len / 2u; i++) {
             uint32_t j = 2u * i, mk = len - 1u;
@@ -2113,13 +2245,13 @@ void syn_build_mip(float *dst, const float *src, float dc)
         }
     }
     {                                  /* the fundamental (DFT bin 1 of the top level): the last "level" */
-        float re = 0.0f, im = 0.0f;
-        for (i = 0; i < SYN_TABLE; i++) {
-            float ph = (float)i * (1.0f / (float)SYN_TABLE);
+        float re = 0.0f, im = 0.0f, rn = 1.0f / (float)n;
+        for (i = 0; i < n; i++) {
+            float ph = (float)i * rn;
             re += dst[i] * f_cos_turn(ph);
             im += dst[i] * f_sin_turn(ph);
         }
-        dst[SYN_MIP_SIZE - 2] = re * (2.0f / (float)SYN_TABLE);
-        dst[SYN_MIP_SIZE - 1] = im * (2.0f / (float)SYN_TABLE);
+        dst[SYN_MIP_SIZE - 2 - base] = re * 2.0f * rn;
+        dst[SYN_MIP_SIZE - 1 - base] = im * 2.0f * rn;
     }
 }

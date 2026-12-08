@@ -10,19 +10,22 @@
 #define APP_SPLASH_RGB RGB(90, 200, 255)
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_TOUCH                        /* velocity from the keys (lib/touch.h) */
-#define APP_CANVAS_PX (240u * 164u)      /* the largest strip drawn at once: the fractal view */
+#define APP_CANVAS_PX (240u * 82u)       /* the largest strip drawn at once: half the main area (main_halves) */
 #define APP_OVERLOAD                     /* the render ran past 90 %: shed a voice */
 void app_overload(void);
 
-/* the store: the settings, the panel calibration (the platform's), FRACTAL's 16 preset banks of 4 presets each (an
- * A/B sector pair apiece at 0xBC000..0xDBFFF, just below the panel's), then 4 banks each for STRING, CHAOS and DRUMS
- * (objects 18..29 at 0xA4000..0xBBFFF; docs/PLAN-V2.md section 8.2). Object numbers are stored: never renumber. */
-enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BANK0, OBJ_EBANK0 = OBJ_BANK0 + 16, OBJ_NOBJ = OBJ_EBANK0 + 12 };
+/* the store: the settings, the panel calibration (the platform's), then 32 preset banks of 4 presets, an A/B sector
+ * pair apiece (docs/PLAN-V2.md Appendix F): slot 1's banks are objects 2..9, slot 2's 10..17 (0xBC000..0xDBFFF, just
+ * below the panel's), slot 3's 18..25, slot 4's 26..29 (0xA4000..0xBBFFF) and 30..33 (0x9C000..0xA3FFF). Object
+ * numbers are stored: never renumber. */
+enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BANK0, OBJ_EBANK0 = OBJ_BANK0 + 16, OBJ_XBANK0 = OBJ_EBANK0 + 12,
+       OBJ_NOBJ = OBJ_XBANK0 + 4 };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u, \
                        0xBC000u, 0xBE000u, 0xC0000u, 0xC2000u, 0xC4000u, 0xC6000u, 0xC8000u, 0xCA000u, \
                        0xCC000u, 0xCE000u, 0xD0000u, 0xD2000u, 0xD4000u, 0xD6000u, 0xD8000u, 0xDA000u, \
                        0xA4000u, 0xA6000u, 0xA8000u, 0xAA000u, 0xAC000u, 0xAE000u, 0xB0000u, 0xB2000u, \
-                       0xB4000u, 0xB6000u, 0xB8000u, 0xBA000u}
+                       0xB4000u, 0xB6000u, 0xB8000u, 0xBA000u, \
+                       0x9C000u, 0x9E000u, 0xA0000u, 0xA2000u}
 #define FM1B_ERASE_SLICED 1              /* a bank's erase in ~1 ms windows: the other slots keep sounding */
 
 /* backup and restore over USB (fm1.toml backup = true; fm1-base tools/fm1_backup.py): the settings and the banks */
@@ -31,9 +34,9 @@ enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BANK0, OBJ_EBANK0 = OBJ_BANK0 + 16, OBJ_NOBJ
                          OBJ_BANK0 + 11, OBJ_BANK0 + 12, OBJ_BANK0 + 13, OBJ_BANK0 + 14, OBJ_BANK0 + 15, \
                          OBJ_EBANK0, OBJ_EBANK0 + 1, OBJ_EBANK0 + 2, OBJ_EBANK0 + 3, OBJ_EBANK0 + 4, OBJ_EBANK0 + 5, \
                          OBJ_EBANK0 + 6, OBJ_EBANK0 + 7, OBJ_EBANK0 + 8, OBJ_EBANK0 + 9, OBJ_EBANK0 + 10, \
-                         OBJ_EBANK0 + 11}
+                         OBJ_EBANK0 + 11, OBJ_XBANK0, OBJ_XBANK0 + 1, OBJ_XBANK0 + 2, OBJ_XBANK0 + 3}
 #define APP_BACKUP_MAGIC 0x42435246u     /* "FRCB" */
-#define APP_BACKUP_VERSION 1
+#define APP_BACKUP_VERSION 2              /* 2: Appendix F's 32 banks (a version-1 backup is refused) */
 #define APP_BACKUP_WHAT "REPLACES ALL PRESETS"
 #define APP_BACKUP_BUF fz_io             /* the bank buffer (app.c), lent to a restore */
 int app_backup_playing(void);

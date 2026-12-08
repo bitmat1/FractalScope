@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """Checks on 16_string's recordings (docs/PLAN-V2.md section 8.4): STRING's pitch from C2 to C7, DECAY the same time
 at C3 and C6, BOW holding a note, POSITION in the middle taking out the even harmonics, the EXCITE function changing
-the tone."""
+the tone (Appendix F: the string is a layer; OSC1's window plucks it)."""
 import sys, wave
 import numpy as np
 
@@ -36,7 +36,9 @@ def t60(x, f0, a, b):                   # the fundamental's time to -60 dB, from
         sp = np.abs(np.fft.rfft(seg, 4 * n))
         t.append((s + n / 2) / SR)
         lv.append(20 * np.log10(peak(fr, sp, f0, f0 * 0.2)[1] + 1e-12))
-    slope = np.polyfit(t, lv, 1)[0]     # dB a second
+    t, lv = np.array(t), np.array(lv)
+    keep = lv > lv.max() - 50.0         # (the int16 line ends in silence some 60 dB down: the slope above it)
+    slope = np.polyfit(t[keep], lv[keep], 1)[0]   # dB a second
     return -60.0 / slope if slope < 0 else float("inf")
 
 def rms(x, a, b):
@@ -75,6 +77,13 @@ ha = harmonics(load(f"{d}/st_fn_a.wav"), 261.63, 0.05, 0.4, 8)
 hb = harmonics(load(f"{d}/st_fn_b.wav"), 261.63, 0.05, 0.4, 8)
 diff = np.sqrt(np.mean(((ha - ha[0]) - (hb - hb[0])) ** 2))
 report("st_function", diff > 3, f"the harmonics moved {diff:4.1f} dB (rms)")
+
+x = load(f"{d}/st_layers.wav")           # the three layers and FEED together: a clean, steady sum
+fr, sp = spectrum(x, 0.1, 0.9)
+cents = 1200 * np.log2(peak(fr, sp, 261.63, 261.63 * 0.06)[0] / 261.63)
+pk = np.abs(x).max()
+report("st_layers", np.isfinite(x).all() and 0.01 < pk < 0.9 and abs(cents) < 10,
+       f"FRACTAL, STRING, CHAOS and FEED: peak {pk:.3f}, C4 {cents:+5.1f} cents")
 
 print("OK" if not fails else "FAILED")
 sys.exit(1 if fails else 0)

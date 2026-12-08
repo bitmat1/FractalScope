@@ -710,6 +710,11 @@ INIT has every row OFF.
 The owner's fourth request (Appendix E) changes phase 7: the four slots are not four copies of one synth but **four
 different instruments**, all running at once, sharing one clock. ALGO picks the one being played and edited.
 
+> **Changed by the owner's fifth request (Appendix F, 2026-12-08):** slots 1–3 now run one engine, FRACTAL, whose
+> voices carry STRING (8.4) and CHAOS (8.5) as layers beside the oscillators; slot 4 stays DRUMS (8.6) with more
+> controls per drum. Each slot has 32 presets, 16 factory and 16 INIT. Sections 8.1–8.7 describe phase 7 as first
+> built; Appendix F says what changed.
+
 ### 8.1 The engines
 
 | Slot (ALGO) | Engine | What it is | Colour (default) |
@@ -1473,6 +1478,12 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
       `docs/img/` (`screen.png` the site's), fm1.toml author/repo/install/screenshot and the v2 description.
     - Not done: `15_smooth.txt` (section 14) is not written yet.
 
+- [ ] **P7f Appendix F: one layered engine in slots 1–3, more drum controls, 32 presets a slot**: built 2026-12-08,
+  host tests pass (sanitizers clean), device build ok. Waiting for the owner's report and CPU reading. As built: see
+  Appendix F. Tests changed with it: 6_ring (31 pages), 8_presets, 13_osc2 (the remake), 14_slots, 16_string (the
+  layer pages, FEED, `st_layers`), 17_chaos (EDIT11/EDIT12 in slot 3), 18_drums (16 kits, SHAPE and COLOR, six
+  recordings for `drum_check.py`), and every test that reached INIT as preset 33 (now 17).
+
 ### Build log (fill in per phase)
 
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
@@ -1490,6 +1501,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7b | 202,276 | 88,292 | 331,096 | not measured | STRING: the lines in RAM (`fz_str` 24,576 B), the EXCITE window in the pool (3 KB), voice state, the strum. Pool left: 12,968 B; RAM left: 10,012 B (section 10). |
 | P7c + P7d | 234,984 | 93,996 | 334,680 | not measured | CHAOS (the orbit ring 1 KB and seeds in RAM, `fz_bif` 1,920 B pool) and DRUMS (8 voices, `syn_drum`, the GROOVE tone 1 KB pool, single buffered); NPARAM 146 → 226. Pool left: 9,384 B; RAM left: 4,308 B (section 10). |
 | P7e (host) + P8 | 234,728 | 93,996 | 334,680 | not measured | CHAOS level 0.3, the STRING union fix, README/words/screenshots/fm1.toml. Pool left: 9,384 B; RAM left: 4,308 B. |
+| P7f (App. F) | 245,712 | 91,008 | 333,528 | not measured | slots 1–3 one engine with string and attractor layers; slots 2–3's tables 512 points; the canvas half the main area (drawn in two halves); int16 string lines (24,576 → 12,288 B RAM) with error feedback; 48 + 8 factory sounds; drum SHAPE/COLOR (48 values); NPARAM 226 → 281; banks of 32 per slot (objects 30–33 new). Pool left: 10,536 B; RAM left: 7,296 B. |
 
 ---
 
@@ -1601,3 +1613,71 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 > change phase 7 so that instead of 4 identical engines, there should be this algorithm, a synthesized drum machine and
 > sequencer, a karpluss strong stringed instrument synthesizer and one more synthesis method that is novel and
 > interesting. Make the above edits and then outline and change the plan for phase 7
+
+## Appendix F: the owner's fifth request (2026-12-08), as written, and what was built
+
+> rewrite this code so the first 3 algorithm engines are all the same and each of them incorporates the string
+> algorithm and the chaotic algorithm as well as the fractal algorithm adding more menu pages as necessary, keep the
+> drum engine the same but add more paramaters for editing the sound of each drum synth. make 16 presets for each
+> algorithm, with 16 init user presets for each as well
+
+### F.1 The engine (slots 1–3)
+
+- `SYN_ENGINE` is `{FRACTAL, FRACTAL, FRACTAL, DRUMS}`. ENG_STRING and ENG_CHAOS stay as numbers (presets store
+  P_ENGINE) but no slot runs them. A preset is loaded into a slot only if its engine is the slot's.
+- **A voice has three layers**, each with its level (EDIT6 LAYERS: P_LFRAC, P_LSTR, P_LCHA, IDs 226–228): OSC1 + OSC2
+  as before; the string (section 8.4), plucked by OSC1's or OSC2's current table (EXCITE on EDIT7, P_SEXC 232; the
+  separate EXCITE window of P7b is gone); the attractor (section 8.5). Velocity scales the oscillators and the
+  attractor (`vg`) and the string's pluck. The mix is `lf·osc + lc·cha + ls·str`, then ENV1 and the filter.
+- **FEED** (P_FEED 229) drives the string with the oscillators and the attractor, scaled like the bow
+  (`1.5 · FEED · (1 − G)`), so the string rings as a resonator; it runs while the note is held.
+- **TUNE** (EDIT7): STR PITCH and CHA PITCH (P_STRSEMI 230, P_CHASEMI 231, ±24 semitones) and the pluck's NOISE.
+- **Cost**: a layer whose level is 0 and that no matrix row moves is not computed (`layer_on`); the oscillators also
+  run when only FEED needs them. Polyphony: 6 voices while the string layer is on (the lines), 4 while the attractor
+  is (as CHAOS had). The CPU with all three layers in three slots is unmeasured: the first thing to read on the FM-1.
+- **Matrix**: LAYERS' four values and CHAOS, SHAPE, VIEW, FOLD are destinations (per voice). The destination list is
+  the same for slots 1–3 (113).
+- **The string line is int16** (`fz_str`, 6 lines × 1,024 × 2 B = 12,288 B, half of P7b's). A sample is written with
+  first-order error feedback (`serr`): plain truncation toward 0 damped high notes, which pass the line more often
+  (T60 at C6 1.0 s for a DECAY of 1.86 s); with the feedback C3 and C6 both measure 1.82–1.84 s. Below 4 LSBs (about
+  −72 dB) a string is dead and costs nothing.
+
+### F.2 Pages
+
+The EDIT group has twelve pages in slots 1–3: EDIT1–EDIT4 (OSC1, OSC2), MIX, EDIT6 LAYERS (each layer's level, its
+waveform drawn beside it), EDIT7 TUNE, EDIT8 STRING, EDIT9 BODY, EDIT10 STRUM, EDIT11 ATTRACTOR, EDIT12 ORBIT. The
+ring has 31 pages (PG_LAYER .. PG_ORBIT inserted before GLO1: GLO1 is page 29, GLO2 30). DRUMS shows four EDIT pages
+(KIT, MIX, SHAPE, COLOR) and skips the rest.
+
+### F.3 DRUMS' new controls
+
+Six more values per track (P_DSWP0 233 .. P_DVEL0 + 7 = 280), on EDIT3 SHAPE (SWEEP, BEND, SNAP) and EDIT4 COLOR
+(NOISE, ATTACK, VELO), each page with a bar per drum. SWEEP ±50 scales the pitch's fall ×¼..×4 (the kick, tom, snare,
+perc and FRACTAL tones; the clap's and hats' filter fall); BEND ±50 its time ×¼..×4; SNAP a 2 ms click; NOISE ±50 the
+noise ×¼..×4, and above 0 some noise in the tonal drums; ATTACK a fade-in of 0–50 ms; VELO velocity's share of the
+level (100: as before). At their defaults every kit sounds as it did. Not matrix destinations (MOD_NONE).
+
+### F.4 Presets and the store
+
+- **32 presets a slot**: 1–16 factory, 17–32 INIT. `PRE_VERSION 4`, `PRE_MAXVALS 296`, a preset 820 B, a bank of 4
+  3,288 B (`BANK_MAGIC` "FRB2"). Slot g's bank b: slot 1 objects 2–9, slot 2 10–17, slot 3 18–25, slot 4 26–29 and
+  30–33 (`OBJ_XBANK0`, new, at 0x9C000–0xA3FFF, free before). Old banks (FRB1) are not read: the first start of this
+  version makes every slot's factory set over them. The backup has the new objects (`APP_BACKUP_VERSION 2`).
+- **Factory sounds** (generated table `HYB_FACTORY`, 48 rows): slot 1's lead with the oscillators (MANDEL MADNESS ..
+  COASTLINE CRUISE), slot 2's with the string (MANDEL-LIN .. STRANGE GUITAR; the first 8 are P7b's), slot 3's with the
+  attractor (ROSSLER TONE .. DOUBLE SCROLL; the first 8 are P7c's, with their LOCK, SYNC and DRIFT). Each has a
+  matrix row or none. DRUMS adds 8 kits (TRAP FRACTAL, TECHNO RIEMANN, SNAPPY BREAKS, DUB CHAOS, SOFT BRUSH, HOUSE
+  CANTOR, ZAP KIT, GLITCH EUCLID) that use the new controls. The random factory draw of phase 2 is no longer used.
+- **The remake** (SAVE held at power-on) makes every slot's 1–16 again; 17–32 are kept.
+
+### F.5 Memory
+
+The layers needed slots 2 and 3 to have oscillator tables, and the int16 lines paid part of it:
+
+- **pool**: slots 2–3 keep their tables at 512 points (`SYN_SMALL`, from mip level 1; NMIP_S 2), and the canvas
+  became half the main area (`APP_CANVAS_PX 240 × 82`, `main_halves` draws the main area in two passes; the
+  pictures that move (scope, string, orbit) take their state on the first pass only).
+- **RAM**: the int16 string lines (−12,288 B).
+- Device build: image 245,712 B; RAM 91,008 of 98,304 (7,296 left); pool 333,528 of 344,064 (10,536 left, above the
+  8 KB the build wants).
+
