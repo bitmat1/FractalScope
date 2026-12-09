@@ -65,6 +65,31 @@ static void clk_set_ticks(float tk)
         clk_frac = 0.0f;
 }
 volatile int32_t syn_speaker;
+volatile syn_rev_t syn_rev = {2.0f, 0.3f};
+
+/* (Appendix M.5) the reverb: its lines, each one's length and place, the combs' damping filters, the sends' sum this
+ * chunk, the half rate's input pair and the last two outputs (read between: one sample late) */
+static int16_t *rv_buf;
+static const uint16_t RV_LEN[8] = {809u, 779u, 746u, 711u, 278u, 170u, 220u, 112u};
+static uint16_t rv_off[8], rv_pos[8];
+static float rv_lp[4], rv_g[4], rv_damp, rv_in[SYN_CHUNK];
+static float rv_acc, rv_l0, rv_l1, rv_r0, rv_r1;
+static uint32_t rv_odd, rv_quiet;
+#define RV_IN 0.06f                    /* the sends' gain in (Freeverb's 0.015 for eight combs and one channel) */
+#define RV_OUT 2.0f                    /* ... and the return's */
+
+void syn_set_reverb(int16_t *buf)
+{
+    uint32_t i, o = 0;
+    for (i = 0; i < SYN_RV_N; i++)
+        buf[i] = 0;
+    for (i = 0; i < 8u; i++) {
+        rv_off[i] = (uint16_t)o;
+        rv_pos[i] = 0;
+        o += RV_LEN[i];
+    }
+    rv_buf = buf;
+}
 syn_params_t syn_par[NSLOTS];
 syn_pattern_t syn_pat[NSLOTS];
 volatile syn_status_t syn_st[NSLOTS];
@@ -1711,6 +1736,7 @@ typedef struct {                       /* a slot's values for one block, and for
     float src[SYN_NSRC];               /* the slot's sources this chunk (per-voice ones: the newest voice) */
     float sm[MD_N];                    /* the S destinations' sums this chunk */
     float drive, drive_norm, dmix, dfb, dtime, dfeed, gl, gr;
+    float rvs;                         /* (Appendix M.5) the reverb's send */
     int drv_on, dist, comp;            /* DRIVE above 0; DIST's TYPE + 1 (0: off); COMP on */
     float xg, xo, xq, xiq, xk, xmix;   /* DIST: its gain and the level after it, CRUSH's steps and their inverse,
                                           TONE's pole, MIX */
@@ -1968,6 +1994,7 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
         r->gl = lv * (pan > 0.0f ? 1.0f - pan : 1.0f);
         r->gr = lv * (pan < 0.0f ? 1.0f + pan : 1.0f);
     }
+    r->rvs = f_clamp(p->rv_send + sm[MD_RVSEND], 0.0f, 1.0f);
     if (r->drm) {                      /* DRUMS: the tracks' values; the bus filter (the V rows: on the bus) */
         float vc = 0.0f, vr = 0.0f, va = 0.0f, vp = 0.0f, fc, gg;
         for (i = 0; i < SYN_ROWS && p->mtx_on; i++) {
@@ -2439,6 +2466,86 @@ static inline __attribute__((always_inline)) float line_read(const float *b, uin
     return b[i0] + (b[i1] - b[i0]) * fr;
 }
 
+/* the reverb's lines hold 16-bit floats (sign, a 5-bit exponent for 2^-30 .. 2^1, 10 bits of fraction): the error is
+ * relative to the value, so a tail falls at its rate all the way down (int16, rounded, it hums for ever at a few lsb;
+ * truncated, it dies too fast below a few hundred lsb), and no 64-bit or soft-float maths */
+typedef union { float f; uint32_t u; } rv_bits_t;
+static inline __attribute__((always_inline)) int16_t rv_q(float x)    /* to a line */
+{
+    rv_bits_t v;
+    uint32_t s, h;
+    int32_t e;
+    v.f = x;
+    s = (v.u >> 16) & 0x8000u;
+    e = (int32_t)((v.u >> 23) & 0xFFu) - 96;   /* (127 - 31) */
+    if (e <= 0)                        /* below 2^-30: 0 */
+        return (int16_t)s;
+    if (e > 31)
+        return (int16_t)(s | 0x7FFFu);
+    h = ((uint32_t)e << 10 | (v.u & 0x7FFFFFu) >> 13) + ((v.u >> 12) & 1u);   /* (rounded; a carry is the next power) */
+    return (int16_t)(s | (h > 0x7FFFu ? 0x7FFFu : h));
+}
+static inline __attribute__((always_inline)) float rv_f(int16_t q)    /* from a line */
+{
+    rv_bits_t v;
+    uint32_t h = (uint16_t)q;
+    if (!(h & 0x7FFFu))
+        return 0.0f;
+    v.u = (h & 0x8000u) << 16 | (((h >> 10) & 31u) + 96u) << 23 | (h & 0x3FFu) << 13;
+    return v.f;
+}
+
+/* (Appendix M.5) the reverb on the sends' sum (rv_in), added to the mix; returns the chunk's peak out */
+PLAT_RAM_CODE __attribute__((noinline)) static float rev_run(float *outl, float *outr, uint32_t m)   /* (from RAM) */
+{
+    int16_t *b = rv_buf;
+    float dm = rv_damp, pk = 0.0f;
+    uint32_t i;
+    int c;
+    for (i = 0; i < m; i++) {
+        float x = rv_in[i];
+        if (!rv_odd) {                 /* half the rate: a pair averaged in */
+            rv_acc = x;
+            rv_odd = 1u;
+        } else {
+            float u = 0.5f * (rv_acc + x), sum = 0.0f, yl, yr;
+            rv_odd = 0u;
+            for (c = 0; c < 4; c++) {  /* the combs, each damped in its loop */
+                uint32_t p = rv_pos[c], at = rv_off[c] + p;
+                float y = rv_f(b[at]);
+                rv_lp[c] = y + (rv_lp[c] - y) * dm;
+                if (f_abs(rv_lp[c]) < 1e-20f)
+                    rv_lp[c] = 0.0f;
+                b[at] = rv_q(u + rv_lp[c] * rv_g[c]);
+                rv_pos[c] = (uint16_t)(p + 1u == RV_LEN[c] ? 0u : p + 1u);
+                sum += y;
+            }
+            yl = yr = sum;
+            for (c = 4; c < 8; c++) {  /* two allpasses a side, each side its own lengths */
+                uint32_t p = rv_pos[c], at = rv_off[c] + p;
+                float bo = rv_f(b[at]), in = c < 6 ? yl : yr, o = bo - in;
+                b[at] = rv_q(in + 0.5f * bo);
+                rv_pos[c] = (uint16_t)(p + 1u == RV_LEN[c] ? 0u : p + 1u);
+                if (c < 6)
+                    yl = o;
+                else
+                    yr = o;
+            }
+            rv_l0 = rv_l1;
+            rv_r0 = rv_r1;
+            rv_l1 = yl * RV_OUT;
+            rv_r1 = yr * RV_OUT;
+        }
+        {                              /* between the last two outputs: one sample late */
+            float ol = rv_odd ? 0.5f * (rv_l0 + rv_l1) : rv_l0, orr = rv_odd ? 0.5f * (rv_r0 + rv_r1) : rv_r0;
+            outl[i] += ol;
+            outr[i] += orr;
+            pk = f_max(pk, f_abs(ol) + f_abs(orr));
+        }
+    }
+    return pk;
+}
+
 /* the slot's sum: drive, DIST, COMP, chorus, delay, LEVEL and PAN, into the mix; returns the chunk's peak out */
 PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t *r, float *outl, float *outr,
                                                               uint32_t m)   /* (from RAM) */
@@ -2525,7 +2632,7 @@ PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t 
     }
     {
         float *cl = t->cho, gl = r->gl, gr = r->gr, dmix = r->dmix, dfeed = r->dfeed, dfb = r->dfb, dtime = r->dtime;
-        float cmix = r->cmix, dlp = t->dly_lp, din = t->dly_in;
+        float cmix = r->cmix, dlp = t->dly_lp, din = t->dly_in, rvs = r->rvs * RV_IN;
         uint32_t cw = t->cho_w, dw = t->dly_w, dodd = t->dly_odd, dn = t->dly_n;
         int cho = r->cho_on, fl = r->cho_type == CHO_FLANGER;
         for (i = 0; i < m; i++) {
@@ -2581,6 +2688,7 @@ PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t 
             pk = f_max(pk, f_abs(l) + f_abs(rr) + f_abs(wet));
             outl[i] += l * gl;
             outr[i] += rr * gr;
+            rv_in[i] += (l * gl + rr * gr) * rvs;
         }
         t->cho_w = cw;
         t->dly_w = dw;
@@ -2613,6 +2721,12 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
     syn_ext.alive = ext_quiet < (uint32_t)(SYN_SR * 0.5f);
     syn_ext.running = ext_run;
     beat = f_clamp(syn_clk.bpm, 30.0f, 300.0f) * (1.0f / (60.0f * SYN_SR));   /* beats a sample */
+    {                                  /* (Appendix M.5) the combs' feedback for the T60 asked (at 22.05 kHz) */
+        float t60 = f_clamp(syn_rev.size, 0.2f, 10.0f);
+        for (k = 0; k < 4u; k++)
+            rv_g[k] = f_exp2(-9.9658f * (float)RV_LEN[k] / (t60 * SYN_SR * 0.5f));
+        rv_damp = f_clamp(syn_rev.damp, 0.0f, 0.9f);
+    }
     if (shed_req) {                    /* the render ran late: the oldest voice goes, fast */
         int o = oldest_voice(-1, OLD_SOUNDING, SYN_VOICES);
         shed_req = 0;
@@ -2667,7 +2781,7 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
                     if (dv[k].on)
                         PLAT_FAR(drum_track)(s, (int)k, &run[s].dr[k], run[s].mixl, run[s].mixr, m);
         for (i = 0; i < m; i++)
-            outl[i] = outr[i] = 0.0f;
+            outl[i] = outr[i] = rv_in[i] = 0.0f;
         for (s = 0; s < NSLOTS; s++) {
             /* a slot silent, its voices done, longer than its delay line and chorus hold: nothing to compute (a
                slot's sum is its voices' and the lines' tails) */
@@ -2683,6 +2797,15 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
                     if (os->fade_pos >= os->fade_len || !os->cur)
                         os->prev = 0;
                 }
+            }
+        }
+        if (rv_buf) {                  /* (Appendix M.5) the reverb: while something goes in, or its tail is heard */
+            float in = 0.0f;
+            for (i = 0; i < m; i++)
+                in = f_max(in, f_abs(rv_in[i]));
+            if (in > 1e-7f || rv_quiet < (uint32_t)SYN_SR) {
+                float pk = PLAT_FAR(rev_run)(outl, outr, m);
+                rv_quiet = in <= 1e-7f && pk < 2e-5f ? rv_quiet + m : 0u;
             }
         }
         if (syn_speaker == SPK_STEREO)

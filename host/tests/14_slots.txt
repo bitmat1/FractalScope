@@ -26,10 +26,12 @@ expect page 1
 press HOME
 expect page 2
 press EDIT
-expect page 29
+expect page 30
 press SEL
-expect page 15
+expect page 16
 press HOME
+enc SELECT -1 slow
+expect page 35
 enc SELECT -1 slow
 expect page 34
 enc SELECT -1 slow
@@ -40,8 +42,6 @@ enc SELECT -1 slow
 expect page 31
 enc SELECT -1 slow
 expect page 30
-enc SELECT -1 slow
-expect page 29
 # keys play the edited slot
 press HOME
 key 7 down 100

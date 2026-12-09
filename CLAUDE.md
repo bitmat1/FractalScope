@@ -59,8 +59,12 @@ onto a fractal function is the oscillator's waveform. It is an app for
   the owner's report: a GLO5 SYNC page (35 pages) with MIDI clock SEND (`app_tick_fast` + `plat_midi_rt`) and FOLLOW
   (stamped ticks, `midi_stamp`), CC in and out (a fixed map, 20–23 the knobs, 102–117 the windows, sustain, mod wheel
   as the matrix's WHEEL), Program Change and tap tempo (SEQ on GLO1/GLO5), reusing OLD IDs 226–228 with `SET_GEN 3`,
-  and a **screensaver** (OCT- + OCT+, or 10 minutes of quiet: a sparse tune and a Julia set; any key ends it). Not
-  built: **P7m2** a shared reverb (FX6, IDs 230–232, about 7.7 KB of pool). Memory: ~16 KB of pool (the build wants 8 KB spare), ~11 KB of RAM and ~13 KB of RAMTEXT
+  and a **screensaver** (OCT- + OCT+, or 10 minutes of quiet: a sparse tune and a Julia set; any key ends it).
+  **P7m2** (built, waiting for the owner's report): **FX6 REVERB** (one shared Freeverb-style reverb, each slot's SEND,
+  global SIZE and TONE; IDs 230–232, `PRE_VERSION 8`, `SET_GEN 4`; its lines are 16-bit floats, since int16 lines
+  hummed or died early; 36 pages; no OLD ID is left) and the **owner's twelfth request** (Appendix M.7): the
+  screensaver draws strange sounds (the slots' own kept and put back), starts muted, PLAY turns the sound on and off,
+  any other key ends it. Memory: ~9 KB of pool (the build wants 8 KB spare), ~7.8 KB of RAM and ~11 KB of RAMTEXT
   left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
   explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)

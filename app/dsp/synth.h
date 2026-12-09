@@ -88,6 +88,7 @@ enum { MD_NONE,
        MD_S0 = MD_OPIT0 + SYN_OSC,                                               /* S from here */
        MD_LEVEL = MD_S0, MD_PAN, MD_DRIVE, MD_DTIME, MD_DFB, MD_DMIX, MD_CRATE, MD_CDEPTH, MD_CMIX,
        MD_L1RATE, MD_L2RATE, MD_L1PH, MD_L2PH, MD_AGATE, MD_SGATE,
+       MD_RVSEND,                                                                /* (Appendix M.5) */
        MD_DTUNE0, MD_DDEC0 = MD_DTUNE0 + SYN_TRACKS, MD_DTONE0 = MD_DDEC0 + SYN_TRACKS,   /* DRUMS' tracks (S) */
        MD_DLEV0 = MD_DTONE0 + SYN_TRACKS, MD_DLAST = MD_DLEV0 + SYN_TRACKS - 1,
        MD_DEPTH0,                                                                /* a row's depth: + its row */
@@ -163,6 +164,7 @@ typedef struct {                       /* one slot's sound: written by the main 
     int32_t voices;                    /* 1..SYN_VOICES */
     float bend_range;                  /* semitones */
     float level, pan, glide;           /* gain (1 = unity), -1..1, seconds (0: off) */
+    float rv_send;                     /* (Appendix M.5) FX6's SEND into the shared reverb, 0..1 */
     syn_osc_t osc[SYN_OSC];
     int32_t mtx_on;
     syn_row_t row[SYN_ROWS];
@@ -232,6 +234,15 @@ extern volatile syn_info_t syn_info;
 #define SYN_DLY_MAX2 0.368f
 #define SYN_DLY_TOTAL (SYN_DLY_N + (NSLOTS - 1u) * SYN_DLY_N2)
 float syn_dly_max(int slot);           /* the slot's longest delay, seconds */
+/* (Appendix M.5) FX6 REVERB, one for every slot: Freeverb's network (four damped combs, two allpasses a side) at
+ * 22.05 kHz from the slots' sends (each after its LEVEL and PAN), into the mix before SPEAKER */
+#define SYN_RV_N 3825u                 /* its lines: 16-bit floats (synth.c rv_q; 809 + 779 + 746 + 711 combs; 278 + 170, 220 + 112) */
+typedef struct {                       /* main loop -> render */
+    float size;                        /* the tail's T60, seconds (0.3 .. 6) */
+    float damp;                        /* the combs' damping, 0.05 (bright) .. 0.6 (dark) */
+} syn_rev_t;
+extern volatile syn_rev_t syn_rev;
+void syn_set_reverb(int16_t *buf);     /* SYN_RV_N int16 (the pool), before the audio starts */
 #define SYN_CHO_N 1024u                /* a slot's chorus line: float at 44.1 kHz, 23 ms */
 #define SYN_STR_N 256u                 /* a string's line (int16): one period at 1, 1/2, 1/4 or 1/8 of the rate, so
                                           down to 21 Hz (a low string runs at a lower rate: section G.3) */

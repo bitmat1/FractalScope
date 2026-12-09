@@ -15,16 +15,16 @@ expect func2 10
 # SEL always opens EDIT1 (OSC1 the edited window); then EDIT2 (OSC1), EDIT3, EDIT4 (OSC2) (Appendix H)
 press LFO
 press SEL
-expect page 15
+expect page 16
 expect edit_view 0
 press SEL
 press SEL
-expect page 17
+expect page 18
 expect pview 5
 frames 10
 shot edit3_osc2
 press SEL
-expect page 18
+expect page 19
 expect pview 5
 # OSC2's FUNCTION through the basic shapes: SQUARE (MORPH is its WIDTH), then NOISE
 enc SELECT -1
@@ -96,7 +96,7 @@ enc K4 -2
 expect p128 0
 # the footer's indicator: LFO1 -> OSC2:LEVEL +50 %, the MIX1 page while a note sounds (the MATRIX: EDIT after MIX2)
 press EDIT
-expect page 29
+expect page 30
 enc K2 3
 expect row_src 3
 enc K3 -200
@@ -170,7 +170,7 @@ frames 20
 # SEL from the ARP page: the oscillator, not the ARP's window
 press ARP
 press SEL
-expect page 15
+expect page 16
 expect edit_view 0
 frames 10
 shot edit_from_arp

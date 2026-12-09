@@ -68,7 +68,7 @@ enc K3 60
 expect p2 100
 press SEL
 press SEL
-expect page 16
+expect page 17
 enc SELECT -1
 enc K1 -2
 enc SELECT 1
@@ -78,7 +78,7 @@ expect okind_1 1
 frames 5
 shot string_edit2
 enc SELECT -1 slow
-expect page 15
+expect page 16
 frames 5
 shot string_edit1
 press HOME
@@ -165,7 +165,7 @@ enc K2 -60
 expect p127 0
 # POSITION in the middle (EDIT1 K2: a quarter turn on, 128 samples): no even harmonics
 press SEL
-expect page 15
+expect page 16
 enc K3 8
 frames 20
 expect osc_have_x -256
@@ -219,7 +219,7 @@ press SEL
 press SEL
 press SEL
 press SEL
-expect page 20
+expect page 21
 enc SELECT -1
 enc K1 8
 enc SELECT 1

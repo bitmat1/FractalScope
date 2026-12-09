@@ -10,7 +10,7 @@ press GLO
 press GLO
 press GLO
 press GLO
-expect page 34
+expect page 35
 expect p226 0
 frames 4
 shot sync_int
@@ -93,6 +93,6 @@ press GLO
 press GLO
 press GLO
 press GLO
-expect page 34
+expect page 35
 enc K1 -2 slow
 expect p226 0

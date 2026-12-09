@@ -153,3 +153,12 @@ AGAIN	again
 TAP TEMPO	tap tempo
 SEQ HERE OR ON GLO1: TAP THE TEMPO	sequencer button here or on global one: tap the tempo
 SCREENSAVER - ANY KEY	screensaver, press any key
+FX6	effects six
+REVERB	reverb
+SIZE	size
+ONE REVERB, EVERY SLOT	one reverb, shared by every slot
+6 S	six seconds
+MUTED - PLAY: SOUND ON	muted, play turns the sound on
+PLAY: MUTE	play mutes
+PRESS ANY KEY - EXCEPT PLAY	press any key except play to go back
+TONE	tone

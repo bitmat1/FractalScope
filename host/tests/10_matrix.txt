@@ -11,7 +11,7 @@ press HOME
 press HOME
 press HOME
 press EDIT
-expect page 29
+expect page 30
 expect mrow 0
 expect rows 0
 # no rows: a steady pitch
@@ -96,7 +96,7 @@ enc K4 40 slow
 expect row_depth 50
 press ENV
 press ENV
-expect page 24
+expect page 25
 enc K3 -60
 expect p101 0
 frames 5

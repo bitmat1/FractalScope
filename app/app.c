@@ -195,7 +195,8 @@ typedef struct {
 #define SET_SK ((uint32_t)__builtin_offsetof(fz_settings_t, sk))
 #define SET_COL ((uint32_t)__builtin_offsetof(fz_settings_t, col))
 #define SET_SIZE ((uint32_t)(SET_COL + 2u * NSLOTS))   /* (the bytes written: none of the padding after col) */
-#define SET_GEN 3u                       /* 3 (Appendix M): GLO5 SYNC's IDs hold CLOCK, CC and PROGRAM (before:
+#define SET_GEN 4u                       /* 4 (Appendix M.5): FX6's SIZE and TONE at IDs 231 and 232 (reset).
+                                            3 (Appendix M): GLO5 SYNC's IDs hold CLOCK, CC and PROGRAM (before:
                                             Appendix F's layer levels, reset to their defaults as an older object loads).
                                             2 (Appendix K): GLO1's SCALE and ROOT are globals (before: slot 1's preset's,
                                             copied as an older object loads), the slots' colours (col).
@@ -307,6 +308,10 @@ static void settings_load(void)
             glob[P_MCLK] = REG[P_MCLK].def;
             glob[P_MCC] = REG[P_MCC].def;
             glob[P_MPC] = REG[P_MPC].def;
+        }
+        if (u.s.gen < 4u) {              /* (Appendix M.5) */
+            glob[P_RVSIZE] = REG[P_RVSIZE].def;
+            glob[P_RVTONE] = REG[P_RVTONE].def;
         }
         if (u.s.size >= SET_SK + sizeof sk_keep && u.s.nparam == NPARAM)
             __builtin_memcpy(sk_keep, u.s.sk, sizeof sk_keep);
@@ -586,6 +591,7 @@ static int bank_read(int g, int b)
     for (i = 0; i < PRE_PER_BANK; i++) {
         pre_v5(&BK->p[i]);               /* (Appendix G's: DIST and COMP off) */
         pre_v6(&BK->p[i]);               /* (Appendix H's: DRUMS' tracks a fractal each, Appendix K) */
+        pre_v7(&BK->p[i]);               /* (Appendix K's and L's: FX6's SEND, Appendix M.5) */
         if (!ok || !pre_ok(&BK->p[i]) || pre_engine(&BK->p[i]) != eng(g))
             pre_init_eng(&BK->p[i], eng(g));
     }
@@ -722,6 +728,7 @@ static int row_dst(int id, float *unit)
         {P_CRATE, MD_CRATE, 107.0f / 14.6f}, {P_CDEPTH, MD_CDEPTH, 1.0f}, {P_CMIX, MD_CMIX, 1.0f},
         {P_LRATE, MD_L1RATE, 127.0f / 14.6f}, {P_L2RATE, MD_L2RATE, 127.0f / 14.6f},
         {P_LPHASE, MD_L1PH, 1.0f}, {P_L2PHASE, MD_L2PH, 1.0f}, {P_AGATE, MD_AGATE, 0.95f}, {P_SGATE, MD_SGATE, 0.95f},
+        {P_RVSEND, MD_RVSEND, 1.0f},
     };
     int k;
     *unit = 1.0f;
@@ -924,6 +931,7 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
                              : dms_of(P(P_DTIME)) * 0.001f;
     s->dly_fb = (float)P(P_DFB) * 0.01f;
     s->dly_mix = (float)P(P_DMIX) * 0.01f;
+    s->rv_send = (float)P(P_RVSEND) * 0.01f;   /* (Appendix M.5) */
     s->cho_type = P(P_CTYPE);
     s->cho_rate = lfohz_of(P(P_CRATE));
     s->cho_depth = (float)P(P_CDEPTH) * 0.01f;
@@ -1433,7 +1441,7 @@ static int jobs_pending(void)
  * pages (EDIT1 .. EDIT8), EDIT the mix, the tuning and the matrix; ARP KEYS, FX4 DIST, FX5 COMP and GLO3 are new */
 enum { PG_HOME, PG_MIX1, PG_MIX2,                                                          /* (HOME) */
        PG_SAVE, PG_ARP, PG_ARP_SET, PG_STRUM, PG_SEQ, PG_SEQ_SET, PG_REC,
-       PG_FX1, PG_FX2, PG_FX3, PG_FX4, PG_FX5,
+       PG_FX1, PG_FX2, PG_FX3, PG_FX4, PG_FX5, PG_FX6,
        PG_EDIT1, PG_EDIT2, PG_EDIT3, PG_EDIT4, PG_EDIT5, PG_EDIT6, PG_EDIT7, PG_EDIT8,   /* (SEL) */
        PG_ENV1, PG_ENV2, PG_LFO1, PG_LFO1_SET, PG_LFO2, PG_LFO2_SET,
        PG_MTX,                                                                           /* (EDIT) */
@@ -1483,6 +1491,7 @@ static const page_t PG[NPAGE] = {
     [PG_FX3] = {"FX3", "CHORUS", B_FX, -1, {P_CTYPE, P_CRATE, P_CDEPTH, P_CMIX}, {0}},
     [PG_FX4] = {"FX4", "DIST", B_FX, -1, {P_XTYPE, P_XAMT, P_XTONE, P_XMIX}, {0}},      /* (Appendix H) */
     [PG_FX5] = {"FX5", "COMP", B_FX, -1, {P_KAMT, P_KATK, P_KREL, P_KMIX}, {0}},
+    [PG_FX6] = {"FX6", "REVERB", B_FX, -1, {P_RVSEND, P_RVSIZE, P_RVTONE, C_NONE}, {0}},   /* (Appendix M.5) */
     [PG_MTX] = {"MATRIX", "MODULATION", B_EDIT, -1, {C_MROW, C_MSRC, C_MDST, C_MDEP}, {0}},
     [PG_ENV1] = {"ENV1", "AMP", B_ENV, -1, {P_ATK, P_DEC, P_SUS, P_REL}, {0}},
     [PG_ENV2] = {"ENV2", "MOD", B_ENV, -1, {P_E2A, P_E2D, P_E2S, P_E2R}, {0}},
@@ -1526,7 +1535,7 @@ static const page_t *pgp(int p);         /* page p as the edited slot's engine h
 /* the button groups, in ring order */
 static const struct { uint8_t button, first, n; } GROUP[] = {
     {B_HOME, PG_HOME, 3}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 3}, {B_SEQ, PG_SEQ, 2}, {B_REC, PG_REC, 1},
-    {B_FX, PG_FX1, 5}, {B_SEL, PG_EDIT1, 8}, {B_ENV, PG_ENV1, 2}, {B_LFO, PG_LFO1, 4}, {B_EDIT, PG_MTX, 1},
+    {B_FX, PG_FX1, 6}, {B_SEL, PG_EDIT1, 8}, {B_ENV, PG_ENV1, 2}, {B_LFO, PG_LFO1, 4}, {B_EDIT, PG_MTX, 1},
     {B_GLO, PG_GLO1, 5},
 };
 #define NGROUP ((int)(sizeof GROUP / sizeof GROUP[0]))
@@ -1605,6 +1614,7 @@ static struct {
     float scope_pk;                      /* the trace's scale: the recent peak (full scale 1) */
     uint32_t tap_t[5];                   /* (Appendix M) tap tempo: the last taps' times (ms) */
     uint8_t tap_n;
+    uint8_t oct_dirty;                   /* the edited mark before it */
     int8_t oct_d;                        /* the last OCT press's octave step (0: none made), undone by OCT- + OCT+ */
     uint32_t oct_at;
     uint32_t active_at;                  /* the last key, button, knob or MIDI message, or sound (the screensaver) */
@@ -1637,6 +1647,8 @@ static void cc_out_param(int id, int x);
 static void cc_out_win(int v, int c, const fr_view_t *w);
 static void saver_start(uint32_t now);
 static int saver_is_on(void);
+static volatile uint8_t sv_mute;         /* (M.7) the output silenced (the render ramps to it; the scope still sees) */
+static float sv_gain = 1.0f;             /* (the render's) the output's gain now */
 static volatile uint8_t midi_seen;       /* bit s: a message came for slot s (the render sets, the main loop clears) */
 static uint32_t midi_lit[NSLOTS];        /* plat_ms() until which slot s's light on GLO4 stays on */
 static int8_t lfo_hist[2][240];          /* (Appendix J) each LFO's value, a frame each (x127): a CHAOS LFO's trace */
@@ -2715,6 +2727,7 @@ static void octave_step(int d)
     if (o < -3 || o > 3)
         return;
     fu.oct_d = (int8_t)d;                /* (OCT- + OCT+ undoes it: the screensaver) */
+    fu.oct_dirty = ES->dirty;            /* (... and its edited mark) */
     pset(ES, P_OCT, o);
     ES->dirty = 1;
     fu.redraw |= RD_ALL;
@@ -2870,7 +2883,7 @@ static void play_all(void)               /* (Appendix L) a long PLAY: the sequen
 /* the fixed map: a CC sets its value as if the knob were turned to that place in its range */
 static const struct { uint8_t cc; int16_t id; } CC_MAP[] = {
     {5, P_GLIDE}, {7, P_LEVEL}, {10, P_PAN}, {71, P_RES}, {72, P_REL}, {73, P_ATK}, {74, P_CUT}, {75, P_DEC},
-    {76, P_LRATE}, {77, P_L2RATE}, {92, P_DMIX}, {93, P_CMIX}, {94, P_XAMT}};
+    {76, P_LRATE}, {77, P_L2RATE}, {91, P_RVSEND}, {92, P_DMIX}, {93, P_CMIX}, {94, P_XAMT}};
 #define NCC_MAP ((int)(sizeof CC_MAP / sizeof CC_MAP[0]))
 #define CC_K0 20                         /* CC 20..23: K1..K4 of the page shown (the edited slot's) */
 #define CC_WIN0 102                      /* CC 102..117: OSC1..OSC4's ZOOM, X, Y, MORPH (slots 1-3) */
@@ -3223,6 +3236,8 @@ static void input(void)
                 if (!saver_is_on()) {    /* (Appendix M) OCT- and OCT+ together: the screensaver, the octave kept */
                     if (fu.oct_d && now - fu.oct_at < 2000u) {
                         pset(ES, P_OCT, pv(ES, P_OCT) - fu.oct_d);
+                        ES->dirty = fu.oct_dirty;
+                        slot_apply(ES);
                         fu.redraw |= RD_ALL;
                     }
                     fu.oct_d = 0;
@@ -4092,6 +4107,46 @@ static void draw_comp(void)              /* FX5 COMP (Appendix H): level in agai
     cv_text(6, top + h + 6, &FONT_XS, on ? "LEVEL IN > OUT; THE GAIN NOW" : "AMOUNT 0: OFF", C_GRAY);
 }
 
+static uint16_t mix565(uint16_t a, uint16_t b, float t);
+
+/* FX6 REVERB (Appendix M.5): the tail's fall over 6 s at SIZE (a level line from 0 to -60 dB), brighter with TONE;
+ * each slot's SEND as a bar in its colour (the reverb is shared) */
+static void draw_reverb(void)
+{
+    const int32_t top = 10, h = 96, x0 = 8, w = 150;
+    float t60 = (float)glob[P_RVSIZE] * 0.1f, tone = (float)glob[P_RVTONE] * 0.01f;
+    uint16_t hi = mix565(C_DIM, C_HI, 0.35f + 0.65f * tone);
+    int32_t i, s;
+    char t[24], u[8];
+    cv_rect(x0, top, w, h, C_LINE);
+    cv_rect(x0 + 1, top + 1, w - 2, h - 2, C_BLACK);
+    for (i = 1; i < 6; i++)              /* (a second a line) */
+        cv_rect(x0 + i * w / 6, top + 1, 1, h - 2, C_LINE);
+    for (i = 1; i < w - 1; i++) {        /* the tail: its level in dB (0 .. -60 over 0 .. 6 s), filled, shimmering as
+                                            a reverb's echoes do; brighter with TONE */
+        float sec = (float)i * 6.0f / (float)w, db = -60.0f * sec / t60, r;
+        int32_t bh;
+        r = (float)(f_hash((uint32_t)i * 2654435761u) & 255u) * (1.0f / 255.0f);
+        db -= 8.0f * r * (0.3f + 0.7f * tone);
+        bh = (int32_t)((60.0f + db) * (float)(h - 2) / 60.0f);
+        if (bh > 0)
+            cv_rect(x0 + i, top + h - 1 - bh, 1, bh, mix565(C_BLACK, hi, 0.25f + 0.75f * (float)bh / (float)h));
+    }
+    cv_text(x0, top + h + 3, &FONT_XS, "0", C_GRAY);
+    cv_text(x0 + w - text_w(&FONT_XS, "6 S"), top + h + 3, &FONT_XS, "6 S", C_GRAY);
+    for (s = 0; s < NSLOTS; s++) {       /* the sends */
+        int32_t v = pv(&slot[s], P_RVSEND), bx = 174 + s * 16, bh = v * (h - 2) / 100;
+        cv_rect(bx, top, 12, h, C_LINE);
+        cv_rect(bx + 1, top + 1, 10, h - 2, C_BLACK);
+        if (bh > 0)
+            cv_rect(bx + 1, top + h - 1 - bh, 10, bh, s == ed_slot ? C_HI : C_DIM);
+        t_int(u, s + 1);
+        cv_text(bx + 6 - text_w(&FONT_XS, u) / 2, top + h + 3, &FONT_XS, u, s == ed_slot ? C_HI : C_GRAY);
+    }
+    t[0] = 0;
+    t_cat(t, "ONE REVERB, EVERY SLOT");
+    cv_text(6, top + h + 20, &FONT_XS, t, C_GRAY);
+}
 
 static void draw_matrix(void)            /* MATRIX: the 8 rows; the edited one lit; each row's amount now */
 {
@@ -4611,6 +4666,7 @@ static void draw_main_area(void)
     case PG_FX3: draw_chorus(); break;
     case PG_FX4: draw_dist(); break;
     case PG_FX5: draw_comp(); break;
+    case PG_FX6: draw_reverb(); break;
     case PG_MTX: draw_matrix(); break;
     case PG_ENV1: draw_env(P_ATK, P_DEC, P_SUS, P_REL); break;
     case PG_ENV2: draw_env(P_E2A, P_E2D, P_E2S, P_E2R); break;
@@ -4780,6 +4836,7 @@ static void draw_foot(void)
 
 /* ================================================================ contract */
 static int16_t fz_delay[SYN_DLY_TOTAL] PLAT_POOL;        /* the slots' delay lines: int16 at 22.05 kHz, 743/371 ms */
+static int16_t fz_rev[SYN_RV_N] PLAT_POOL;               /* (Appendix M.5) the reverb's lines */
 static float fz_cho[NSLOTS * SYN_CHO_N] PLAT_POOL;       /* each slot's chorus line: 23 ms */
 static int16_t fz_str[SYN_STR_LINES * SYN_STR_N];   /* the string lines: int16 in RAM, 16 KB (Appendix G) */
 
@@ -4917,6 +4974,16 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             scope_buf[(w + i) & (SCOPE_N - 1u)] = (int16_t)((lr[2u * i] >> 9) + (lr[2u * i + 1u] >> 9));
         scope_w = w + n;
     }
+    if (sv_mute || sv_gain < 1.0f) {     /* (M.7) the screensaver's mute: a 10 ms ramp, after the scope's tap */
+        uint32_t i;
+        float tg = sv_mute ? 0.0f : 1.0f, g = sv_gain;
+        for (i = 0; i < n; i++) {
+            g += (tg - g) * 0.002f;
+            lr[2u * i] = (int32_t)((float)lr[2u * i] * g);
+            lr[2u * i + 1u] = (int32_t)((float)lr[2u * i + 1u] * g);
+        }
+        sv_gain = f_abs(g - tg) < 1e-4f ? tg : g;
+    }
     /* ticks / (n frames in ticks) = ticks * SR / (24e6 * n) */
     load = (float)(plat_ticks24() - t0) * (SYN_SR / ((float)PLAT_TICKS_PER_US * 1000000.0f)) / (float)(n ? n : 1u);
     cpu_avg += (load - cpu_avg) * 0.03f;
@@ -4984,6 +5051,7 @@ void app_init(void)
     }
     dst_init(eng(ed_slot));
     synth_init(fz_delay, fz_cho, fz_str);
+    syn_set_reverb(fz_rev);
     for (s = 0; s < NSLOTS; s++) {
         synth_defaults(&syn_par[s]);
         disc_init(&slot[s]);
@@ -5138,6 +5206,8 @@ static void intro_text_c(int32_t y, const felucca_font_t *f, const char *s, uint
 }
 
 /* the worked-out frame onto the screen, the colours turned by shift; dim: darkened, for text over it */
+static const char *intro_top;           /* a line at the top (the screensaver's), or 0 */
+
 static void intro_show(int shift, int dim, int title, const char *cap)
 {
     const uint8_t *ib = intro_ib();
@@ -5164,6 +5234,10 @@ static void intro_show(int shift, int dim, int title, const char *cap)
         if (cap) {
             cv_rect(0, 222, 240, 18, C_BLACK);
             intro_text_c(224, &FONT_XS, cap, C_WHITE, 0);
+        }
+        if (intro_top) {                 /* (the screensaver's: the sound's state) */
+            cv_rect(0, 0, 240, 18, C_BLACK);
+            intro_text_c(3, &FONT_XS, intro_top, sv_mute ? C_GRAY : C_WHITE, 0);
         }
         cv_oy = 0;
         cv_blit(0, (uint32_t)y0);
@@ -5263,11 +5337,13 @@ static int intro_run(uint32_t now)       /* app_frame's: 1 while the intro has t
     return 1;
 }
 
-/* ============================================================ the screensaver (Appendix M.6) */
-/* OCT- and OCT+ together, or SAVER_MS with nothing touched while nothing sounds: an extremely sparse tune on the
- * slots' presets as they are (notes drawn from each slot's SEQ window, in GLO1's scale), and a Julia set that drifts
- * round the Mandelbrot set's edge, pushed by the sound's level, its colours turned by each note. Any key, button or
- * knob ends it (that press does nothing else) and the page it was on comes back */
+/* ============================================================ the screensaver (Appendix M.6, M.7) */
+/* OCT- and OCT+ together, or SAVER_MS with nothing touched while nothing sounds: an extremely sparse tune (notes drawn
+ * from each slot's SEQ window, in GLO1's scale) on strange sounds drawn for it (M.7: each slot's sound pushed to
+ * extremes, long tails, the reverb; the slots' own sounds kept and put back), and a Julia set that drifts round the
+ * Mandelbrot set's edge, pushed by the sound's level, its colours turned by each note. It starts MUTED: PLAY turns
+ * the sound on and off; any other key, button or knob ends it (that press does nothing else) and the page it was on
+ * comes back, with the slots' sounds and their playing sequences as they were */
 #define SAVER_MS 600000u                 /* 10 minutes */
 #define SAVER_CHANCE 24u                 /* a slot 1-3 plays on one 1/8 step in this many (one at a time) */
 #define SAVER_DRUM 16u                   /* the drums: one step in this many */
@@ -5279,7 +5355,66 @@ static struct {
     float lvl;                           /* the sound's level, smoothed (0..1) */
     int32_t kick;                        /* the colours' turn the notes have added */
     uint32_t notes;                      /* notes played (the harness) */
+    uint8_t play;                        /* bit s: slot s's sequence was playing (paused for it, played again after) */
+    uint8_t dirty[NSLOTS];               /* the slots' edited marks */
 } sv;
+static preset_t sv_keep[NHYB];           /* slots 1-3's sounds while it runs (the DRUMS': pre_undo; RANDOMIZE's undo
+                                          * goes) */
+
+static preset_t *saver_keep(int s) { return s < NHYB ? &sv_keep[s] : &pre_undo; }
+
+/* (M.7) slot s's sound for the screensaver: RANDOMIZE's draw (pre_tmp as the scratch), then pushed further: slow
+ * swells and long releases, oscillators an odd interval apart in RING, PM and FEED, CHAOS and STRING often, a deep
+ * matrix, slow LFOs, glide, a long delay and a big reverb send; the drums detuned with long decays */
+static void saver_weird(int s)
+{
+    static const int8_t IV[] = {-24, -17, -12, -7, -5, 0, 0, 3, 7, 12, 19, 24};   /* semitones */
+    preset_t *p = &pre_tmp;
+    uint32_t *g = &rng_state;
+    int k;
+    slot_to_pre(&slot[s], p);
+    pre_randomize(p, g, 1);
+    if (eng(s) == ENG_DRUMS) {
+        for (k = 0; k < SYN_TRACKS; k++) {
+            p->val[P_DTUNE0 + k] = (int16_t)rng_range(g, -24, 24);
+            p->val[P_DDEC0 + k] = (int16_t)rng_range(g, 70, 100);
+            p->val[P_DTONE0 + k] = (int16_t)rng_range(g, 0, 100);
+        }
+    } else {
+        p->val[P_ATK] = (int16_t)(rng_range(g, 0, 2) ? rng_range(g, 0, 40) : rng_range(g, 70, 110));
+        p->val[P_DEC] = (int16_t)rng_range(g, 85, 127);
+        p->val[P_SUS] = (int16_t)rng_range(g, 40, 100);
+        p->val[P_REL] = (int16_t)rng_range(g, 100, 124);
+        p->val[P_GLIDE] = (int16_t)(rng_range(g, 0, 1) ? rng_range(g, 40, 95) : 0);
+        p->val[P_CUT] = (int16_t)rng_range(g, 45, 120);
+        p->val[P_RES] = (int16_t)rng_range(g, 30, 85);
+        p->val[P_DLY_ON] = 1;
+        p->val[P_DTIME] = (int16_t)rng_range(g, 40, 202);
+        p->val[P_DFB] = (int16_t)rng_range(g, 55, 85);
+        p->val[P_DMIX] = (int16_t)rng_range(g, 20, 45);
+        p->val[P_CHO_ON] = (int16_t)rng_range(g, 0, 1);
+        p->val[P_LRATE] = (int16_t)rng_range(g, 5, 60);
+        p->val[P_L2RATE] = (int16_t)rng_range(g, 5, 60);
+        for (k = 0; k < 4; k++) {        /* three oscillators heard (the fourth off: the CPU's sake) */
+            int r = rng_range(g, 0, 99);
+            p->val[P_OPIT[k]] = IV[rng_range(g, 0, (int)sizeof IV - 1)];
+            p->val[P_ODET[k]] = (int16_t)rng_range(g, -50, 50);
+            p->val[P_OLEV[k]] = (int16_t)(k < 3 ? rng_range(g, 40, 100) : 0);
+            if (k)
+                p->val[P_OMOD[k]] = (int16_t)(k < 3 ? rng_range(g, 0, OM_N - 1) : OM_MIX);
+            if (k < 3 && r < 30)
+                pre_random_func(p, PW_OSCN[k], FR_CHAOS, g);
+            else if (k < 3 && r < 50)
+                pre_random_func(p, PW_OSCN[k], FR_STRING, g);
+        }
+        for (k = 0; k < PRE_ROWS; k++)   /* the matrix's rows deeper */
+            p->mtx[k].depth = (int8_t)clampi(p->mtx[k].depth * 8 / 5, -100, 100);
+    }
+    p->val[P_RVSEND] = (int16_t)rng_range(g, 55, 100);
+    pre_seal(p);
+    pre_to_slot(p, &slot[s]);
+    slot_apply(&slot[s]);
+}
 
 static int saver_is_on(void) { return sv.on; }
 
@@ -5290,13 +5425,25 @@ static void saver_start(uint32_t now)
     sv.t0 = sv.next = now;
     sv.step = 0;
     sv.lvl = 0.0f;
-    for (s = 0; s < NSLOTS; s++)
-        sv.note[s] = -1;
+    sv.play = 0;
+    sv_mute = 1;                         /* (M.7) it starts muted */
     if (!rng_state)
         rng_state = 0x2545F491u;
 #ifndef PLAT_HOST
     rng_state ^= plat_ticks24();
 #endif
+    fu.rnd_at = 0;                       /* (pre_undo keeps the DRUMS' sound now) */
+    for (s = 0; s < NSLOTS; s++) {       /* the slots' sounds kept, their sequences paused, their notes off */
+        sv.note[s] = -1;
+        if (syn_st[s].seq_playing) {
+            sv.play |= (uint8_t)(1u << s);
+            synth_event(s, EV_SEQ_STOP, 0, 0);
+        }
+        synth_event(s, EV_ALL_OFF, 0, 0);
+        slot_to_pre(&slot[s], saver_keep(s));
+        sv.dirty[s] = slot[s].dirty;
+        saver_weird(s);
+    }
     intro_palette();
 }
 
@@ -5304,12 +5451,20 @@ static void saver_stop(uint32_t btn, uint32_t keys)   /* (what is held now does 
 {
     uint32_t k;
     int s;
-    for (s = 0; s < NSLOTS; s++)
+    for (s = 0; s < NSLOTS; s++) {       /* the slots' own sounds again, their sequences as they were */
         if (sv.note[s] >= 0) {
             synth_event(s, EV_NOTE_OFF, sv.note[s], 0);
             sv.note[s] = -1;
         }
+        synth_event(s, EV_ALL_OFF, 0, 0);
+        pre_to_slot(saver_keep(s), &slot[s]);
+        slot[s].dirty = sv.dirty[s];
+        slot_apply(&slot[s]);
+        if (sv.play >> s & 1u)
+            synth_event(s, EV_SEQ_PLAY, 0, 0);
+    }
     sv.on = 0;
+    sv_mute = 0;
     fu.btn = btn;
     for (k = 0; k < NB; k++)
         fu.long_done[k] = (uint8_t)(btn >> k & 1u);
@@ -5355,7 +5510,7 @@ static void saver_tune(uint32_t now)     /* the notes: on the 1/8 steps at the t
             note = clampi(note, 24, 108);
             synth_event(s, EV_NOTE_ON, note, (int32_t)(48u + rng_next(&rng_state) % 24u) | SYN_NO_ECHO);
             sv.note[s] = (int16_t)note;
-            sv.off[s] = now + st * (2u + rng_next(&rng_state) % 3u);
+            sv.off[s] = now + st * (3u + rng_next(&rng_state) % 6u);   /* (M.7: 3 to 8 steps) */
             sv.kick += 3 + note % 12;
             sv.notes++;
         }
@@ -5385,7 +5540,9 @@ static void saver_frame(uint32_t now)    /* the picture: a Julia set breathing w
     for (py = 0; py < 120; py++)
         for (px = 0; px < 120; px++)
             ib[py * 120 + px] = esc_byte((float)px * wd / 120.0f - half, (float)py * wd / 120.0f - half, cr, ci, 64);
-    intro_show((int)(t / 80u) + sv.kick, 0, 0, "SCREENSAVER - ANY KEY");
+    intro_top = sv_mute ? "MUTED - PLAY: SOUND ON" : "PLAY: MUTE";
+    intro_show((int)(t / 80u) + sv.kick, 0, 0, "PRESS ANY KEY - EXCEPT PLAY");
+    intro_top = 0;
 }
 
 static int saver_run(uint32_t now)       /* app_frame's: 1 while the screensaver has the screen */
@@ -5399,12 +5556,18 @@ static int saver_run(uint32_t now)       /* app_frame's: 1 while the screensaver
     keys = touch_keys();
     for (k = 0; k < NE; k++)
         moved |= plat_enc((int)k) != 0;
-    if ((btn & ~fu.btn) || (keys & ~fu.keys) || moved) {
+    if ((btn & ~fu.btn) == 1u << B_PLAY && !(keys & ~fu.keys) && !moved) {
+        sv_mute = !sv_mute;              /* (M.7) PLAY: the sound on and off */
+    } else if ((btn & ~fu.btn) || (keys & ~fu.keys) || moved) {
         saver_stop(btn, keys);
         return 0;
     }
     fu.btn = btn;
     fu.keys = keys;
+    plat_lights(sv_mute ? 0u : LED_PLAY_GREEN, 0u, 1u << B_PLAY, 0u, 1);   /* PLAY: green with the sound on */
+    plat_lights_mid(0u, 0u);
+    syn_rev.size = 4.5f;                 /* (a big reverb while it runs; FX6's again after) */
+    syn_rev.damp = 0.3f;
     cc_frame();                          /* (MIDI still plays; its CCs and presets too) */
     jobs_run(2u);
     saver_tune(now);
@@ -5463,6 +5626,8 @@ void app_frame(void)
     if (sv.on)                           /* (OCT- + OCT+ just started it) */
         return;
     cc_frame();
+    syn_rev.size = (float)glob[P_RVSIZE] * 0.1f;   /* (Appendix M.5) FX6's SIZE and TONE */
+    syn_rev.damp = 0.6f - 0.0055f * (float)glob[P_RVTONE];
     syn_clk.mode = glob[P_MCLK];         /* (Appendix M) the clock: GLO5's mode, the followed tempo */
     syn_clk.bpm = tempo_now();
     if (glob[P_MCLK] == CLK_FOLLOW) {
@@ -5647,6 +5812,10 @@ int app_expect(const char *what, int *got)
         *got = sv.on;
     else if (!strcmp(what, "saver_notes"))
         *got = (int)sv.notes;
+    else if (!strcmp(what, "saver_mute"))   /* (M.7) muted; the output's gain now, % */
+        *got = sv_mute;
+    else if (!strcmp(what, "out_gain"))
+        *got = iround(sv_gain * 100.0f);
     else if (!strcmp(what, "ext_bpm"))   /* the followed tempo (0: none), its Start */
         *got = (int)(syn_ext.bpm + 0.5f);
     else if (!strcmp(what, "ext_run"))

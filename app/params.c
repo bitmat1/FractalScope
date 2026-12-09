@@ -11,7 +11,6 @@ static const char *const OFF_ON[] = {"OFF", "ON"};
 static const char *const FTYPE_NAME[] = {"LOW", "HIGH", "BAND", "NOTCH", "PEAK", "LOW24"};
 static const char *const CTYPE_NAME[] = {"CHORUS", "FLANGER"};
 static const char *const RETRIG_NAME[] = {"FREE", "NOTE", "FIRST"};
-static const char *const EXC_NAME[] = {"OSC1", "OSC2"};   /* P_SEXC: the window that plucked the string */
 static const char *const SSRC_NAME[] = {"WINDOW", "RECORD"};   /* P_SSRC: shown as the SEQ window's FUNCTION */
 #define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
@@ -241,9 +240,10 @@ const param_t REG[NPARAM] = {
     R(P_MCC, "CC", "GLO5", 0, CC_NMODE - 1, CC_IN, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CC_NAME),
     R(P_MPC, "PROGRAM", "GLO5", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, OFF_ON),
     R(P_MCHD, "DRUMS", "GLO4", 0, 16, 10, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),   /* (Appendix J: was FEED) */
-    R(P_STRSEMI, "STR PITCH", "OLD", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),
-    R(P_CHASEMI, "CHA PITCH", "OLD", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),
-    R(P_SEXC, "EXCITE", "OLD", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, EXC_NAME),
+    /* Appendix M.5: FX6 REVERB (Appendix F's TUNE IDs). SEND's draw: pre_randomize */
+    R(P_RVSEND, "SEND", "FX6", 0, 100, 0, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
+    R(P_RVSIZE, "SIZE", "FX6", 3, 60, 20, NR, 4, F_TENTHS, MOD_NONE, SC_GLOBAL, 0),
+    R(P_RVTONE, "TONE", "FX6", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_GLOBAL, 0),
     /* Appendix F: DRUMS, each track's SHAPE and COLOR (bipolar ones: 0 is the sound as phase 7d made it) */
     R(P_DSWP0 + 0, "SWEEP", "KICK", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
     R(P_DSWP0 + 1, "SWEEP", "SNARE", -50, 50, 0, -20, 20, 4, F_SPCT, MOD_NONE, SC_PRESET, 0),
@@ -486,6 +486,10 @@ void par_fmt(int id, int v, char *o)
     case F_PERMIL:
         t_fix(o, (float)v * 0.1f, 1, 0);
         t_cat(o, "%");
+        break;
+    case F_TENTHS:
+        t_fix(o, (float)v * 0.1f, 1, 0);
+        t_cat(o, " S");
         break;
     case F_TURNS:
         if (v) {

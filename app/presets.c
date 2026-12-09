@@ -312,11 +312,12 @@ void pre_drums_k(preset_t *p)
     }
 }
 
-static void pre_to_v7(preset_t *p)       /* a version-6 preset's values as version 7 has them */
+static void pre_to_v7(preset_t *p)       /* a version-6 preset's values as version 7 has them, then 8's */
 {
     int i;
     if (p->val[P_ENGINE] == ENG_DRUMS)
         pre_drums_k(p);
+    p->val[P_RVSEND] = 0;                /* (version 8: FX6's SEND; it held Appendix F's STRING PITCH) */
     for (i = 0; i < PRE_ROWS; i++) {     /* (rows to the IDs Appendix K reuses: there were none to make) */
         int d = p->mtx[i].dst_lo | p->mtx[i].dst_hi << 8;
         if (d == P_GSCALE || d == P_GROOT || (d >= P_DX0 && d < P_DX0 + SYN_TRACKS)) {
@@ -343,6 +344,15 @@ int pre_v6(preset_t *p)
     if (p->magic != PRE_MAGIC || p->version != 6u || p->nvals < 1u || p->nvals > PRE_MAXVALS || p->crc != pre_crc(p))
         return 0;
     pre_to_v7(p);
+    pre_seal(p);
+    return 1;
+}
+
+int pre_v7(preset_t *p)
+{
+    if (p->magic != PRE_MAGIC || p->version != 7u || p->nvals < 1u || p->nvals > PRE_MAXVALS || p->crc != pre_crc(p))
+        return 0;
+    p->val[P_RVSEND] = 0;
     pre_seal(p);
     return 1;
 }
@@ -505,6 +515,12 @@ void pre_randomize(preset_t *p, uint32_t *rng, int sound)
         p->val[P_XAMT] = (int16_t)rng_range(rng, 15, 60);
         p->val[P_XTONE] = (int16_t)rng_range(rng, 40, 90);
         p->val[P_XMIX] = (int16_t)rng_range(rng, 50, 100);
+    }
+    {                                    /* (Appendix M.5) a reverb SEND one sound in three, 0-40 (from the
+                                            generator's state, not a draw: the draws after it are as they were) */
+        uint32_t h = (*rng ^ 0x9E3779B9u) * 2654435761u;
+        h ^= h >> 15;
+        p->val[P_RVSEND] = (int16_t)(h % 3u ? 0 : 5 + (int)(h >> 8) % 36);
     }
     p->val[P_KAMT] = 0;
     if (rng_range(rng, 0, 99) < 33) {
