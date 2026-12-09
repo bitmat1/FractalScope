@@ -20,8 +20,8 @@ shot string_home
 key 7 up
 frames 40
 # RANDOMIZE (a long SEL on an EDIT page): a sound of the same engine, every value in its random range
-press EDIT
-expect page 27
+press HOME
+expect page 1
 long SEL
 expect p132 0
 expect random_ok 1
@@ -68,15 +68,17 @@ enc K3 60
 expect p2 100
 press SEL
 press SEL
-expect page 14
-enc K4 -2
+expect page 16
+enc SELECT -1
+enc K1 -2
+enc SELECT 1
 frames 12
 expect func 15
 expect okind_1 1
 frames 5
 shot string_edit2
 enc SELECT -1 slow
-expect page 13
+expect page 15
 frames 5
 shot string_edit1
 press HOME
@@ -135,12 +137,12 @@ recstop 0.0005
 press OCT-
 press OCT-
 # FEED: OSC2 (INIT's SAW) into the string's loop holds the note while the key is (MIX1 its level, MIX2 its MODE)
-press EDIT
-expect page 27
+press HOME
+expect page 1
 enc K2 60 slow
 expect p127 60
-press EDIT
-expect page 28
+press HOME
+expect page 2
 enc K1 1 slow
 expect osel 2
 enc K4 3
@@ -156,15 +158,15 @@ recstop 0.002
 enc K4 -3
 expect p128 0
 enc SELECT -1 slow
-expect page 27
+expect page 1
 frames 5
 shot string_mix1
 enc K2 -60
 expect p127 0
 # POSITION in the middle (EDIT1 K2: a quarter turn on, 128 samples): no even harmonics
 press SEL
-expect page 13
-enc K2 8
+expect page 15
+enc K3 8
 frames 20
 expect osc_have_x -256
 frames 40
@@ -175,8 +177,10 @@ key 7 up
 frames 10
 recstop 0.002
 # PLUCK (EDIT1 K4): dark, then bright: another tone (POSITION back at a quarter)
-enc K2 -8
+enc K3 -8
+enc SELECT 1
 enc K4 -4
+enc SELECT -1
 frames 30
 rec st_fn_a
 key 7 down 100
@@ -184,7 +188,9 @@ frames 40
 key 7 up
 frames 10
 recstop 0.002
+enc SELECT 1
 enc K4 6
+enc SELECT -1
 frames 30
 rec st_fn_b
 key 7 down 100
@@ -195,14 +201,14 @@ recstop 0.002
 # the four together: OSC1 the string, OSC2 its SAW at 30 %, OSC3 CHAOS (EDIT6 K4: SINE on eight) at 30 %, OSC4 a
 # SQUARE that FEEDs the attractor
 press HOME
-press EDIT
+press HOME
 enc K2 30 slow
 enc K3 30 slow
 enc K4 40 slow
 expect p127 30
 expect p300 30
 expect p304 40
-press EDIT
+press HOME
 enc K1 2 slow
 expect osel 4
 enc K4 3
@@ -213,12 +219,14 @@ press SEL
 press SEL
 press SEL
 press SEL
-expect page 18
-enc K4 8
+expect page 20
+enc SELECT -1
+enc K1 8
+enc SELECT 1
 frames 12
 expect okind_3 2
 press HOME
-press EDIT
+press HOME
 frames 10
 shot string_mix1_four
 rec st_four
@@ -231,7 +239,7 @@ recstop 0.002
 press ARP
 press ARP
 press ARP
-expect page 4
+expect page 6
 expect p142 0
 frames 5
 shot arp_strum_off
@@ -280,7 +288,7 @@ press HOME
 press ARP
 press ARP
 press ARP
-expect page 4
+expect page 6
 enc K3 1 slow
 expect p144 1
 press PLAY

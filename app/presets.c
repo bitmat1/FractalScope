@@ -211,6 +211,7 @@ static uint32_t pre_crc(const preset_t *p)
 /* version 4 (Appendix F): magic 0, version 4, nvals 6, name 8, val[296] 26, view[5][20] 618, mtx 718, rec 750,
  * crc 816. Its layers become oscillators: FRACTAL (OSC1 and OSC2, as mixed) times its level, the string on OSC3, the
  * attractor on OSC4 (Appendix G.6) */
+static void pre_to_v7(preset_t *p);
 static int16_t v4_val(const uint8_t *b, int id) { int16_t v; __builtin_memcpy(&v, b + 26 + 2 * id, 2); return v; }
 int pre_from_v4(const uint8_t *b, preset_t *p)
 {
@@ -267,6 +268,7 @@ int pre_from_v4(const uint8_t *b, preset_t *p)
             p->mtx[i].depth = 0;
         }
     }
+    pre_to_v7(p);
     pre_seal(p);
     return 1;
 }
@@ -279,6 +281,51 @@ void pre_seal(preset_t *p)
     p->crc = pre_crc(p);
 }
 
+/* (Appendix K) GROOVE (the SEQ window above each track's DENSITY, each track an eighth further on) becomes the window's
+ * function on the track itself, its X an eighth further on, the window's ZOOM; EUCLID keeps its hits; the GROOVE
+ * tracks' densities become the sequence's DENSITY (P_SDENS, which EUCLID's HITS are then measured from) */
+void pre_drums_k(preset_t *p)
+{
+    fr_view_t w;
+    int tr, n = 0, sum = 0, d;
+    pre_view_get(p, PW_SEQ, &w);
+    for (tr = 0; tr < SYN_TRACKS; tr++)
+        if (p->val[P_DFUNC0 + tr] == DF_OLD_GROOVE) {
+            sum += p->val[P_DDENS0 + tr];
+            n++;
+        }
+    d = n ? (sum + n / 2) / n : 50;
+    p->val[P_SDENS] = (int16_t)d;
+    for (tr = 0; tr < SYN_TRACKS; tr++) {
+        int f = p->val[P_DFUNC0 + tr], g = p->val[P_DDENS0 + tr];
+        p->val[P_DX0 + tr] = (int16_t)(16 * tr);
+        if (f == DF_OLD_GROOVE) {
+            p->val[P_DFUNC0 + tr] = (int16_t)(DF_FRAC0 + (w.func < DF_N - DF_FRAC0 ? w.func : FR_WEIER));
+            p->val[P_DDENS0 + tr] = (int16_t)(w.zoom < 0 ? 0 : w.zoom > 100 ? 100 : w.zoom);
+        } else if (f == DF_OLD_EUCLID) {
+            g -= d - 50;
+            p->val[P_DFUNC0 + tr] = DF_EUCLID;
+            p->val[P_DDENS0 + tr] = (int16_t)(g < 0 ? 0 : g > 100 ? 100 : g);
+        } else {
+            p->val[P_DFUNC0 + tr] = DF_RECORD;
+        }
+    }
+}
+
+static void pre_to_v7(preset_t *p)       /* a version-6 preset's values as version 7 has them */
+{
+    int i;
+    if (p->val[P_ENGINE] == ENG_DRUMS)
+        pre_drums_k(p);
+    for (i = 0; i < PRE_ROWS; i++) {     /* (rows to the IDs Appendix K reuses: there were none to make) */
+        int d = p->mtx[i].dst_lo | p->mtx[i].dst_hi << 8;
+        if (d == P_GSCALE || d == P_GROOT || (d >= P_DX0 && d < P_DX0 + SYN_TRACKS)) {
+            p->mtx[i].src = MS_OFF;
+            p->mtx[i].depth = 0;
+        }
+    }
+}
+
 int pre_v5(preset_t *p)
 {
     int i;
@@ -286,6 +333,16 @@ int pre_v5(preset_t *p)
         return 0;
     for (i = P_REUSED_LO; i <= P_REUSED_HI; i++)   /* (phase 7c's values: DIST and COMP off) */
         p->val[i] = REG[i].def;
+    pre_to_v7(p);
+    pre_seal(p);
+    return 1;
+}
+
+int pre_v6(preset_t *p)
+{
+    if (p->magic != PRE_MAGIC || p->version != 6u || p->nvals < 1u || p->nvals > PRE_MAXVALS || p->crc != pre_crc(p))
+        return 0;
+    pre_to_v7(p);
     pre_seal(p);
     return 1;
 }

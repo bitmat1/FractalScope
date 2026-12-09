@@ -69,7 +69,9 @@ enum { CHD_NOTE, CHD_TRIAD, CHD_SEVENTH, CHD_POWER, CHD_N };
 enum { TR_KICK, TR_SNARE, TR_CLAP, TR_CHAT, TR_OHAT, TR_TOM, TR_PERC, TR_FRACT };
 extern const char *const SYN_TRACK_NAME[SYN_TRACKS];
 extern const uint8_t SYN_TRACK_GM[SYN_TRACKS];   /* each track's General MIDI drum note (MIDI in and out) */
-enum { DF_RECORD, DF_GROOVE, DF_EUCLID, DF_N };   /* a track's FUNCTION: its steps, the GROOVE window's, or even hits */
+/* a track's FUNCTION (Appendix K): its steps, even hits, or a fractal function's (DF_FRAC0 + WEIERSTRASS .. NOISE,
+ * fractal.h's order) with the track's own ZOOM and X. (Before Appendix K: 1 GROOVE, the SEQ window's; 2 EUCLID) */
+enum { DF_RECORD, DF_EUCLID, DF_FRAC0, DF_N = DF_FRAC0 + 14 };
 extern const char *const SYN_DFUNC_NAME[DF_N];
 extern const char *const SYN_CSYS_NAME[4];        /* (phase 7c's CHAOS SYSTEM: old presets' values only) */
 /* the matrix's sources (docs/PLAN-V2.md section 7.2; the same numbers as presets.h MS_*) */

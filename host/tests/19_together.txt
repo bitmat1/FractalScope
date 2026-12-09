@@ -13,7 +13,9 @@ frames 25
 expect preset 17
 press SEL
 press SEL
-enc K4 -2
+enc SELECT -1
+enc K1 -2
+enc SELECT 1
 frames 12
 expect func 15
 press HOME
@@ -23,7 +25,9 @@ frames 25
 expect preset 17
 press SEL
 press SEL
-enc K4 -1
+enc SELECT -1
+enc K1 -1
+enc SELECT 1
 frames 12
 expect func 16
 enc ALGO -2

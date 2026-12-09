@@ -11,6 +11,8 @@
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_TOUCH                        /* velocity from the keys (lib/touch.h) */
 #define APP_CANVAS_PX (240u * 82u)       /* the largest strip drawn at once: half the main area (main_halves) */
+#define APP_SPLASH                       /* the boot screen: the intro's first frame (app.c) */
+void app_splash(void);
 #define APP_OVERLOAD                     /* the render ran past 90 %: shed a voice */
 void app_overload(void);
 

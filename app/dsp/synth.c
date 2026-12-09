@@ -21,7 +21,8 @@ const char *const SYN_STROKE_NAME[STK_N] = {"DOWN", "UP", "ALTERNATE", "FRACTAL"
 const char *const SYN_CHORD_NAME[CHD_N] = {"NOTE", "TRIAD", "SEVENTH", "POWER"};
 const char *const SYN_TRACK_NAME[SYN_TRACKS] = {"KICK", "SNARE", "CLAP", "C-HAT", "O-HAT", "TOM", "PERC", "FRACTAL"};
 const uint8_t SYN_TRACK_GM[SYN_TRACKS] = {36, 38, 39, 42, 46, 45, 37, 76};
-const char *const SYN_DFUNC_NAME[DF_N] = {"RECORD", "GROOVE", "EUCLID"};
+const char *const SYN_DFUNC_NAME[DF_N] = {"RECORD", "EUCLID", "WEIER", "TAKAGI", "CANTOR", "RIEMANN", "FBM", "MANDEL",
+                                          "JULIA", "SHIP", "SINE", "TRI", "SAW", "SQUARE", "STAIRS", "NOISE"};
 const char *const SYN_CSYS_NAME[4] = {"ROSSLER", "LORENZ", "THOMAS", "HALVORSEN"};
 const uint8_t SYN_ENGINE[NSLOTS] = {ENG_FRACTAL, ENG_FRACTAL, ENG_FRACTAL, ENG_DRUMS};   /* (Appendix F) */
 const char *const SYN_ENGINE_NAME[ENG_N] = {"FRACTAL", "STRING", "CHAOS", "DRUMS"};

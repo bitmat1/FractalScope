@@ -3,7 +3,6 @@
 enc PRESET -16
 frames 25
 frames 5
-press HOME
 expect page 0
 frames 10
 expect scope_trig 0
@@ -31,3 +30,19 @@ frames 20
 press OCT+
 press OCT+
 press OCT+
+# Appendix K: HOME2 LEVELS and HOME3 TUNING (the mix, from EDIT) show the scope too, triggered on a held note
+press HOME
+expect page 1
+key 4 down 100
+frames 40
+expect scope_trig 1
+shot home2_levels
+press HOME
+expect page 2
+frames 20
+expect scope_trig 1
+shot home3_tuning
+key 4 up
+frames 30
+press HOME
+expect page 0

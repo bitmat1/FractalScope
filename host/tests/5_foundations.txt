@@ -32,10 +32,10 @@ expect lit_GLO 1
 expect lit_HOME 0
 # fast and slow turns: EDIT1's K1 zooms 1/16 octave a detent; fast (after the first detent) 16 times that
 press SEL
-enc K1 4 fast
+enc K2 4 fast
 expect zoom 49
 frames 10
-enc K1 -2 slow
+enc K2 -2 slow
 expect zoom 47
 # a global goes into the settings, a preset value into the slot's preset (17: bank 4, store object 6), and both
 # come back after a reboot

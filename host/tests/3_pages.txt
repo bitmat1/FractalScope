@@ -4,19 +4,19 @@ enc PRESET -16
 frames 25
 frames 10
 press ENV
-expect page 21
+expect page 23
 enc K1 3
 enc K4 2
 frames 5
 shot env
 press FX
-expect page 8
+expect page 10
 enc K1 -4
 enc K2 4
 frames 5
 shot fx
 press FX
-expect page 9
+expect page 11
 long FX
 expect p38 1
 frames 5
@@ -33,27 +33,26 @@ frames 5
 shot glo_slots
 press GLO
 expect page 32
-enc K1 1
-expect theme 4
+enc K2 1
+expect theme 6
 frames 5
 shot glo_theme_mono
 # save on the SAVE page, change, reboot: the saved settings come back
 expect dirty 1
 press SAVE
-expect page 1
+expect page 3
 shot save
 press SAVE
 expect dirty 0
 press SEL
-press SEL
-enc K4 3
+enc K1 3
 frames 12
 expect func 3
 reboot
 frames 12
 expect func 0
 expect page 0
-expect theme 4
+expect theme 6
 expect p38 1
 shot after_reboot
 # MIDI in plays (and the voices free up after)

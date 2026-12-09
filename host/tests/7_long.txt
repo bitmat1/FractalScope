@@ -8,11 +8,11 @@ frames 10
 expect p35 0
 expect dim_ARP 0
 press ARP
-expect page 2
+expect page 4
 expect p35 0
 long ARP
 expect p35 1
-expect page 2
+expect page 4
 expect lit_ARP 1
 press HOME
 expect dim_ARP 1
@@ -22,7 +22,7 @@ expect p35 0
 # SEQ has no long press (Appendix H): PLAY starts and stops the slot's sequence, and SEQ is dim while it plays
 long SEQ
 expect seq 0
-expect page 5
+expect page 7
 press HOME
 press PLAY
 frames 2
@@ -129,5 +129,5 @@ expect p35 1
 expect p45 1
 expect p36 1
 expect p38 1
-expect theme 3
+expect theme 7
 shot v1_sound

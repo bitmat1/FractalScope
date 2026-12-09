@@ -37,8 +37,6 @@ OSC1	oscillator one
 OSC2	oscillator two
 OSC3	oscillator three
 OSC4	oscillator four
-MIX1	mix one
-MIX2	mix two
 SKETCH	etch sketch
 ETCHSKETCH	etch sketch
 EDIT1	edit one
@@ -76,7 +74,6 @@ C-HAT	closed hi-hat
 O-HAT	open hi-hat
 PERC	percussion
 EUCLID	Euclidean
-GROOVE	groove
 ACCENT	accent
 BPM	beats per minute
 EDIT6	edit six
@@ -124,3 +121,10 @@ TRIG RISE	triggered on the rise
 MS/DIV	milliseconds a division
 LORENZ: NEVER REPEATS	Lorenz attractor, never repeats
 NOISE	noise
+HOME1	home one
+HOME2	home two
+HOME3	home three
+COLOUR1	colour one
+COLOUR2	colour two
+WHITE KEYS: STEPS	white keys: steps
+ANY BUTTON: PLAY	any button: play

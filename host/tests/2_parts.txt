@@ -5,11 +5,11 @@ frames 25
 frames 10
 # LFO1: its window, then its settings (K3 DEPTH and K4 DEST until the matrix)
 press LFO
-expect page 23
+expect page 25
 frames 10
 shot lfo_window
 press LFO
-expect page 24
+expect page 26
 enc K3 20
 enc K4 -1 slow
 frames 5
@@ -22,7 +22,7 @@ frames 20
 recstop 0.01
 # ARP: on with a long press, a chord held, its window steps through the pool of notes
 press ARP
-expect page 2
+expect page 4
 long ARP
 expect p35 1
 rec arp
@@ -41,13 +41,13 @@ key 14 up
 frames 30
 recstop 0.01
 press ARP
-expect page 3
+expect page 5
 shot arp_settings
 long ARP
 expect p35 0
 # SEQ: a melody in key from its window; PLAY starts the slot's sequence (Appendix H: no long SEQ)
 press SEQ
-expect page 5
+expect page 7
 frames 5
 press PLAY
 expect seq 1
@@ -65,7 +65,7 @@ enc K4 2
 frames 60
 shot seq_window_new
 press SEQ
-expect page 6
+expect page 8
 shot seq_settings
 press PLAY
 expect seq 0
@@ -73,22 +73,22 @@ expect seq 0
 # and SEL then steps between its EDIT1 and EDIT2
 press SEQ
 press SEL
-expect page 13
+expect page 15
 expect edit_view 0
 press SEQ
 long SEL
-expect page 13
+expect page 15
 expect edit_view 4
 shot edit_seq
 press SEL
-expect page 14
+expect page 16
 expect edit_view 4
 press SEL
-expect page 13
+expect page 15
 expect edit_view 4
 press LFO
 press SEL
-expect page 13
+expect page 15
 expect edit_view 0
 press LFO
 long SEL

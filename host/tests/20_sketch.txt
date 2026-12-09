@@ -9,8 +9,10 @@ frames 25
 expect preset 17
 press SEL
 press SEL
-expect page 14
-enc K4 -3
+expect page 16
+enc SELECT -1
+enc K1 -3
+enc SELECT 1
 frames 12
 expect func 14
 expect okind_1 0
@@ -21,10 +23,10 @@ frames 5
 shot sketch_edit2
 # EDIT1: the pen down to the bottom at column 1, then across four columns: a flat run at the bottom
 enc SELECT -1 slow
-expect page 13
-enc K2 -8 slow
+expect page 15
+enc K3 -8 slow
 expect sk_0 0
-enc K1 4 slow
+enc K2 4 slow
 expect sk_4 0
 expect sk_5 14
 frames 12
@@ -36,7 +38,7 @@ frames 40
 key 7 up
 frames 20
 recstop 0.01
-enc K3 -2 slow
+enc K4 -2 slow
 frames 12
 shot sketch_steps
 rec sk_steps
@@ -46,7 +48,9 @@ key 7 up
 frames 20
 recstop 0.01
 # a shake: each point a quarter of the way to the middle
+enc SELECT 1
 enc K4 1 slow
+enc SELECT -1
 frames 12
 expect sk_0 2
 shot sketch_shaken
@@ -58,7 +62,7 @@ reboot
 frames 12
 expect func 14
 press SEL
-expect page 13
+expect page 15
 expect sk_0 2
 expect sk_4 2
 # an LFO's FUNCTION skips STRING (Appendix J: CHAOS is the last, run as an attractor): TAKAGI back two is CHAOS,
@@ -87,7 +91,7 @@ expect p301 12
 expect p304 60
 expect ofunc_3 15
 expect ofunc_4 16
-press EDIT
+press HOME
 frames 10
 shot v4_converted_mix1
 rec sk_v4

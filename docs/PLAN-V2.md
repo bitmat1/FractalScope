@@ -1525,6 +1525,18 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   LFO list has CHAOS); 22_outtest and `out_check.py` removed; 22_midi and 23_intro new. Documentation: the README
   rewritten as the v2 manual, `docs/DEVELOPING.md` (building, the architecture, the rules, notes for people and AI),
   `docs/PARAMS.md` (every registry ID, made by `host/param_table.c`).
+  Owner's FM-1 (Appendix K): the zoom smooth but with occasional horizontal lines (tearing; fixed in P7k); the scope
+  "readable and steady"; the CHAOS function, the kept sketch, long HOME and long GLO all work; CPU 76 %. GLO4 MIDI
+  not tried yet.
+
+- [ ] **P7k Appendix K: the intro flown by hand, OSC FUNCTION/SETTINGS pages, HOME1–3, one scale, two colours a slot,
+  the drums' keys and per-drum functions**: built 2026-12-09, host tests pass, device build ok (every check). Waiting
+  for the owner's report. As built: see Appendix K. Tests changed with it: every `expect page` (HOME2 and HOME3 are
+  pages 1–2); 6_ring regenerated; the oscillator pages' knob turns in 1_osc, 3_pages, 5_foundations, 10_matrix,
+  13_osc2, 16_string, 17_chaos, 19_together, 20_sketch and 22_midi; MIX page navigation (EDIT → HOME) in 4_audio,
+  8_presets, 10_matrix, 13_osc2, 14_slots, 16_string, 17_chaos and 20_sketch; 3_pages, 7_long and 21_extras (GLO3's
+  knobs, the colours); 12_scope (HOME2 and HOME3 trigger); 18_drums rewritten (black and white keys, SEQ SEQUENCE and
+  SEQ DRUM, a fractal track); 23_intro (hand mode).
 
 ### Build log (fill in per phase)
 
@@ -1548,6 +1560,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7h (App. H) | 247,888 | 83,008 | 326,060 | 78 (all four slots and drums), XRUNS 0, SHED 0 | envelopes per chunk, `tab_chunk`, the filter per chunk, CHAOS without divisions, silent slots skipped, 5 render functions in RAM (15,212 B of RAMTEXT; 19,796 of 32,768 in all), DIST and COMP (reused IDs, `PRE_VERSION 6`), SPEAKER, 34 pages, voices 8, every preset drawn (`FAC_GEN 2`). Pool left: 18,004 B; RAM left: 15,296 B. |
 | P7i (App. I) | 250,688 | 83,040 | 326,076 | not measured | GLO4 OUT TEST (3 globals, NPARAM 309 → 312, 35 pages), long HOME latches or clears. Pool left: 17,988 B; RAM left: 15,264 B. |
 | P7j (App. J) | 253,816 | 86,272 | 326,076 | not measured | OUT TEST and ARP KEYS removed, GLO4 MIDI (IDs 309–311 and 229 reused, `SET_GEN 1`), the intro, the oscilloscope HOME (the LFO history 480 B), the CHAOS LFO (a Lorenz per LFO and slot), kept sketches in the settings (4 × 4 × 20 B), 34 pages. Pool left: 17,988 B; RAM left: 12,032 B. |
+| P7k (App. K) | 253,928 | 86,336 | 327,396 | 76 (owner, before P7k) | the intro whole-frame (bytes in the canvas tail, then five bands), hand mode; no platform splash (`APP_SPLASH`); OSC FUNCTION/SETTINGS, HOME1–3 with the scope; one scale for slots 1–3 (IDs 32 and 141 reused, `SET_GEN 2`); 2 of 32 colours a slot (settings +8 B); drum FUNCTION per track (RECORD, EUCLID, 14 fractals; X at IDs 133–140; `PRE_VERSION 7`), `dr_ctx` in the pool. Pool left: 16,668 B; RAM left: 11,968 B. |
 
 ---
 
@@ -1566,11 +1579,11 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `14_slots.txt` (done, P7a; P7c) | ALGO through the 4 engines (`engine`, the colours differ: `themes_differ`); each engine's presets and pages (CHAOS: EDIT1–EDIT2; DRUMS: no ARP or ENV, its SEQ); SELECT skips the pages an engine lacks; MIDI channel 1 plays slot 1 whichever slot is edited; a quick save writes the engine's own bank; the slot survives a reboot; a latched chord in slot 1 keeps sounding while slot 3 plays. |
 | `16_string.txt` (done, P7b) | The factory set made on first run (objects 18 and 21 written); the EDIT ring EXCITE, EXCITE, STRING, BODY, STRUM; RANDOMIZE keeps it STRING and undoes; six strings at most. `string_check.py`: the pitch within 10 cents from C2 to C7; T60 within 20 % of DECAY at C3 and C6; BOW holds while the key is held (a pluck falls 10 dB or more); POSITION ½ puts the even harmonics 20 dB or more under the odd; the EXCITE FUNCTION moves the harmonics by more than 3 dB. The strum: with STRUM on an ARP holding three notes plays about three times the notes (27 → 79), and the SEQ with CHORD TRIAD three times as many as with NOTE (20 → 62). |
 | `17_chaos.txt` (done, P7c) | The factory set made on first run (objects 22 and 25); EDIT1 shows a preview orbit with no voice and the voice's with one; four voices at most; the bifurcation picture finishes (240 columns), one peak at low CHAOS, five or more at full, and starts again on a new SYSTEM. `chaos_check.py`: ROSSLER TONE's pitch within 10 cents at C3, C4, A4 and C6 (LOCK 90 %); PERIOD DOUBLE's sub-octave −19 dB (period 1: below −70 dB); FEIGENBAUM's LFO sweep never silent over 4.8 s (not 60 s: the host test's length); SYNC EVERY 4 repeats after 4 turns (0.997, SYNC OFF 0.78); every system at CHAOS 0 and 1, and at C7 at full CHAOS, sounding and finite. |
-| `18_drums.txt` (done, P7d) | The factory kits made on first run (objects 26 and 29); the pads (General MIDI notes 36, 38 out), the FRACTAL track on keys 9 and up; KIT and MIX with TRACK; PLAY plays BASIC BEAT's kick 4 times a bar; step entry OFF → HIT → ACCENT with the key LEDs (half lit, lit); STEPS 8 with TOM EUCLID 3/8 on steps 1, 4, 7; GROOVE none at DENSITY 0, all at 100; an edited GROOVE track becomes RECORD; a pad recorded in real time; a long REC clears; the pattern survives a save and a reboot. `drum_check.py`: each drum peaks above −34 dB and falls 40 dB within 1.4 s, the kick's spectrum centred below 400 Hz and the hats' above 3 kHz, no two drums alike (spectra below 0.95), the choked open hat silent from 250 ms. |
+| `18_drums.txt` (done, P7d; P7k) | The factory kits made on first run (objects 26 and 29); the black keys as pads (General MIDI notes 36, 38 out), the FRACTAL drum on the eighth; KIT and MIX with TRACK; PLAY plays BASIC BEAT's kick 4 times a bar; the white keys toggle the picked drum's steps with the key LEDs (half lit a hit, lit an accent: VALUE on REC); a black key picks the drum the white keys show; SEQ SEQUENCE STEPS 8; SEQ DRUM: TOM EUCLID 3/8 on steps 1, 4, 7, then WEIERSTRASS: none at DENSITY 0, nearly all at 100; an edited fractal track becomes RECORD; a pad recorded in real time; a long REC clears; the pattern survives a save and a reboot. `drum_check.py`: each drum peaks above −34 dB and falls 40 dB within 1.4 s, the kick's spectrum centred below 400 Hz and the hats' above 3 kHz, no two drums alike (spectra below 0.95), the choked open hat silent from 250 ms. |
 | `19_together.txt` (done, P7e) | All four slots at once: FRACTAL chord, STRING and CHAOS notes over MIDI channels 2 and 3, DRUMS on PLAY; every slot sounds, no NaN, `level_check.py` balances the engines and keeps the sum's peak under 0.95. |
 | `15_smooth.txt` (P8, not written) | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
 | `22_midi.txt` (done, P7j) | GLO4 MIDI: the default channels (1, 2, 3, drums 10); a note on channel 2 plays slot 2 while slot 1 is edited; two slots on channel 1 both play (layering); a channel no slot listens to plays the edited slot. Long GLO turns SCALE and KEY LOCK on, and off again. ETCHSKETCH kept: a drawing survives a change to another FUNCTION and back; RESET draws the flat line, RANDOM a new one. The LFO FUNCTION list reaches CHAOS (the Lorenz LFO on, and off on another function). |
-| `23_intro.txt` (done, P7j) | The intro runs on its own and ends on HOME after its time; a press ends it at once without acting (the page stays HOME). Screenshots of the zoom and the title. |
+| `23_intro.txt` (done, P7j; P7k) | The intro runs on its own and ends on HOME after its time; a press ends it at once without acting (the page stays HOME). Screenshots of the zoom and the title. A knob turned during it hands the zoom over (`introhand`): it is still on 400 frames later, K1 zooms in, K4 blends to the Julia set, and a key ends it on HOME. |
 | `21_extras.txt` (done, P7h) | DIST's three types and MIX 0, COMP on a loud and a soft note, PAN hard left with the jack in, SPEAKER MONO and MONO INV with the jack out (stereo again with it in), GLO2's faders set another slot's LEVEL, LATCH off silences the slot, PLAY per slot and a second slot joining in step, a delay's tail after the voice is free. `extras_check.py`: each DIST type moves the harmonics by 4 dB or more on average within 6 dB of the dry's loudness, MIX 0 dry, COMP narrows the loud−soft gap by 3 dB or more, MONO's L = R and MONO INV's L = −R to the bit, the tail above −40 dB from the note for 2.6 s. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
@@ -2075,3 +2088,96 @@ REC 7, FX1–FX5 8–12, EDIT1–EDIT8 13–20, ENV1–2 21–22, LFO 23–26, M
 ### J.7 Memory
 
 Device build: image 253,816 B; RAM 86,272 of 98,304 (12,032 left); pool 326,076 of 344,064 (17,988 left).
+
+## Appendix K: the owner's tenth request (2026-12-09), as written, and what was built
+
+> 1. the zoom runs smoothly but there are occasional horizontal lines looks like parts of the screens are updated at
+> different times. would it be possible to remove the initial splashscreen that says fractal before the zoom. If the
+> user doesnt press a key but turns a knob while the fractal zoom splash screen is happening, can you make it so they
+> have control of the zoom and x, y position and some other control of the fractal zoom with the fourth knob, it would
+> then stay in the fractal animation until the user pressed a button.
+> 2. The scope is readable and steady and looks fantastic - good job
+> 3. yes the chaos function is great
+> 4. havent tested the midi yet
+> 5. sketch is great and is stored when changing function
+> 6. long press on home and global work correctly for latch/noteoff and scale key lock
+> 7. cpu meter is at 76%
+> New features to add:
+> rename the edit pages on the select key: instead of edit1 osc1, it should be osc1 function, then osc1 settings, osc2
+> function, osc2 settings and so on for the four oscillators.
+> the order of controls to be changed to function, zoom, x, y on the function page and on the next settings page the
+> order should be morph1, morph2, edge, detail.
+> Move the mix levels and mix tuning to the home button so there are three pages on that home button home1 - main,
+> home2 - levels, home3 - tuning., have all of them show the oscilloscope in the middle.
+> Make the global scale page change all 3 slots (not drums) to the same scale as selected, but have a seperate key lock
+> on each slot controlled by long press on glo button. The controls on glo3 page should be select slot number,
+> colour1, colour2, and speaker where colour1 and colour2 are the main and secondary colours for each slot, chosen
+> from 32 different colours
+> With the drums, have the black keys select and play the individual drum sounds, the white keys should display and
+> toggle on or off the notes in the drum sequence for that drum.
+> The 1st, main page, of the sequence pages should have steps, rate , density and swing which control the whole
+> sequence.
+> The first knob should also control which drum is selected on the next seq page, the function selected should only
+> apply to one particular drum pattern.
+> so 2nd page is drum, function, zoom, and x, where function can be record, euclid, or any of the fractal functions.
+> Also don't display the scale key when in drum mode.
+> thanks
+
+Already there before this request: the long GLO acted on the edited slot only (so a separate key lock per slot needed
+nothing new); GLO1's SWING was already global (the drum SEQ page shows the same value); white keys as steps half
+existed (REC armed with the transport stopped).
+
+### K.1 The intro
+
+The lines were tearing: each band was sent while the next was computed, and the LCD has no TE line, so the panel
+showed parts of two frames. Now `intro_work` computes the whole frame first, a byte per 2 × 2 point (0 inside, else 1
++ the colour index) in the canvas's tail (`IB_OFF`, 7,200 B of the 19,680-pixel canvas), and `intro_show` expands it
+into five bands of 48 rows sent back to back (each `cv_begin` waits for the last transfer). The platform's paper
+splash is replaced (`APP_SPLASH`, `app_splash`): the first frame of the zoom is shown at once, so the screen goes
+black → fractal with no "FRACTAL" card.
+
+A knob turned during the intro hands it over (hand mode, `intro_hand`): no timeout; K1 zooms (±⅛ octave a detent, up
+to 16 octaves; a fast turn ×3), K2 and K3 pan by 1/48 of the view, K4 blends toward the Julia set of the centre (c =
+(1 − j)·p + j·centre, z0 = j·p; 0–100 %). A frame is computed only after a change; a caption ("ZOOM 5.6 JULIA 60 %
+ANY BUTTON: PLAY") shows for 2.5 s after a turn. Any button or key ends it and does nothing else.
+
+### K.2 Pages
+
+SEL's pages are OSC1 FUNCTION (FUNCTION, ZOOM, X, Y), OSC1 SETTINGS (MORPH, MORPH2, EDGE, DETAIL), … OSC4 SETTINGS;
+the header names the oscillator, the page and its function in grey. MIX1 and MIX2 moved to HOME as HOME2 LEVELS (the
+footer names OSC1–OSC4) and HOME3 TUNING; all three HOME pages draw the oscilloscope, and RANDOMIZE (long SEL) works
+on them. EDIT has the MATRIX alone. The ring: HOME1–3 0–2, SAVE 3, ARP 4–6, SEQ 7–8, REC 9, FX 10–14, OSC 15–22, ENV
+23–24, LFO 25–28, MATRIX 29, GLO 30–33 (34 pages).
+
+### K.3 One scale, two colours
+
+GLO1's SCALE and ROOT are global values (`P_GSCALE` reuses ID 32, the retired VOICES; `P_GROOT` ID 141, the retired
+SPREAD); `pv()` gives them to slots 1–3 in place of each slot's own, so the ARP, SEQ, matrix and key lock all follow
+them. DRUMS keeps its own (unused) and its header shows no scale. Older settings (`SET_GEN` < 2) take slot 1's scale
+and root. Long GLO is unchanged: SCALE + KEY LOCK for the edited slot.
+
+GLO3 is SLOT, COLOUR1, COLOUR2, SPEAKER, with the CPU meter above, the four slots' swatches and a strip of the 32
+colours (`COL32`: the 10 old theme colours first, then 22 more). Each slot keeps two (`slot_col`, in the settings at
+`SET_COL`): COLOUR1 is the main colour (titles, values, the header), COLOUR2 the second (traces and the window). Older
+settings start each slot with its old theme's pair.
+
+### K.4 DRUMS
+
+Keys: the black keys F#3, G#3, A#3, C#4, D#4, F#4, G#4, A#4 play and pick drums 1–8; with REC armed and the
+transport running they record on the step playing. The 16 white keys are the picked drum's steps 1–16 (OCT+ for
+17–32), a press on or off; the REC page's VALUE makes the cursor's step an accent. The LEDs: the white keys show the
+steps (lit an accent or the playhead, half lit a hit), the black keys light while sounding and the picked one half.
+
+SEQ SEQUENCE: STEPS, RATE, DENSITY (the preset's `P_SDENS`, for every fractal track), SWING (GLO1's). SEQ DRUM: DRUM,
+FUNCTION, then K3/K4 by the function (`page_ctl`): a fractal's ZOOM (`P_DDENS0`+k) and X (`P_DX0`+k, IDs 133–140, the
+retired string DECAY); EUCLID's HITS (the same ID, shown as "hits/steps") and ROTATE; RECORD's ROTATE. FUNCTION is
+RECORD, EUCLID or any of the 14 fractals and shapes (WEIER … NOISE; `DF_FRAC0` + the function). A fractal track
+evaluates its own window at the steps (`drum_frac`, `dr_ctx` in the pool) and hits where it rises above 1 − 2 ×
+DENSITY/100, an accent well above. The grid marks each track R, E or F and draws fractal tracks' curves. The old
+GROOVE window is gone: `PRE_VERSION 7` converts drum presets (`pre_drums_k`): GROOVE tracks become the seq window's
+function at its zoom, X spread by track, the sequence DENSITY their average; EUCLID keeps its hits.
+
+### K.5 Memory
+
+Device build: image 253,928 B; RAM 86,336 of 98,304 (11,968 left); pool 327,396 of 344,064 (16,668 left); RAM code
+19,796 of 32,768.

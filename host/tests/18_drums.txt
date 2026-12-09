@@ -1,6 +1,6 @@
-# Phase 7d (docs/PLAN-V2.md section 8.6) and Appendix F: DRUMS, slot 4. Eight synthesized drums, one voice each, and a
-# sequencer of 8 tracks x 32 steps, each track its own steps (RECORD), the GROOVE window above DENSITY or DENSITY's
-# share spread evenly (EUCLID). Its 16 factory kits, the pads, the choke, the pages (EDIT1 KIT, EDIT2 MIX, EDIT3 SHAPE,
+# Phase 7d (docs/PLAN-V2.md section 8.6), Appendix F and Appendix K: DRUMS, slot 4. Eight synthesized drums, one voice
+# each, and a sequencer of 8 tracks x 32 steps, each track its own steps (RECORD), HITS spread evenly (EUCLID) or its
+# own fractal above the sequence's DENSITY. The black keys play the drums, the white keys are the edited drum's steps. Its 16 factory kits, the pads, the choke, the pages (EDIT1 KIT, EDIT2 MIX, EDIT3 SHAPE,
 # EDIT4 COLOR), step and real-time recording, and recordings for host/drum_check.py (each drum decays, the drums
 # differ, the open hat choked, SWEEP, SNAP, BEND, NOISE, ATTACK and VELO each change the kick as they should).
 frames 10
@@ -33,101 +33,101 @@ press ARP
 expect page 0
 press ENV
 expect page 0
-# the pads: keys 1-8, one drum each, sent as General MIDI notes on channel 10; a pad picks the track
+# the pads (Appendix K): the black keys, one drum each, sent as General MIDI notes on channel 10; a pad picks the track
 midiclear
-key 0 down 100
+key 1 down 100
 frames 2
 expect dhits_0 1
 atleast dlvl_0 30
-key 0 up
-key 1 down 100
-frames 2
 key 1 up
+key 3 down 100
+frames 2
+key 3 up
 expect dtrack 1
 expect midi_on_36 1
 expect midi_on_38 1
 frames 60
 atmost dlvl_0 5
-# keys 9 and up: the FRACTAL track, pitched
-key 12 down 100
+# the eighth black key (A#4): the FRACTAL drum
+key 17 down 100
 frames 2
 expect dhits_7 1
-key 12 up
+key 17 up
 frames 30
 # each drum alone, for the checks
 rec dr_0
-key 0 down 100
-frames 2
-key 0 up
-frames 90
-recstop 0.00002
-rec dr_1
 key 1 down 100
 frames 2
 key 1 up
 frames 90
 recstop 0.00002
-rec dr_2
-key 2 down 100
-frames 2
-key 2 up
-frames 90
-recstop 0.00002
-rec dr_3
+rec dr_1
 key 3 down 100
 frames 2
 key 3 up
 frames 90
 recstop 0.00002
-rec dr_4
-key 4 down 100
-frames 2
-key 4 up
-frames 90
-recstop 0.00002
-rec dr_5
+rec dr_2
 key 5 down 100
 frames 2
 key 5 up
 frames 90
 recstop 0.00002
-rec dr_6
-key 6 down 100
+rec dr_3
+key 8 down 100
 frames 2
-key 6 up
+key 8 up
+frames 90
+recstop 0.00002
+rec dr_4
+key 10 down 100
+frames 2
+key 10 up
+frames 90
+recstop 0.00002
+rec dr_5
+key 13 down 100
+frames 2
+key 13 up
+frames 90
+recstop 0.00002
+rec dr_6
+key 15 down 100
+frames 2
+key 15 up
 frames 90
 recstop 0.00002
 rec dr_7
-key 7 down 100
+key 17 down 100
 frames 2
-key 7 up
+key 17 up
 frames 90
 recstop 0.00002
 # the choke: the closed hat stops the open one
 rec dr_choke
-key 4 down 100
+key 10 down 100
 frames 2
-key 4 up
+key 10 up
 frames 6
-key 3 down 100
+key 8 down 100
 frames 2
-key 3 up
+key 8 up
 frames 82
 recstop 0.00002
 # EDIT1 KIT and EDIT2 MIX: TRACK picks the drum the knobs edit (EDIT3 and EDIT4 too)
 press SEL
-expect page 13
+expect page 15
 expect dtrack 3
 enc K1 -3
 expect dtrack 0
 enc K2 -3 slow
 expect p154 -3
-key 0 down 120
+key 1 down 120
 frames 3
 shot drums_kit
-key 0 up
+key 1 up
 press SEL
-expect page 14
+expect page 16
 enc K3 -10 slow
 expect p186 -10
 frames 3
@@ -135,16 +135,16 @@ shot drums_mix
 enc K3 10 slow
 # EDIT3 SHAPE and EDIT4 COLOR (Appendix F), on the kick: recordings for host/drum_check.py
 press SEL
-expect page 15
+expect page 17
 expect dtrack 0
 frames 3
 shot drums_shape
 enc K2 50 slow
 expect p233 50
 rec dr_sweep
-key 0 down 100
+key 1 down 100
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 enc K2 -50 slow
@@ -152,9 +152,9 @@ expect p233 0
 enc K4 100 slow
 expect p249 100
 rec dr_snap
-key 0 down 100
+key 1 down 100
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 enc K4 -100 slow
@@ -162,23 +162,23 @@ expect p249 0
 enc K3 -40 slow
 expect p241 -40
 rec dr_bend
-key 0 down 100
+key 1 down 100
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 enc K3 40 slow
 expect p241 0
 press SEL
-expect page 16
+expect page 18
 frames 3
 shot drums_color
 enc K2 50 slow
 expect p257 50
 rec dr_noise
-key 0 down 100
+key 1 down 100
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 enc K2 -50 slow
@@ -186,37 +186,37 @@ expect p257 0
 enc K3 100 slow
 expect p265 100
 rec dr_attack
-key 0 down 100
+key 1 down 100
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 enc K3 -100 slow
 expect p265 0
 rec dr_v100_lo
-key 0 down 30
+key 1 down 30
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 enc K4 -100 slow
 expect p273 0
 rec dr_v0_lo
-key 0 down 30
+key 1 down 30
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 rec dr_v0_hi
-key 0 down 120
+key 1 down 120
 frames 2
-key 0 up
+key 1 up
 frames 90
 recstop 0.00002
 enc K4 100 slow
 expect p273 100
 press SEL
-expect page 13
+expect page 15
 enc K2 3 slow
 expect p154 0
 # PLAY: the kit's pattern; the kick on 4 steps of 16, a bar in 2 s at 120 (dhits counts since boot: 11 pad hits before)
@@ -227,62 +227,63 @@ atleast dhits_0 17
 atmost dhits_0 22
 expect lit_PLAYG 1
 press SEQ
-expect page 5
+expect page 7
 frames 3
 shot drums_seq_play
 press PLAY
 frames 30
 expect seq 0
-# step recording: REC arms (stopped); keys 1-16 are the edited track's steps: off, hit, accent, off
+# steps (Appendix K): the white keys are the edited drum's steps 1-16, each press on (a hit) or off; on REC, VALUE
+# makes the cursor's step (the last key's) an accent
 press REC
-expect page 7
+expect page 9
 expect armed 1
 enc K1 6
 expect dtrack 6
 expect dpat_6_2 0
-key 2 down 100
+key 4 down 100
 frames 2
-key 2 up
+key 4 up
 expect dpat_6_2 1
-expect lit_KEY2 0
-expect mid_KEY2 1
-key 2 down 100
+expect lit_KEY4 0
+expect mid_KEY4 1
+key 4 down 100
 frames 2
-key 2 up
-expect dpat_6_2 2
-expect lit_KEY2 1
-key 2 down 100
-frames 2
-key 2 up
+key 4 up
 expect dpat_6_2 0
-key 9 down 100
+key 4 down 100
 frames 2
-key 9 up
-key 9 down 100
+key 4 up
+enc K3 1 slow
+expect dpat_6_2 2
+expect lit_KEY4 1
+key 16 down 100
 frames 2
-key 9 up
+key 16 up
+enc K3 1 slow
 expect dpat_6_9 2
 frames 3
 shot drums_rec
-# REC again: disarmed; the pads play again
+# a black key picks the drum the white keys show
+key 3 down 100
+frames 2
+key 3 up
+expect dtrack 1
+expect lit_KEY4 0
 press REC
 expect armed 0
-# SEQ SETTINGS: STEPS 8; TOM EUCLID at 3/8: steps 1, 4, 7
+# SEQ SEQUENCE: STEPS 8 (Appendix K: STEPS, RATE, DENSITY, SWING); SEQ DRUM: TOM EUCLID at 3/8: steps 1, 4, 7
 press SEQ
-press SEQ
-expect page 6
+expect page 7
 enc K1 -8 slow
 expect p21 8
-press REC
-enc K1 -1
+press SEQ
+expect page 8
+enc K1 4
 expect dtrack 5
-press REC
-press SEQ
-press SEQ
-expect page 6
-enc K3 2
-expect dfunc_5 2
-enc K4 -12 slow
+enc K2 1
+expect dfunc_5 1
+enc K3 -12 slow
 atmost p215 40
 atleast p215 36
 expect dcount_5 3
@@ -292,34 +293,36 @@ expect drum_5_6 1
 expect drum_5_1 0
 frames 3
 shot drums_seq_set
-# GROOVE: the window above DENSITY: none at 0, every step at 100, some between
-enc K3 -1
-expect dfunc_5 1
-enc K4 -100
+# a fractal of its own (WEIERSTRASS): above the sequence's DENSITY: none at 0, every step at 100, some between
+enc K2 1
+expect dfunc_5 2
+frames 3
+shot drums_seq_frac
+press SEQ
+expect page 7
+enc K3 -100
 expect dcount_5 0
-enc K4 100
-expect dcount_5 8
-enc K4 -50 slow
+enc K3 100
+atleast dcount_5 7
+enc K3 -50 slow
 atleast dcount_5 1
 atmost dcount_5 7
-press SEQ
-expect page 5
 frames 3
 shot drums_seq_groove
-# an edited step on a generated track: its steps become its own (RECORD), the step changed
-press REC
+# a step edited on a generated track: its steps become its own (RECORD), the step changed
 expect dtrack 5
-expect armed 1
-key 1 down 100
-frames 2
-key 1 up
-expect dfunc_5 0
-# real time: armed and playing, a pad records on the step playing
-press PLAY
-frames 33
-key 0 down 120
+key 0 down 100
 frames 2
 key 0 up
+expect dfunc_5 0
+# real time: armed and playing, a pad records on the step playing
+press REC
+expect armed 1
+press PLAY
+frames 33
+key 1 down 120
+frames 2
+key 1 up
 frames 30
 press PLAY
 frames 10
@@ -336,9 +339,7 @@ expect armed 1
 key 0 down 100
 frames 2
 key 0 up
-key 0 down 100
-frames 2
-key 0 up
+enc K3 1 slow
 expect dpat_0_0 2
 press REC
 long SAVE

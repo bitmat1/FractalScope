@@ -41,11 +41,19 @@ onto a fractal function is the oscillator's waveform. It is an app for
   (Appendix J, P7j)**, waiting for the owner's report, removed the test page and ARP KEYS, and added a **fractal zoom
   intro** ("FRACTAL SCOPE"), an **oscilloscope HOME**, a **CHAOS LFO** (Lorenz), **GLO4 MIDI** (a channel per slot,
   drums on 10, reusing IDs 309–311 and 229 with `SET_GEN 1`), **kept ETCHSKETCH drawings** (in the settings) with
-  RANDOM and RESET, and a **long GLO** for SCALE + KEY LOCK; 34 pages. **PLAY** starts the edited slot's sequence (no long SEQ);
+  RANDOM and RESET, and a **long GLO** for SCALE + KEY LOCK; 34 pages. The owner confirmed the scope, CHAOS, kept
+  sketches and the long presses (CPU 76 %; MIDI not tried). The **tenth request (Appendix K, P7k)**, waiting for the
+  owner's report: the intro computed whole before it is sent (no tearing), no platform splash (`APP_SPLASH`), and
+  flown by hand after a knob turn (K1 zoom, K2/K3 pan, K4 Julia); SEL's pages are **OSC1 FUNCTION** (FUNCTION, ZOOM,
+  X, Y) and **OSC1 SETTINGS** (MORPH, MORPH2, EDGE, DETAIL) … OSC4; **HOME1 MAIN, HOME2 LEVELS, HOME3 TUNING** all
+  with the scope (EDIT is the MATRIX alone); **one SCALE and ROOT for slots 1–3** (IDs 32 and 141 reused, `SET_GEN
+  2`); GLO3 **SLOT, COLOUR1, COLOUR2, SPEAKER** (2 of 32 colours a slot); DRUMS: **black keys play and pick drums,
+  white keys toggle the picked drum's steps**, SEQ SEQUENCE (STEPS, RATE, DENSITY, SWING) and SEQ DRUM (DRUM,
+  FUNCTION: RECORD, EUCLID or a fractal, ZOOM/HITS, X/ROTATE; X at IDs 133–140, `PRE_VERSION 7`). **PLAY** starts the edited slot's sequence (no long SEQ);
   voices are fixed at 8; **every preset is drawn at random** (`FAC_GEN 2`: the first start replaces saved ones too;
   the harness keeps preset 17 INIT and drum preset 1 the first kit). Presets are FRB3 (912 B); Appendix F's FRB2
-  banks convert on load. Memory: ~18 KB of pool (the build wants 8 KB spare), ~12 KB of RAM and ~13 KB of RAMTEXT
-  left (plan section 10 and Appendix J.7). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
+  banks convert on load. Memory: ~16 KB of pool (the build wants 8 KB spare), ~12 KB of RAM and ~13 KB of RAMTEXT
+  left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
   explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification

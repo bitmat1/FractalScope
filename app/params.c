@@ -63,8 +63,8 @@ const param_t REG[NPARAM] = {
     R(P_TEMPO, "TEMPO", "GLO1", 30, 300, 120, NR, 16, F_BPM, MOD_NONE, SC_GLOBAL, 0),
     R(P_KLOCK, "KEY LOCK", "ARP", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_SWING, "SWING", "GLO2", 0, 100, 0, NR, 4, F_PCT, MOD_NONE, SC_GLOBAL, 0),
-    R(P_VOICES, "VOICES", "OLD", 1, SYN_VOICES, SYN_VOICES, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* (Appendix H:
-                                                                                         always the whole pool) */
+    R(P_GSCALE, "SCALE", "GLO1", 0, NSCALES - 1, 1, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, SCALE_NAME),   /* (Appendix K:
+                                                                                         v1's VOICES; slots 1-3) */
     R(P_THEME, "THEME", "GLO2", 0, NTHEME - 1, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, THEME_NAME),
     R(P_OCT, "OCTAVE", "HOME", -3, 3, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     /* the on/off states (section 4.1). Defaults: INIT's (ARP, SEQ, delay, chorus off); a v1 sound turns SEQ and
@@ -137,15 +137,15 @@ const param_t REG[NPARAM] = {
     R(P_SSRC, "SOURCE", "SEQ", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SSRC_NAME),
     R(P_ENGINE, "ENGINE", "HOME", 0, ENG_N - 1, ENG_FRACTAL, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ENGINE_NAME),
     /* phase 7b: STRING (Appendix G: "OLD", not used but by an old preset's loading; the strum is ARP STRUM's) */
-    R(P_SDECAY, "DECAY", "OLD", 0, 127, 70, NR, 8, F_RING, MOD_NONE, SC_PRESET, 0),
-    R(P_SDAMP, "DAMP", "OLD", 0, 100, 40, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_SPOS, "POSITION", "OLD", 0, 100, 25, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_SSTIFF, "STIFF", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_SNOISE, "NOISE", "OLD", 0, 100, 10, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_SBOW, "BOW", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_SBODY, "BODY", "OLD", 0, 100, 30, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_SSIZE, "SIZE", "OLD", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_SSPREAD, "SPREAD", "OLD", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DX0 + 0, "X", "SEQ", 0, 127, 0, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),   /* (Appendix K: phase 7b's STRING) */
+    R(P_DX0 + 1, "X", "SEQ", 0, 127, 16, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DX0 + 2, "X", "SEQ", 0, 127, 32, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DX0 + 3, "X", "SEQ", 0, 127, 48, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DX0 + 4, "X", "SEQ", 0, 127, 64, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DX0 + 5, "X", "SEQ", 0, 127, 80, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DX0 + 6, "X", "SEQ", 0, 127, 96, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DX0 + 7, "X", "SEQ", 0, 127, 112, 0, 127, 4, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_GROOT, "ROOT", "GLO1", 0, 11, 0, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, NOTE_NAME),   /* (Appendix K) */
     R(P_STRUM, "STRUM", "ARP", 0, 100, 0, NR, 8, F_STRUM, MOD_NONE, SC_PRESET, 0),
     R(P_STROKE, "STROKE", "ARP", 0, STK_N - 1, STK_DOWN, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_STROKE_NAME),
     R(P_SCHORD, "CHORD", "ARP", 0, CHD_N - 1, CHD_NOTE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_CHORD_NAME),
@@ -217,14 +217,14 @@ const param_t REG[NPARAM] = {
     R(P_DFUNC0 + 5, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
     R(P_DFUNC0 + 6, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
     R(P_DFUNC0 + 7, "FUNCTION", "SEQ", 0, DF_N - 1, DF_RECORD, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_DFUNC_NAME),
-    R(P_DDENS0 + 0, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_DDENS0 + 1, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_DDENS0 + 2, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_DDENS0 + 3, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_DDENS0 + 4, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_DDENS0 + 5, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_DDENS0 + 6, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_DDENS0 + 7, "DENSITY", "SEQ", 0, 100, 50, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 0, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 1, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 2, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 3, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 4, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 5, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 6, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
+    R(P_DDENS0 + 7, "ZOOM", "SEQ", 0, 100, 50, NR, 8, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 0, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 1, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 2, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),

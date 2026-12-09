@@ -14,7 +14,9 @@
 #define PRE_NAME 18                      /* room for a name in the stored preset (padded with 0) */
 #define PRE_NAME_MAX 16                  /* a name's characters at most: uppercase A-Z 0-9 space - ! ? . ' & + */
 #define PRE_MAGIC 0x31505246u            /* "FRP1" (little-endian, as stored) */
-#define PRE_VERSION 6u                   /* 6 (Appendix H): as 5, phase 7c's CHAOS IDs DIST's and COMP's (a version-5
+#define PRE_VERSION 7u                   /* 7 (Appendix K): as 6, DRUMS' track FUNCTIONs a fractal each (synth.h DF_*;
+                                            a version-6 preset's converted: pre_v6, pre_drums_k).
+                                            6 (Appendix H): as 5, phase 7c's CHAOS IDs DIST's and COMP's (a version-5
                                             preset's values there are reset: pre_v5). 5 (Appendix G): room for 312
                                             values and 8 windows (OSC1, LFO1, LFO2, ARP, SEQ, OSC2, OSC3, OSC4). 4 (Appendix F): 296 values, 5 windows, OSC2's in
                                             val[286..] (its banks, "FRB2", are converted as they load: pre_from_v4).
@@ -72,7 +74,11 @@ void pre_name(preset_t *p, const char *n);   /* (cut to PRE_NAME_MAX) */
 void pre_name_fix(char *n);              /* a stored name: an old factory name longer than 16 renamed, then cut */
 void pre_seal(preset_t *p);              /* magic, version, count and CRC, before it is stored */
 int pre_ok(const preset_t *p);           /* 1: a preset this firmware can read */
-int pre_v5(preset_t *p);                 /* a version-5 preset made version 6 in place (1), or not one (0) */
+int pre_v5(preset_t *p);                 /* a version-5 preset made version 7 in place (1), or not one (0) */
+int pre_v6(preset_t *p);                 /* a version-6 preset made version 7 in place (1), or not one (0) */
+#define DF_OLD_GROOVE 1                  /* a DRUMS track's FUNCTION before Appendix K: GROOVE (the SEQ window's) */
+#define DF_OLD_EUCLID 2
+void pre_drums_k(preset_t *p);           /* a DRUMS preset's tracks from before Appendix K, in place (not sealed) */
 /* the factory draw (section 5.3), in one fixed order: the registry values with a random range, the on/off states,
  * the windows, then 1-2 matrix rows. Name, LEVEL, VOICES, the recorded steps and values without a range are kept.
  * sound: RANDOMIZE's draw, the sound alone: the ARP, SEQ and REC values, their windows and on/off states, the scale
