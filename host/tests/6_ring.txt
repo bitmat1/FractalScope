@@ -1,4 +1,4 @@
-# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 34 pages since Appendix J). SELECT steps through the pages and
+# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 35 pages since Appendix M, HOME's three since Appendix K). SELECT steps through the pages and
 # wraps; each page button jumps into its group and steps through it; K1-K4 edit the four footer values; turns
 # accelerate.
 # start on INIT (preset 17: the harness keeps it INIT; on the FM-1 the factory set is all drawn)
@@ -139,20 +139,20 @@ enc SELECT 1 slow
 expect page 33
 frames 4
 shot ring_34
+enc SELECT 1 slow
+expect page 34
+frames 4
+shot ring_35
 # wrap at both ends; several detents step several pages
 enc SELECT 1
 expect page 0
 enc SELECT -1
-expect page 33
-enc SELECT -33
+expect page 34
+enc SELECT -34
 expect page 0
-enc SELECT 39
+enc SELECT 40
 expect page 5
 # the groups: a button goes to its first page, then through the group, and wraps
-press FX
-expect page 8
-press FX
-expect page 9
 press FX
 expect page 10
 press FX
@@ -160,23 +160,27 @@ expect page 11
 press FX
 expect page 12
 press FX
-expect page 8
-press LFO
-expect page 23
-press LFO
-expect page 24
+expect page 13
+press FX
+expect page 14
+press FX
+expect page 10
 press LFO
 expect page 25
 press LFO
 expect page 26
 press LFO
+expect page 27
+press LFO
+expect page 28
+press LFO
+expect page 25
+press ENV
 expect page 23
 press ENV
-expect page 21
+expect page 24
 press ENV
-expect page 22
-press ENV
-expect page 21
+expect page 23
 press GLO
 expect page 30
 press GLO
@@ -186,24 +190,22 @@ expect page 32
 press GLO
 expect page 33
 press GLO
+expect page 34
+press GLO
 expect page 30
-press ARP
-expect page 2
-press ARP
-expect page 3
 press ARP
 expect page 4
 press ARP
-expect page 2
-press SEQ
 expect page 5
-press SEQ
+press ARP
 expect page 6
+press ARP
+expect page 4
+press SEQ
+expect page 7
+press SEQ
+expect page 8
 # SEL: EDIT1 .. EDIT8 (two pages for each oscillator), and round
-press SEL
-expect page 13
-press SEL
-expect page 14
 press SEL
 expect page 15
 press SEL
@@ -217,26 +219,32 @@ expect page 19
 press SEL
 expect page 20
 press SEL
-expect page 13
-# EDIT: MIX1, MIX2, the MATRIX, and round
-press EDIT
-expect page 27
-press EDIT
-expect page 28
+expect page 21
+press SEL
+expect page 22
+press SEL
+expect page 15
+# EDIT: the MATRIX alone (Appendix K); HOME: HOME1 MAIN, HOME2 LEVELS, HOME3 TUNING, and round
 press EDIT
 expect page 29
 press EDIT
-expect page 27
+expect page 29
+press HOME
+expect page 0
+press HOME
+expect page 1
+press HOME
+expect page 2
 press HOME
 expect page 0
 press SAVE
-expect page 1
+expect page 3
 press REC
-expect page 7
+expect page 9
 expect armed 1
 press REC
 expect armed 0
-expect page 7
+expect page 9
 press EDIT
 press EDIT
 press EDIT

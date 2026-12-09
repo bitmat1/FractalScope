@@ -9,7 +9,7 @@ expect func 0
 shot home
 # SEL: EDIT1 (Appendix H)
 press SEL
-expect page 13
+expect page 15
 expect edit_view 0
 shot osc_weierstrass
 rec osc_chord
@@ -26,10 +26,10 @@ key 14 up
 frames 60
 recstop 0.02
 # zoom in 4 octaves (4 detents at once: a fast spin, 1/16 octave times 16 each), pan right, move up slowly
-enc K1 4
+enc K2 4
 expect zoom 64
-enc K2 3
-enc K3 6 slow
+enc K3 3
+enc K4 6 slow
 frames 12
 shot osc_zoom_pan_up
 rec osc_zoomed
@@ -39,28 +39,38 @@ key 7 up
 frames 40
 recstop 0.02
 # a slow detent: the finest step
-enc K1 -1 slow
+enc K2 -1 slow
 expect zoom 63
-enc K1 1 slow
+enc K2 1 slow
 expect zoom 64
 # SEL again: EDIT2, every function in turn (K4), a note on each
 press SEL
-expect page 14
+expect page 16
 expect edit_view 0
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 1
 shot osc_takagi
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 shot osc_cantor
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 shot osc_riemann
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 shot osc_fbm
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 20
 expect func 5
 shot osc_mandelbrot
@@ -72,66 +82,92 @@ frames 30
 recstop 0.01
 # SELECT back from EDIT2 to EDIT1
 enc SELECT -1 slow
-expect page 13
-enc K1 6
-enc K3 -2
+expect page 15
+enc K2 6
+enc K4 -2
 frames 20
 shot osc_mandel_zoomed
 press SEL
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 20
 shot osc_julia
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 20
 expect func 7
 shot osc_ship
 # the basic shapes after the fractals: SINE, TRIANGLE, SAW, SQUARE, STAIRS, NOISE; then ETCHSKETCH, STRING, CHAOS
 # (Appendix G) and round to WEIERSTRASS
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 8
 shot osc_sine
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 9
 shot osc_tri
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 10
 shot osc_saw
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 11
 shot osc_square
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 12
 shot osc_stairs
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 13
 shot osc_noise
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 14
 shot osc_sketch
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 15
 shot osc_string
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 16
 shot osc_chaos
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func 0
 # MORPH and EDGE on EDIT2, DETAIL on EDIT1
 enc K1 5
 enc K3 1 slow
 enc SELECT -1 slow
-expect page 13
+expect page 15
+enc SELECT 1
 enc K4 -3 slow
+enc SELECT -1
 frames 12
 shot osc_morph_detail_clip
 # a high note and a low one: no aliasing blow-ups, no NaN

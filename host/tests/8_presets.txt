@@ -50,7 +50,7 @@ expect pending 0
 expect preset 3
 # SAVE: the slot's preset and name; K1 SLOT, K2 CURSOR, K3 LETTER, K4 SPACE/DEL; SAVE writes
 press SAVE
-expect page 1
+expect page 3
 expect sv_slot 3
 enc K1 21
 expect sv_slot 24
@@ -83,8 +83,9 @@ expect p1 127
 press GLO
 enc K3 2 slow
 expect p29 122
-press EDIT
-expect page 27
+press HOME
+press HOME
+expect page 1
 long SEL
 expect dirty 1
 expect undo 1
@@ -107,9 +108,9 @@ long SEL
 expect undo 1
 expect random_ok 1
 # away from the SEL and EDIT pages, SEL has no long press: held, it is a short press at the release
-press HOME
+press GLO
 long SEL
-expect page 13
+expect page 15
 # quick save (long SAVE) over the slot's own preset
 long SAVE
 expect dirty 0

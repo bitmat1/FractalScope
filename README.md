@@ -22,8 +22,8 @@ programmed, drawn from a fractal window or spread evenly (Euclidean).
 
 Every slot has 32 presets, a filter, distortion, compressor, delay and chorus, two envelopes, two LFOs whose shapes
 are fractal windows (or a Lorenz attractor that never repeats), a fractal arpeggiator and sequencer that keep every
-note in key, and an 8-row modulation matrix. It starts with a zoom into the Mandelbrot set, and its HOME page is an
-oscilloscope of what you hear.
+note in key, and an 8-row modulation matrix. It starts with a zoom into the Mandelbrot set that you can take over and
+fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 
 **Contents:** [Installing](#installing) · [Playing](#playing) · [The screen and the knobs](#the-screen-and-the-knobs)
 · [The four oscillators](#the-four-oscillators-slots-13) · [LFOs, ARP, SEQ](#lfos-arpeggiator-sequencer-and-recording)
@@ -33,17 +33,20 @@ oscilloscope of what you hear.
 
 | | | | |
 | --- | --- | --- | --- |
-| ![](docs/img/home_scope.png) | ![](docs/img/osc_weierstrass.png) | ![](docs/img/osc_mandelbrot.png) | ![](docs/img/mix1_page.png) |
-| ![](docs/img/mix2_page.png) | ![](docs/img/sketch_page.png) | ![](docs/img/string_page.png) | ![](docs/img/chaos_page.png) |
-| ![](docs/img/drums_seq_play.png) | ![](docs/img/drums_shape.png) | ![](docs/img/arp_lines.png) | ![](docs/img/matrix_row1.png) |
+| ![](docs/img/home_scope.png) | ![](docs/img/osc_weierstrass.png) | ![](docs/img/osc_mandelbrot.png) | ![](docs/img/home2_levels.png) |
+| ![](docs/img/intro_julia.png) | ![](docs/img/sketch_page.png) | ![](docs/img/string_page.png) | ![](docs/img/chaos_page.png) |
+| ![](docs/img/drums_seq_drum.png) | ![](docs/img/drums_shape.png) | ![](docs/img/arp_lines.png) | ![](docs/img/matrix_row1.png) |
 | ![](docs/img/intro_title.png) | ![](docs/img/lfo_chaos.png) | ![](docs/img/glo4_midi.png) | ![](docs/img/sketch_edit2.png) |
 
 *(Screenshots from the host harness, which runs the real app code against a simulated FM-1.)*
 
-> **Status:** v2 is complete. It runs on the FM-1 with all four slots and the drums playing at about 78 % of the audio
-> budget, with no late blocks. Every part passes the host tests and the device build's checks; the last additions
-> (the intro, the oscilloscope, GLO4 MIDI, the CHAOS LFO, the kept ETCHSKETCH, the long GLO and HOME presses) were
-> made after the last test on hardware. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
+> **Status:** v2 is complete. It runs on the FM-1 with all four slots and the drums playing at about 76 % of the audio
+> budget, with no late blocks. Every part passes the host tests and the device build's checks; the last changes (the
+> intro you can fly, the OSC FUNCTION and SETTINGS pages, HOME2 and HOME3, one scale for slots 1–3, two colours a
+> slot, the drums' black and white keys and per-drum functions, the shared clock and long PLAY) were made after the
+> last test on hardware, and GLO4
+> MIDI has not been tried on one yet. Appendix M's GLO5 SYNC (MIDI clock, CC, Program Change, tap tempo) and the
+> screensaver are new and untried on hardware. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from a FRACTAL that still had fixed factory presets:** the first start draws every preset again, your
 > saved ones too.
@@ -57,31 +60,44 @@ oscilloscope of what you hear.
 python-rtmidi`). To return to the stock firmware, use M-VAVE's workbench (open.m-vave.com/fm1-workbench) or Felucca's
 installer, which both offer the official V15. Installing custom firmware is at your own risk.
 
-On the first start it draws 32 presets for every slot (a few seconds, with a progress screen), then plays the intro.
-Any button or key skips the intro.
+On the first start it draws 32 presets for every slot (a few seconds, with a progress screen), then plays the intro:
+a zoom into the Mandelbrot set and the title. Any button or key skips it. **Turn a knob instead and the zoom is yours**:
+K1 zooms (in or out), K2 and K3 move it sideways and up and down, and K4 blends it toward the Julia set of the point
+in the middle. It stays until you press a button or a key, which starts the synth.
 
 ## Playing
 
 * **Keys** play the edited slot, with velocity and pressure. They light for the notes the edited slot plays, and half
-  lit for the other slots'. **OCT- / OCT+** move the edited slot's octave (±3).
+  lit for the other slots'. **OCT- / OCT+** move the edited slot's octave (±3). Press **both together** for the
+  screensaver (below).
 * **ALGO** picks the edited slot, 1–4. The screen's colour changes with it, and every page edits that slot. A held key
   is released on the slot that started it. The other slots go on playing.
 * **PRESET** steps through the edited slot's presets and loads one 0.3 s after you stop turning. The header shows the
   one it will load, dimmed. If the slot has unsaved edits, the first turn warns ("UNSAVED: TURN AGAIN").
-* **PLAY** starts and stops the edited slot's sequence. Start another slot's while one plays and it joins in step, so
-  a beat on slot 4 and a line on slot 1 run together.
+* **PLAY** starts and stops the edited slot's sequence. Every slot's sequence and ARP runs on one clock: start
+  another slot's while one plays (or an ARP while a sequence plays) and it comes in on the next step of its own RATE,
+  at the step it would have reached had it started with the first, so a beat on slot 4 and a line on slot 1 stay
+  together whatever their RATE and STEPS. **Hold PLAY** to start them all again from step 1 at once: every slot whose
+  sequence is playing, the edited slot's too, and every ARP that is running (the screen says "FROM STEP 1" and how
+  many slots). A long HOME with no keys held stops them all.
 * **LATCH**: hold notes and long-press **HOME**: the edited slot latches them, and they keep sounding after you let
   go (with the ARP on, it keeps arpeggiating them). The next chord you play replaces them. A **long HOME with no keys
   held** stops everything: LATCH off in every slot, every note off, every sequence stopped.
-* **SCALE and KEY LOCK**: a **long GLO** turns both on for the edited slot (the keys then play only the scale's
-  notes, and the ARP, SEQ and matrix stay in key); another long GLO turns both off.
+* **SCALE and KEY LOCK**: GLO1's SCALE and ROOT are shared by slots 1–3 (the drums have none). A **long GLO** turns
+  SCALE and KEY LOCK on for the edited slot only (the keys then play only the scale's notes, and the ARP, SEQ and
+  matrix stay in key); another long GLO turns both off.
 * **MIDI** in over USB and the TRS jack: by default channel 1 plays slot 1, 2 slot 2, 3 slot 3 and 10 the drums; any
   other channel plays the edited slot. Change them on **GLO4 MIDI**. Notes played and generated go out over USB on the
-  same channels.
+  same channels. MIDI clock, CCs and Program Change are on **GLO5 SYNC**.
+* **Tap tempo**: on GLO1 or GLO5, tap **SEQ** in time; two taps set TEMPO, up to five are averaged.
+* **Screensaver**: **OCT- and OCT+ together**, or 10 minutes with nothing touched while nothing plays (no sequence,
+  ARP, note or LATCH). It plays a very sparse tune on the slots' presets as they are (notes from each slot's SEQ
+  window, in GLO1's scale; a soft drum hit now and then) while a Julia set drifts and breathes with the sound. Any
+  key, button or knob ends it, the page it was on comes back, and that press does nothing else. MIDI still plays.
 
 ## The screen and the knobs
 
-The header shows the edited slot and preset (`2·07 JULIA JAMS`, `*` while edited), the scale and tempo, ▶ while the
+The header shows the edited slot and preset (`2·07 JULIA JAMS`, `*` while edited), the scale (not on DRUMS) and tempo, ▶ while the
 transport runs, and a dot per slot, lit in its colour while it sounds. Its second row names the page, or shows the
 value just turned, large.
 
@@ -92,22 +108,22 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 
 | Button | Pages (press again for the next) | Long press |
 | --- | --- | --- |
-| HOME | HOME: LEVEL, PAN, OCTAVE, GLIDE, and an oscilloscope of the sound | keys held: LATCH on; none held: LATCH off, every note off, transport stopped |
+| HOME | HOME1 MAIN: LEVEL, PAN, OCTAVE, GLIDE; HOME2 LEVELS and HOME3 TUNING (the four oscillators); each with an oscilloscope of the sound | keys held: LATCH on; none held: LATCH off, every note off, transport stopped |
 | SAVE | SAVE: name the preset and pick where it goes; SAVE there writes | quick save over the slot's own preset |
 | ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE; ARP STRUM: STRUM, STROKE, CHORD, RING | ARP on/off |
-| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY | (none: PLAY starts and stops the sequence) |
+| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM) | (none: PLAY starts and stops the sequence) |
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
 | FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP | FX1–FX3: that effect on/off (elsewhere: those three) |
-| SEL | the oscillators' pages, EDIT1–EDIT8 (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
+| SEL | the oscillators' pages, OSC1 FUNCTION, OSC1 SETTINGS … OSC4 SETTINGS (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
 | ENV | ENV1 AMP, ENV2 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | ENV2 on/off |
 | LFO | LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS: RATE, SYNC, RETRIG, PHASE | that LFO on/off |
-| EDIT | MIX1 LEVELS, MIX2 TUNING (the four oscillators), MATRIX: ROW, SOURCE, DEST, DEPTH | matrix on/off |
-| GLO | GLO1: SCALE, ROOT, TEMPO, SWING; GLO2 SLOTS: the four slots' levels; GLO3: COLOUR, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel | SCALE and KEY LOCK on/off |
+| EDIT | MATRIX: ROW, SOURCE, DEST, DEPTH | matrix on/off |
+| GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel; GLO5 SYNC: CLOCK, CC, PROGRAM, TEMPO | SCALE and KEY LOCK on/off |
 
 Buttons whose function is on in the edited slot are dimly lit. SAVE is lit while the slot has unsaved edits, REC
 while recording is armed.
 
-**HOME** is an oscilloscope of the sound (both channels mixed), on a green screen with a graticule of 8 × 4
+**HOME1, HOME2 and HOME3** show an oscilloscope of the sound (both channels mixed), on a green screen with a graticule of 8 × 4
 divisions. While the edited slot plays a note it triggers on a rising zero crossing and shows two cycles of it, so a
 held note stands still (the readout names the note and says TRIG RISE); otherwise it runs free at 1 ms a division
 (AUTO). The trace scales to the recent peak, shown in dB, and the last trace glows faintly behind the new one.
@@ -115,25 +131,22 @@ held note stands still (the readout names the note and says TRIG RISE); otherwis
 ## The four oscillators (slots 1–3)
 
 Each voice plays OSC1–OSC4 (8 voices a slot). An oscillator whose LEVEL is 0 (and that no matrix row moves, and that
-modulates none that sounds) is not computed, so a sound costs only what it uses. **EDIT** has the two mix pages,
-then the MATRIX; **SEL** steps through the eight oscillator pages:
+modulates none that sounds) is not computed, so a sound costs only what it uses. **HOME** has the mix pages after
+HOME1; **SEL** steps through the eight oscillator pages:
 
 | Page | K1 | K2 | K3 | K4 |
 | --- | --- | --- | --- | --- |
-| MIX1 LEVELS | OSC1 LEVEL | OSC2 LEVEL | OSC3 LEVEL | OSC4 LEVEL |
-| MIX2 TUNING | OSC (which one K2–K4 edit) | PITCH (±24) | DETUNE (±50 cents) | MODE (MIX, RING, PM, FEED) |
-| EDIT1 (OSC1) | ZOOM | X | Y | DETAIL |
-| EDIT2 (OSC1) | MORPH | MORPH2 | EDGE | FUNCTION |
-| EDIT3, EDIT4 | the same for OSC2 | | | |
-| EDIT5, EDIT6 | the same for OSC3 | | | |
-| EDIT7, EDIT8 | the same for OSC4 | | | |
+| HOME2 LEVELS | OSC1 LEVEL | OSC2 LEVEL | OSC3 LEVEL | OSC4 LEVEL |
+| HOME3 TUNING | OSC (which one K2–K4 edit) | PITCH (±24) | DETUNE (±50 cents) | MODE (MIX, RING, PM, FEED) |
+| OSC1 FUNCTION | FUNCTION | ZOOM | X | Y |
+| OSC1 SETTINGS | MORPH | MORPH2 | EDGE | DETAIL |
+| OSC2, OSC3, OSC4 | the same, FUNCTION then SETTINGS | | | |
 
-**MIX1** shows the four windows small, OSC1 and OSC2 above, OSC3 and OSC4 below, and between them one period of the
-mix as a voice makes it. **MIX2** lists the four oscillators' function, pitch, detune and mode. **MODE** says what
+The page's header names the oscillator, the page and its function (`OSC2 SETTINGS STRING`). **MODE** says what
 OSC2, OSC3 or OSC4 does with the oscillator before it: **MIX** adds it at its LEVEL; **RING** multiplies the one
 before by it; **PM** bends the one before's phase; **FEED** bends its frequency (FM), drives a STRING (it rings as a
 resonator while the key is held) or forces a CHAOS orbit. In RING, PM and FEED the LEVEL is the depth and the
-oscillator is not heard itself. The knob names follow the function (a STRING's EDIT1 reads POSITION, DRIVE, PLUCK).
+oscillator is not heard itself. The knob names follow the function (a STRING's FUNCTION page reads POSITION, DRIVE, PLUCK).
 Every LEVEL and PITCH is a matrix destination.
 
 ### The fractal window
@@ -195,7 +208,7 @@ starts on it, **DRIVE** pushes it into the EDGE. The window draws two turns of t
 
 | | | |
 | --- | --- | --- |
-| ![](docs/img/mix1_page.png) | ![](docs/img/sketch_page.png) | ![](docs/img/chaos_page.png) |
+| ![](docs/img/string_page.png) | ![](docs/img/sketch_page.png) | ![](docs/img/chaos_page.png) |
 
 ### LFOs, arpeggiator, sequencer and recording
 
@@ -221,7 +234,8 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   REST, SUSTAIN (the note before held on), or a note. The SEQ window's FUNCTION list ends with **RECORD**, which plays
   the recorded steps; any other function plays the window.
 * **Scales**: chromatic, major, minor, the modes, harmonic and melodic minor, pentatonics, blues, whole tone,
-  hirajoshi and in-sen, on any root. **KEY LOCK** (a long GLO, with SCALE) snaps the keyboard to the scale too.
+  hirajoshi and in-sen, on any root: one for slots 1–3 (GLO1). **KEY LOCK** (a long GLO, with SCALE, for the edited
+  slot) snaps the keyboard to the scale too.
 
 ### Effects, envelopes, matrix
 
@@ -234,7 +248,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   RELEASE (20 ms–1 s), MIX (parallel compression). Its page draws the level curve and the gain now. The slot's
   chain: voices → filter → DRIVE → DIST → COMP → chorus → delay → LEVEL and PAN.
 * **ENV1** shapes the level, **ENV2** is free for the matrix.
-* **MATRIX** (EDIT's third page): 8 rows, each SOURCE → DEST × DEPTH. Sources: ENV1, ENV2, LFO1, LFO2, ARP, SEQ1, SEQ2, VEL, KEY,
+* **MATRIX** (EDIT's page): 8 rows, each SOURCE → DEST × DEPTH. Sources: ENV1, ENV2, LFO1, LFO2, ARP, SEQ1, SEQ2, VEL, KEY,
   PRESS (key pressure), RAND. Destinations: almost every value, the windows' ZOOM, X, Y, MORPH and DETAIL among them,
   per voice where it matters.
 
@@ -246,49 +260,67 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | EDIT2 MIX | TRACK | LEVEL | PAN | DRIVE |
 | EDIT3 SHAPE | TRACK | SWEEP | BEND | SNAP |
 | EDIT4 COLOR | TRACK | NOISE | ATTACK | VELO |
-| SEQ GROOVE | ZOOM | X | Y | FUNCTION (the GROOVE window) |
-| SEQ SETTINGS | STEPS | RATE | FUNCTION (the track's) | DENSITY |
+| SEQ SEQUENCE | STEPS | RATE | DENSITY | SWING (GLO1's) |
+| SEQ DRUM | DRUM | FUNCTION | ZOOM (EUCLID: HITS) | X (EUCLID and RECORD: ROTATE) |
 | REC | TRACK | STEP | VALUE | ROTATE |
 
 * **The kit**: KICK, SNARE, CLAP, C-HAT, O-HAT (the closed hat cuts the open one), TOM, PERC and FRACTAL (a tone read
-  from the GROOVE window). Keys 1–8 are the pads and pick the track the pages edit; keys 9 and up play the FRACTAL
-  track at pitch. The FX pages act on the whole kit.
+  from the slot's fractal window). **The black keys** (F#3 to A#4) play the eight drums and pick the drum the pages
+  and the white keys edit; they light while a drum sounds, the picked one half lit. **The white keys** are the picked
+  drum's steps 1–16 (OCT+ for 17–32): each press turns a step on or off, and they light with the pattern (half lit a
+  hit, lit an accent or the playhead). The FX pages act on the whole kit.
 * **Each drum's sound**: TUNE, DECAY and TONE (KIT); LEVEL, PAN and DRIVE (MIX); **SWEEP**, how far its pitch falls
   (the kick and tom; the snare's, perc's and FRACTAL's tones; the clap's and hats' filter), up to four times more or
   less, or a rise; **BEND**, how quickly it falls; **SNAP**, a click at the hit; **NOISE**, the noise in it (and some
   in the kick and tom); **ATTACK**, a softer start of up to 50 ms; **VELO**, how much velocity sets its level (0: every
   hit the same). The bars show every drum's value, and the edited drum lights as it plays.
-* **The sequencer**: 8 tracks of up to 32 steps, each step OFF, HIT or ACCENT. Each track has a FUNCTION: **RECORD**
-  (its own steps), **GROOVE** (a hit where the GROOVE window, read at the track's own offset, rises above DENSITY; an
-  accent well above it) or **EUCLID** (DENSITY's share of the steps spread evenly, the first an accent; ROTATE shifts
-  them). The SEQ page is the grid, with the playhead and the GROOVE window behind its tracks.
-* **Recording**: press REC with the transport stopped and keys 1–16 are the track's steps 1–16 (OCT+ for 17–32): each
-  press goes OFF → HIT → ACCENT → OFF, and the keys light with the pattern (half lit a hit, lit an accent). While
-  playing, the pads record on the step playing. Editing a GROOVE or EUCLID track turns it into RECORD with the steps
-  it was playing. A long REC clears every track.
+* **The sequencer**: 8 tracks of up to 32 steps, each step OFF, HIT or ACCENT. **SEQ SEQUENCE** sets the whole
+  sequence: STEPS, RATE, DENSITY (how many steps the fractal tracks play) and SWING. **SEQ DRUM** sets one drum's
+  track (K1 picks it): its FUNCTION is **RECORD** (its own steps; ROTATE shifts them), **EUCLID** (HITS spread evenly,
+  the first an accent; ROTATE shifts them) or any of the fractals and shapes, WEIER to NOISE (a window of its own,
+  with its ZOOM and X: a hit where it rises above DENSITY, an accent well above it). The grid shows each track's
+  function as R, E or F, the fractal tracks' curves behind their steps, and the playhead.
+* **Recording**: a white key always edits the picked drum's steps; on the REC page VALUE makes the last step pressed
+  an accent. Armed while playing, the black keys record on the step playing. Editing a EUCLID or fractal track turns
+  it into RECORD with the steps it was playing. A long REC clears every track.
 
 | | | |
 | --- | --- | --- |
-| ![](docs/img/drums_kit.png) | ![](docs/img/drums_shape.png) | ![](docs/img/drums_seq_play.png) |
+| ![](docs/img/drums_kit.png) | ![](docs/img/drums_seq.png) | ![](docs/img/drums_rec.png) |
 
 ## Slots, MIDI, the speaker and the CPU meter
 
 * **GLO2 SLOTS**: K1–K4 are the four slots' LEVELs (each its HOME LEVEL), so you can mix them without changing slot.
   Each fader is in its slot's colour, bright while the slot sounds.
-* **GLO3**: **COLOUR**, the edited slot's colour; **SPEAKER**: **STEREO** (the default) or **MONO** (the same mix on
+* **GLO3**: **SLOT** picks a slot, **COLOUR1** and **COLOUR2** its main and second colours, each one of 32 (the
+  swatches show the four slots, the strip the 32 colours); **SPEAKER**: **STEREO** (the default) or **MONO** (the same mix on
   both sides; **MONO INV** puts the right side upside down). It applies only while nothing is plugged into the jack;
   headphones always get stereo. The FM-1 has one speaker, so PAN is heard on headphones only.
 * **GLO4 MIDI**: **SLOT 1**, **SLOT 2**, **SLOT 3** and **DRUMS**, the MIDI channel each listens on (1–16 or OFF;
   1, 2, 3 and 10 to start with). Two slots on one channel play together, layered. A channel no slot has plays the
   edited slot. A light beside each slot flashes as its messages arrive. Notes, pitch bend, channel pressure (the
   matrix's PRESS) and All Notes Off (CC 123 or 120) are received; notes go out over USB on the slot's channel.
+* **GLO5 SYNC**: **CLOCK**: **INTERNAL** (its own tempo, nothing sent), **SEND** (24 ticks a beat out over USB, all
+  the time, with Start when PLAY starts the transport and Stop when it stops) or **FOLLOW** (another device's clock,
+  over USB or TRS, drives every sequence and ARP: its tempo shows in the header as `EXT 124`, and FX2's SYNC time
+  follows it; Start starts the sequences PLAY has turned on from step 1, Stop pauses them, Continue and Song Position
+  resume at the bar; with no clock coming in the sequences wait, the ARPs play at the tempo last measured). Hold PLAY
+  does nothing while following. **CC**: **OFF**, **IN** (the default) or **IN + OUT**; **PROGRAM**: Program Change 0–31
+  loads preset 1–32 on that channel's slot (and, with CC on IN + OUT, a preset loaded with PRESET sends its Program
+  Change). **TEMPO** as on GLO1 (tap SEQ here too).
+* **CCs received** (on a slot's channel): 64 sustain pedal, 1 mod wheel (the matrix's **WHEEL** source), 74 CUTOFF,
+  71 RESO, 7 LEVEL, 10 PAN, 5 GLIDE, 73 ATTACK, 75 DECAY, 72 RELEASE, 76 LFO1 RATE, 77 LFO2 RATE, 92 DELAY MIX, 93
+  CHORUS MIX, 94 DIST AMOUNT; 20–23 the four knobs of the page shown (the edited slot); 102–117 OSC1–OSC4's ZOOM, X,
+  Y and MORPH (slots 1–3). A CC sets the value at that place in its range. With **IN + OUT**, turning a value of that
+  map (not 20–23) sends its CC on the slot's channel.
 * **The CPU meter** (GLO2 and GLO3's header, large on GLO3): **AUDIO LOAD** is how much of each audio block the
   sound takes (PEAK its highest), **XRUNS** how many blocks came too late (a click), and **SHED** how many times the
   sound ran late and dropped its oldest voice to catch up. A few SHEDs are a voice cut short; XRUNS are clicks.
 
 | | | | |
 | --- | --- | --- | --- |
-| ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/glo2_slots.png) | ![](docs/img/glo4_midi.png) |
+| ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/glo3_colours.png) | ![](docs/img/glo4_midi.png) |
+| ![](docs/img/glo5_send.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) | ![](docs/img/saver_b.png) |
 
 ## Presets
 
@@ -297,7 +329,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   (twice) with drawn sounds. Save over any of them.
 * **SAVE** opens the SAVE page: K1 the preset to write, K2 the cursor, K3 the letter, K4 space/delete (16 letters).
   SAVE there writes; any other button leaves. A **long SAVE** saves over the slot's own preset at once.
-* **RANDOMIZE** (a long SEL on a SEL or EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
+* **RANDOMIZE** (a long SEL on a SEL, HOME2, HOME3 or EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
   recorded steps alone. A second long SEL within 3 s undoes it.
 * **New presets**: hold SAVE while powering on, then press SAVE. Every preset of every slot is drawn again, **your
   saved ones too** (back them up first).
@@ -313,15 +345,16 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | Version | `APP_VERSION_STR` in `app/app.h` (0.1); backup format 2 (`APP_BACKUP_VERSION`) |
 | MIDI in, default channels | slot 1: 1, slot 2: 2, slot 3: 3, DRUMS: 10; other channels: the edited slot (GLO4 MIDI changes them) |
 | MIDI out (USB) | each slot's notes on its GLO4 channel (or 1, 2, 3, 10 if that is OFF) |
-| Messages received | note on/off, pitch bend (±2 semitones), channel pressure, CC 120 and 123 (all notes off) |
+| Messages received | note on/off, pitch bend (±2 semitones), channel pressure, CC 120 and 123 (all notes off); with GLO5: the CCs above, Program Change, clock, Start, Stop, Continue, Song Position |
+| Messages sent (GLO5) | clock and Start/Stop (CLOCK SEND), the mapped CCs and Program Change (CC IN + OUT), all over USB |
 | Drum notes (General MIDI) | KICK 36, SNARE 38, CLAP 39, C-HAT 42, O-HAT 46, TOM 45, PERC 37, FRACTAL 76 |
 | Keys | 27 keys; the lowest is F3 (MIDI note 53) at OCTAVE 0 |
 | Presets | 32 per slot, in 8 store objects per slot of 4 presets (objects 2–33; object 0 the settings, 1 the platform's panel) |
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
-The pages in SELECT's order: HOME, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX5, EDIT1–EDIT8,
-ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MIX1, MIX2, MATRIX, GLO1–GLO4 (34; DRUMS skips the ones it
-doesn't have).
+The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX5,
+OSC1 FUNCTION … OSC4 SETTINGS, ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MATRIX, GLO1–GLO5 (35; DRUMS
+skips the ones it doesn't have).
 
 ## Troubleshooting
 
@@ -332,7 +365,7 @@ doesn't have).
 * **Clicks or cut-off notes:** look at GLO3. XRUNS are blocks that came late, SHED voices dropped to catch up. Fewer
   oscillators per voice (LEVEL 0 costs nothing), fewer held notes, or a slot left silent bring the load down.
 * **A sound you liked is gone after RANDOMIZE:** a second long SEL within 3 seconds undoes it.
-* **The intro every start is too long:** press any button or key to skip it.
+* **The intro every start is too long:** press any button or key to skip it. (Turning a knob keeps it on screen.)
 * **Two failed starts in a row** drop the FM-1 into its update mode; install the firmware again.
 
 ## Build, test, install

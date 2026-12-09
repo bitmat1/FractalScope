@@ -47,12 +47,13 @@ recstop 0.005
 press OCT-
 press OCT-
 press OCT-
-press EDIT
-press EDIT
+press HOME
+press HOME
 enc K4 1
 press EDIT
 enc K4 10
-press EDIT
+press HOME
+press HOME
 enc K3 2
 frames 20
 press OCT+

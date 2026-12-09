@@ -1,0 +1,46 @@
+# Appendix M.6 (docs/PLAN-V2.md): the screensaver. OCT- and OCT+ together start it (the octave as it was); it plays
+# a few sparse notes on the slots' presets with the fractal reacting; a key ends it on the page it was on, with its
+# notes off; 10 minutes of quiet start it, but not while a sequence plays.
+enc PRESET -16
+frames 25
+frames 5
+press FX
+expect page 10
+expect saver 0
+expect oct_0 0
+hold OCT-
+frames 2
+press OCT+
+frames 2
+expect saver 1
+expect oct_0 0
+release OCT-
+frames 600
+atleast saver_notes 1
+shot saver_a
+frames 1200
+atleast saver_notes 4
+atmost saver_notes 60
+shot saver_b
+# a key ends it, does not play, and the page comes back
+key 5 down 100
+frames 2
+expect saver 0
+expect page 10
+key 5 up
+frames 300
+expect snotes_0 0
+expect snotes_1 0
+expect snotes_2 0
+expect oct_0 0
+# 10 minutes of quiet
+frames 36300
+expect saver 1
+press HOME
+expect saver 0
+expect page 10
+# with a sequence playing it does not start
+press PLAY
+frames 36300
+expect saver 0
+press PLAY

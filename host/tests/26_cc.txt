@@ -1,0 +1,135 @@
+# Appendix M (docs/PLAN-V2.md): MIDI CC in (the fixed map, CC 20-23 for the knobs on screen, OSC windows), the
+# sustain pedal, the mod wheel as a matrix source, Program Change, CC OUT and a preset's Program Change out, and tap
+# tempo (SEQ on GLO1 and GLO5).
+enc PRESET -16
+frames 25
+frames 5
+expect page 0
+expect preset 17
+# CC 74 on channel 1: slot 1's CUTOFF, either end
+midi cc 74 0 1
+frames 2
+expect p4 0
+midi cc 74 127 1
+frames 2
+expect p4 127
+expect dirty 1
+# channel 2: slot 2's RESO, not slot 1's
+midi cc 71 127 2
+frames 2
+expect p5 20
+enc ALGO 1
+expect p5 100
+enc ALGO -1
+# channel 10: the drums' LEVEL
+midi cc 7 0 10
+frames 2
+expect slev_3 0
+midi cc 7 100 10
+frames 2
+atleast slev_3 1
+# CC 20: K1 of the page shown (HOME1: LEVEL)
+midi cc 20 0 1
+frames 2
+expect slev_0 0
+midi cc 20 127 1
+frames 2
+atleast slev_0 90
+# CC 102: OSC1 ZOOM
+midi cc 102 0 1
+frames 2
+expect zoom 0
+midi cc 102 127 1
+frames 2
+atleast zoom 100
+# CC OFF: nothing moves
+press GLO
+press GLO
+press GLO
+press GLO
+press GLO
+expect page 34
+enc K2 -1 slow
+expect p227 0
+midi cc 74 10 1
+frames 2
+expect p4 127
+enc K2 1 slow
+expect p227 1
+# the sustain pedal holds a released note until it lifts
+midi cc 64 127 1
+midi on 60 100 1
+frames 2
+midi off 60 1
+frames 30
+expect snotes_0 1
+midi cc 64 0 1
+frames 200
+expect snotes_0 0
+# the mod wheel: the matrix's WHEEL source
+midi cc 1 100 1
+frames 2
+expect wheel_0 100
+midi cc 1 0 1
+frames 2
+expect wheel_0 0
+# Program Change 4: preset 5 at once
+midi pc 4 1
+frames 2
+expect preset 5
+expect dirty 0
+# PROGRAM OFF: ignored
+enc K3 -1 slow
+expect p228 0
+midi pc 9 1
+frames 2
+expect preset 5
+enc K3 1 slow
+expect p228 1
+# CC OUT (IN + OUT): a CUTOFF turn sends CC 74, LEVEL CC 7; CC 20-23 are never sent
+enc K2 1 slow
+expect p227 2
+midiclear
+press FX
+expect page 10
+enc K1 -3 slow
+atleast midi_cc_74 1
+press HOME
+enc K1 -2 slow
+atleast midi_cc_7 1
+expect midi_cc_20 0
+# a preset loaded by PRESET (the second turn: past UNSAVED): its Program Change
+enc PRESET 1
+enc PRESET 1
+frames 25
+expect preset 6
+expect midi_pc 6
+# tap tempo: four SEQ presses 0.5 s apart on GLO1
+press GLO
+expect page 30
+press SEQ
+frames 28
+press SEQ
+frames 28
+press SEQ
+frames 28
+press SEQ
+expect p29 120
+expect page 30
+# on GLO5 too, faster: 0.4 s apart
+press GLO
+press GLO
+press GLO
+press GLO
+expect page 34
+frames 130
+press SEQ
+frames 22
+press SEQ
+frames 22
+press SEQ
+expect p29 150
+# elsewhere SEQ opens SEQ
+press HOME
+press SEQ
+expect page 7

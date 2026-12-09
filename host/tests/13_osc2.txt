@@ -15,44 +15,50 @@ expect func2 10
 # SEL always opens EDIT1 (OSC1 the edited window); then EDIT2 (OSC1), EDIT3, EDIT4 (OSC2) (Appendix H)
 press LFO
 press SEL
-expect page 13
+expect page 15
 expect edit_view 0
 press SEL
 press SEL
-expect page 15
+expect page 17
 expect pview 5
 frames 10
 shot edit3_osc2
 press SEL
-expect page 16
+expect page 18
 expect pview 5
 # OSC2's FUNCTION through the basic shapes: SQUARE (MORPH is its WIDTH), then NOISE
-enc K4 1
+enc SELECT -1
+enc K1 1
+enc SELECT 1
 frames 12
 expect func2 11
 enc K1 300 fast
 frames 12
 shot edit4_square
-enc K4 2
+enc SELECT -1
+enc K1 2
+enc SELECT 1
 frames 12
 expect func2 13
 atleast osc2_noise 4
 shot edit4_noise
-enc K4 -3
+enc SELECT -1
+enc K1 -3
+enc SELECT 1
 frames 12
 expect func2 10
 expect osc2_noise 0
 # MIX1: OSC2 at 50 %; MIX2: OSC2 an octave up
 press HOME
-press EDIT
-expect page 27
+press HOME
+expect page 1
 enc K2 50 slow
 expect p127 50
 expect osc_mix 50
 frames 10
 shot mix_page
-press EDIT
-expect page 28
+press HOME
+expect page 2
 enc K1 1 slow
 expect osel 2
 enc K2 12 slow
@@ -116,8 +122,8 @@ expect row_dst 127
 enc K4 50 slow
 expect row_depth 50
 press HOME
-press EDIT
-expect page 27
+press HOME
+expect page 1
 key 4 down 100
 frames 40
 shot mix_modulated
@@ -126,7 +132,7 @@ frames 20
 # the ARP's order modes: UP plays the held notes low to high, one after another
 press ARP
 press ARP
-expect page 3
+expect page 5
 enc K4 2
 expect p118 2
 long ARP
@@ -164,7 +170,7 @@ frames 20
 # SEL from the ARP page: the oscillator, not the ARP's window
 press ARP
 press SEL
-expect page 13
+expect page 15
 expect edit_view 0
 frames 10
 shot edit_from_arp
@@ -174,7 +180,8 @@ press ARP
 enc K1 3
 long ARP
 expect p35 0
-press EDIT
+press HOME
+press HOME
 long SEL
 expect p118 7
 expect undo 1

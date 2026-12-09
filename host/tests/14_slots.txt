@@ -21,15 +21,17 @@ frames 5
 shot slot3_home
 # its EDIT pages: MIX1, MIX2, the MATRIX; SEL: EDIT1 first (Appendix H); SELECT back from HOME: GLO3 33, GLO2 32,
 # GLO1 31, the MATRIX 30
-press EDIT
-expect page 27
-press EDIT
-expect page 28
+press HOME
+expect page 1
+press HOME
+expect page 2
 press EDIT
 expect page 29
 press SEL
-expect page 13
+expect page 15
 press HOME
+enc SELECT -1 slow
+expect page 34
 enc SELECT -1 slow
 expect page 33
 enc SELECT -1 slow
@@ -63,9 +65,9 @@ expect page 0
 press ENV
 expect page 0
 enc SELECT 1 slow
-expect page 1
+expect page 3
 enc SELECT 1 slow
-expect page 5
+expect page 7
 frames 5
 shot slot4_seq
 # its presets wrap at 32; a quick save writes DRUMS' own bank (object 33: presets 29-32; its first write: the

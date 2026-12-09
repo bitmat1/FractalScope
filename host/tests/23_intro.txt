@@ -25,3 +25,20 @@ press FX
 expect intro 0
 frames 2
 expect page 0
+# Appendix K: a knob takes the zoom over (K1 ZOOM, K2 X, K3 Y, K4 JULIA); it then stays until a button
+intro
+frames 30
+enc K1 40 fast
+expect introhand 1
+frames 400
+expect intro 1
+shot intro_hand
+enc K4 30 fast
+enc K2 -6 slow
+frames 20
+shot intro_julia
+key 5 down
+key 5 up
+expect intro 0
+frames 2
+expect page 0

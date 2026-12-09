@@ -89,6 +89,12 @@ enum {                                   /* the registry IDs: never renumber */
     P_MCH1, P_MCH2, P_MCH3,
     NPARAM
 };
+/* Appendix K: GLO1's SCALE and ROOT, shared by slots 1-3 (globals; the slots' own are not read: pv), in v1's VOICES
+ * and phase 7b's SPREAD; each DRUMS track's X (its fractal's place), in phase 7b's DECAY .. SIZE. Appendix F's
+ * conversion reads those from an old preset's bytes, never from the registry */
+#define P_GSCALE P_VOICES
+#define P_GROOT P_SSPREAD
+#define P_DX0 P_SDECAY                   /* P_DX0 .. P_DX0 + 7: KICK .. FRACTAL */
 /* Appendix J: GLO4 MIDI's DRUMS channel, in Appendix F's unused FEED ID (a preset's value there is not read; global
  * now, and the settings' generation resets it: SET_GEN) */
 #define P_MCHD P_FEED
@@ -102,6 +108,12 @@ enum {                                   /* the registry IDs: never renumber */
 #define P_KREL P_CFOLD                   /* RELEASE 0..100: 20 ms .. 1 s */
 #define P_KMIX P_CDRIFT                  /* MIX 0..100 (parallel) */
 #define P_REUSED_LO P_CSYS               /* the reused IDs (reset in a version-5 preset) */
+/* Appendix M: GLO5 SYNC (globals), in Appendix F's layer IDs (226-228; an old preset's values there are read from
+ * its bytes only, by pre_from_v4; the settings' generation resets them: SET_GEN 3) */
+#define P_MCLK P_LFRAC                   /* CLOCK: CLK_INT, CLK_SEND, CLK_FOLLOW (synth.h) */
+#define P_MCC P_LSTR                     /* CC: CC_OFF, CC_IN, CC_INOUT */
+#define P_MPC P_LCHA                     /* PROGRAM: OFF, ON */
+enum { CC_OFF, CC_IN, CC_INOUT, CC_NMODE };
 #define P_REUSED_HI P_CDRIFT
 
 /* the windows' values: entries for the matrix and the footer; the values themselves live in the windows (fr_view_t) */

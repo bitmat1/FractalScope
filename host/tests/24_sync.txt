@@ -1,0 +1,57 @@
+# Appendix L: one clock for every slot's sequence and ARP. A slot started while another plays joins on the clock's
+# next step of its own RATE, at the step it would have reached; a long PLAY starts the playing sequences (and the
+# edited slot's) again from step 1 together, with every running ARP.
+enc PRESET -16
+frames 25
+frames 5
+expect page 0
+# slot 1 plays (RATE 1/16), its ARP on and a key held: the ARP waits for the clock's next 1/16
+long ARP
+expect p35 1
+press PLAY
+frames 2
+expect seq_0 1
+frames 40
+key 7 down 100
+frames 1
+# (waiting: the step it would be on, 5 of 8, as slot 1's sequence)
+expect astep_0 5
+expect sstep_0 5
+frames 20
+expect astep_0 0
+expect sstep_0 8
+# (in step: the ARP's 8 steps go round twice to the sequence's 16 once)
+# slot 4 at 1/8 joins: at the step it would have reached since the clock started, half slot 1's
+enc ALGO 3
+expect slot 3
+press SEQ
+expect page 7
+enc K2 -2 slow
+expect p22 6
+press PLAY
+frames 30
+expect seq_3 1
+expect sstep_0 14
+expect sstep_3 7
+expect astep_0 6
+# long PLAY: both sequences and slot 1's ARP from step 1 at once
+long PLAY
+expect seq_0 1
+expect seq_3 1
+expect sstep_0 0
+expect sstep_3 0
+expect astep_0 0
+frames 50
+expect sstep_0 7
+expect sstep_3 3
+expect astep_0 7
+shot sync_after
+key 7 up
+# PLAY then stops slot 4 alone; long HOME stops all
+press PLAY
+frames 2
+expect seq_3 0
+expect seq_0 1
+long HOME
+frames 2
+expect seq_0 0
