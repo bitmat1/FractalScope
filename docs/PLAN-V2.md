@@ -1538,6 +1538,9 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   knobs, the colours); 12_scope (HOME2 and HOME3 trigger); 18_drums rewritten (black and white keys, SEQ SEQUENCE and
   SEQ DRUM, a fractal track); 23_intro (hand mode).
 
+- [ ] **P7l Appendix L: one clock for every sequence and ARP, long PLAY**: built 2026-12-09, host tests pass, device
+  build ok (every check). Waiting for the owner's report. As built: see Appendix L. Test new: 24_sync.
+
 ### Build log (fill in per phase)
 
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
@@ -1561,6 +1564,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7i (App. I) | 250,688 | 83,040 | 326,076 | not measured | GLO4 OUT TEST (3 globals, NPARAM 309 → 312, 35 pages), long HOME latches or clears. Pool left: 17,988 B; RAM left: 15,264 B. |
 | P7j (App. J) | 253,816 | 86,272 | 326,076 | not measured | OUT TEST and ARP KEYS removed, GLO4 MIDI (IDs 309–311 and 229 reused, `SET_GEN 1`), the intro, the oscilloscope HOME (the LFO history 480 B), the CHAOS LFO (a Lorenz per LFO and slot), kept sketches in the settings (4 × 4 × 20 B), 34 pages. Pool left: 17,988 B; RAM left: 12,032 B. |
 | P7k (App. K) | 253,928 | 86,336 | 327,396 | 76 (owner, before P7k) | the intro whole-frame (bytes in the canvas tail, then five bands), hand mode; no platform splash (`APP_SPLASH`); OSC FUNCTION/SETTINGS, HOME1–3 with the scope; one scale for slots 1–3 (IDs 32 and 141 reused, `SET_GEN 2`); 2 of 32 colours a slot (settings +8 B); drum FUNCTION per track (RECORD, EUCLID, 14 fractals; X at IDs 133–140; `PRE_VERSION 7`), `dr_ctx` in the pool. Pool left: 16,668 B; RAM left: 11,968 B. |
+| P7l (App. L) | 254,832 | 86,380 | 327,396 | not measured | the shared clock (whole beats + fraction; steps counted in 1/24 beats, 32-bit), the sequences and ARPs stepped from it, `EV_SEQ_ALL` (long PLAY). Pool left: 16,668 B; RAM left: 11,924 B. |
 
 ---
 
@@ -1584,6 +1588,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `15_smooth.txt` (P8, not written) | One slow detent of each waveform knob changes the OSC table by less than a threshold (max \|Δ\| per sample, against a full-range turn). The slide and re-finish results equal a full rebuild at the same view within 1e-4. LFO1 → X and LFO1 → Y at 2 Hz for 3 s: no clicks (largest sample-to-sample jump of the output, and a spectral-flux check in `audio_check.py`), and ~60 table swaps a second in the log. A v1 view migrates to the same waveform. |
 | `22_midi.txt` (done, P7j) | GLO4 MIDI: the default channels (1, 2, 3, drums 10); a note on channel 2 plays slot 2 while slot 1 is edited; two slots on channel 1 both play (layering); a channel no slot listens to plays the edited slot. Long GLO turns SCALE and KEY LOCK on, and off again. ETCHSKETCH kept: a drawing survives a change to another FUNCTION and back; RESET draws the flat line, RANDOM a new one. The LFO FUNCTION list reaches CHAOS (the Lorenz LFO on, and off on another function). |
 | `23_intro.txt` (done, P7j; P7k) | The intro runs on its own and ends on HOME after its time; a press ends it at once without acting (the page stays HOME). Screenshots of the zoom and the title. A knob turned during it hands the zoom over (`introhand`): it is still on 400 frames later, K1 zooms in, K4 blends to the Julia set, and a key ends it on HOME. |
+| `24_sync.txt` (done, P7l) | One clock: an ARP started while slot 1's sequence plays waits for the next 1/16 and runs in step with it (its 8 steps twice to the sequence's 16); slot 4 at 1/8 joins at half slot 1's step count; a long PLAY puts both sequences and the ARP on step 1 at once, and 50 frames on they are still in step (7, 3, 7); PLAY stops slot 4 alone, a long HOME stops everything. |
 | `21_extras.txt` (done, P7h) | DIST's three types and MIX 0, COMP on a loud and a soft note, PAN hard left with the jack in, SPEAKER MONO and MONO INV with the jack out (stereo again with it in), GLO2's faders set another slot's LEVEL, LATCH off silences the slot, PLAY per slot and a second slot joining in step, a delay's tail after the voice is free. `extras_check.py`: each DIST type moves the harmonics by 4 dB or more on average within 6 dB of the dry's loudness, MIX 0 dry, COMP narrows the loud−soft gap by 3 dB or more, MONO's L = R and MONO INV's L = −R to the bit, the tail above −40 dB from the note for 2.6 s. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
@@ -2181,3 +2186,32 @@ function at its zoom, X spread by track, the sequence DENSITY their average; EUC
 
 Device build: image 253,928 B; RAM 86,336 of 98,304 (11,968 left); pool 327,396 of 344,064 (16,668 left); RAM code
 19,796 of 32,768.
+
+## Appendix L: the owner's eleventh request (2026-12-09), as written, and what was built
+
+> work out a way that the sequences and arps for all 4 slots can be synced up or at least started at the same time,
+> maybe a long press of play restarts all sequences at once from the beginning
+
+Before this, a slot whose sequence started while another played copied that slot's step number and time to its next
+step: in step only if both had the same RATE, and the ARPs ran on their own (each from its first key).
+
+### L.1 One clock
+
+The render keeps one clock (`clk_whole` beats and `clk_frac`, advanced each 32-sample chunk at the tempo while any
+sequence or ARP runs). `grid_n(div)` counts the steps of a RATE the clock has passed, in 1/24 beats (every RATE,
+triplets and 1/32 included, is a whole number of them: `DIV_24`), with the swing on the pairs as `step_len` has it,
+and how far into the step it is (`seq_pos` for recording). Each slot's sequence and ARP steps when that count
+changes (`clk_step`), so they cannot drift apart, a tempo change included; a RATE change counts on from where the
+clock is, without an extra step.
+
+Starting (`clk_join`): with nothing running, the clock starts at beat 0 and the first step plays at once, as before.
+Otherwise the sequence or ARP waits for the clock's next step of its own RATE and comes in at the step it would have
+reached had it started with the clock (`n % STEPS`), so different RATEs and STEPS line up as if started together.
+An ARP's first note while something plays can wait up to one of its steps.
+
+### L.2 Long PLAY
+
+PLAY still acts at the press (start or stop the edited slot). Held 0.5 s, it sends `EV_SEQ_ALL` with the slots
+whose sequences played when it went down, and the edited slot: those start again from step 1 at the same sample,
+every running ARP from its step 1, clocked LFOs at their PHASE, and the clock from beat 0. The message: FROM STEP 1,
+N SLOTS. A long HOME with no keys held still stops everything.

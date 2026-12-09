@@ -30,6 +30,13 @@ int syn_engine_live(int engine) { return engine >= 0 && engine < ENG_N; }
 float syn_dly_max(int slot) { return slot ? SYN_DLY_MAX2 : SYN_DLY_MAX; }
 
 syn_clock_t syn_clk;
+/* (Appendix L) the shared clock: whole beats and the beat's fraction since the first sequence or ARP started (none
+ * running before it); every slot's sequence and ARP steps when it passes a step of their RATE, so slots of any RATE
+ * and STEPS stay in step, a tempo change included. The render's own */
+static int32_t clk_whole;
+static float clk_frac;
+static int32_t clk_on;
+static const uint16_t DIV_24[SYN_NDIV] = {384, 192, 96, 48, 24, 16, 12, 8, 6, 4, 3};   /* SYN_DIV_BEATS in 1/24 beat */
 volatile int32_t syn_speaker;
 syn_params_t syn_par[NSLOTS];
 syn_pattern_t syn_pat[NSLOTS];
@@ -59,7 +66,9 @@ typedef struct {                       /* a slot's engine state (the render's ow
     float ctk[SYN_OSC];                /* CHAOS: each oscillator's last step trim (a new note starts with it) */
     const float *volatile lfo_tab[2];
     uint8_t held[HELD_MAX], n_held, keys_down;   /* the arpeggiator's notes, low to high; keys down now */
-    float arp_acc, seq_acc;            /* samples until the next step */
+    int32_t arp_n, seq_n;              /* (Appendix L) the shared clock's step count of their RATE at the last step
+                                          (-1: step at once) */
+    int32_t arp_g, seq_g;              /* the RATE (SYN_DIV) those counts are in */
     int32_t arp_step, seq_step, seq_playing, transpose, arp_running;
     int32_t arp_last;                  /* the note the ARP played last (-1: none): FRAC CHG holds it */
     uint32_t arp_pos;                  /* the order modes: steps since the ARP started */
@@ -910,6 +919,64 @@ static float step_len(int div, int step)   /* samples, with swing on the pairs *
     return (step & 1) ? len * (1.0f - sw) : len * (1.0f + sw);
 }
 
+/* the steps of RATE div the shared clock has passed (swing on the pairs, as step_len); *f: how far into this one,
+ * 0..1. 32-bit integers in 1/24 beats (no 64-bit maths) */
+static int32_t grid_n(int div, float *f)
+{
+    float sw = f_clamp(syn_clk.swing, 0.0f, 0.5f) * 0.5f, u = clk_frac * 24.0f, rem, first;
+    int32_t d = DIV_24[div < 0 ? 0 : div >= SYN_NDIV ? SYN_NDIV - 1 : div], pair = 2 * d;
+    int32_t t = clk_whole * 24 + (int32_t)u, pn = t / pair;
+    rem = (float)(t - pn * pair) + (u - (float)(int32_t)u);
+    first = (float)d * (1.0f + sw);
+    if (rem < first) {
+        *f = rem / first;
+        return 2 * pn;
+    }
+    *f = (rem - first) / ((float)d * (1.0f - sw));
+    return 2 * pn + 1;
+}
+
+/* a sequence or ARP starts (before it is marked running): with nothing else running the clock starts again at beat
+ * 0 and the first step plays at once (-1); else it waits for the clock's next step of div, and *step is set so that
+ * step is the one it would have reached since the clock started */
+static int32_t clk_join(int div, int steps, int32_t *step)
+{
+    float f;
+    int o;
+    int32_t n;
+    for (o = 0; o < NSLOTS; o++)
+        if (ss[o].seq_playing || ss[o].arp_running)
+            break;
+    if (o == NSLOTS) {
+        clk_whole = 0;
+        clk_frac = 0.0f;
+        clk_on = 1;
+        *step = -1;
+        return -1;
+    }
+    n = grid_n(div, &f);
+    *step = n % steps;
+    return n;
+}
+
+static int clk_step(int div, int32_t *n, int32_t *g)   /* 1: the clock passed div's next step (once a chunk); a new
+                                                          RATE counts on from where the clock is, without a step */
+{
+    float f;
+    int32_t k = grid_n(div, &f);
+    if (div != *g) {
+        *g = div;
+        if (*n >= 0) {
+            *n = k;
+            return 0;
+        }
+    }
+    if (k == *n)
+        return 0;
+    *n = k;
+    return 1;
+}
+
 static void extend_src(int s, int src, int note, int32_t add)   /* a generated note held on: its gate longer */
 {
     int i;
@@ -1003,7 +1070,6 @@ static void arp_fire(int s)
     int32_t gate;
     t->arp_step = (t->arp_step + 1) % steps;
     len = step_len(p->arp_div, t->arp_step);
-    t->arp_acc += len;
     if (!t->n_held) {
         release_src_note(s, SRC_ARP, -1);
         t->arp_last = -1;
@@ -1049,7 +1115,6 @@ static void seq_fire(int s)
     float len, held;
     i = t->seq_step = (t->seq_step + 1) % steps;
     len = t->seq_len = step_len(p->seq_div, i);
-    t->seq_acc += len;
     r = pt->rec_note[i];
     if (r == RS_TIE)                   /* SUSTAIN: the note before sounds on (its gate reached past this step) */
         return;
@@ -1093,7 +1158,6 @@ static void drum_fire(int s)           /* the drums' next step */
     int steps = p->seq_steps < 1 ? 1 : p->seq_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->seq_steps, i, tr;
     i = t->seq_step = (t->seq_step + 1) % steps;
     t->seq_len = step_len(p->seq_div, i);
-    t->seq_acc += t->seq_len;
     if (!p->seq_on)
         return;
     for (tr = 0; tr < SYN_TRACKS; tr++) {
@@ -1111,23 +1175,22 @@ static void clock_chunk(int s)
 {
     slot_state_t *t = &ss[s];
     volatile syn_status_t *st = &syn_st[s];
+    const syn_params_t *p = &syn_par[s];
+    float f = 0.0f;
     if (t->npq)
         strum_chunk(s);
     if (SYN_ENGINE[s] == ENG_DRUMS) {  /* the drums' sequencer: no ARP */
-        if (t->seq_playing) {
-            t->seq_acc -= (float)SYN_CHUNK;
-            while (t->seq_acc <= 0.0f)
-                drum_fire(s);
-        }
-    } else if (syn_par[s].arp_mode != ARP_OFF && t->n_held) {
-        if (!t->arp_running) {         /* the first key: step at once */
+        if (t->seq_playing && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
+            drum_fire(s);
+    } else if (p->arp_mode != ARP_OFF && t->n_held) {
+        if (!t->arp_running) {         /* the first key: at once, or on the clock's next step if it runs */
+            int steps = p->arp_steps < 1 ? 1 : p->arp_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->arp_steps;
+            t->arp_n = clk_join(p->arp_div, steps, &t->arp_step);
+            t->arp_g = p->arp_div;
             t->arp_running = 1;
-            t->arp_acc = 0.0f;
-            t->arp_step = -1;
             t->arp_pos = 0;
         }
-        t->arp_acc -= (float)SYN_CHUNK;
-        while (t->arp_acc <= 0.0f)
+        if (clk_step(p->arp_div, &t->arp_n, &t->arp_g))
             arp_fire(s);
     } else if (t->arp_running) {
         t->arp_running = 0;
@@ -1135,11 +1198,10 @@ static void clock_chunk(int s)
         t->arp_last = -1;
         release_src_note(s, SRC_ARP, -1);
     }
-    if (t->seq_playing && SYN_ENGINE[s] != ENG_DRUMS) {
-        t->seq_acc -= (float)SYN_CHUNK;
-        while (t->seq_acc <= 0.0f)
-            seq_fire(s);
-    }
+    if (t->seq_playing && SYN_ENGINE[s] != ENG_DRUMS && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
+        seq_fire(s);
+    if (t->seq_playing)
+        grid_n(p->seq_div, &f);
     st->arp_step = t->arp_running ? t->arp_step : -1;
     st->arp_pos = t->arp_pos;
     st->seq_held = t->seq_held;
@@ -1149,7 +1211,7 @@ static void clock_chunk(int s)
     for (int k = 0; k < t->n_held; k++)
         st->held[k] = t->held[k];
     st->arp_note = t->arp_running ? t->arp_last : -1;
-    st->seq_pos = t->seq_playing && t->seq_len > 0.0f ? f_clamp(1.0f - t->seq_acc / t->seq_len, 0.0f, 1.0f) : 0.0f;
+    st->seq_pos = f_clamp(f, 0.0f, 1.0f);
     st->transpose = t->transpose;
 }
 
@@ -1210,24 +1272,45 @@ static void handle(uint32_t e)
     case EV_REC_SKIP:
         t->rec_skip = a;
         break;
-    case EV_SEQ_PLAY: {                /* (Appendix H: PLAY starts the edited slot's sequence) */
-        int k, o;
+    case EV_SEQ_PLAY: {                /* (Appendix H: PLAY starts the edited slot's sequence; Appendix L: on the
+                                          shared clock, so in step with any other slot's sequence or ARP) */
+        int k, steps = p->seq_steps < 1 ? 1 : p->seq_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->seq_steps;
         if (t->seq_playing)
             break;
+        t->seq_n = clk_join(p->seq_div, steps, &t->seq_step);
+        t->seq_g = p->seq_div;
         t->seq_playing = 1;
-        t->seq_step = -1;
         t->stk_up = 0;                 /* (ALTERNATE starts down)*/
-        t->seq_acc = 0.0f;
-        for (o = 0; o < NSLOTS; o++)   /* another slot playing: in step with it (its next step is our next) */
-            if (o != s && ss[o].seq_playing) {
-                t->seq_step = ss[o].seq_step;
-                t->seq_acc = ss[o].seq_acc;
-                break;
-            }
         t->rec_skip = -1;
         for (k = 0; k < 2; k++)        /* clocked LFOs line up with the transport (at their PHASE) */
             if (p->lfo_sync[k])
                 lfo_restart(s, k);
+        break;
+    }
+    case EV_SEQ_ALL: {                 /* (Appendix L, long PLAY) a: the slots whose sequences start again from step
+                                          1, all at once, with every running ARP; the clock from beat 0 */
+        int k, o;
+        clk_whole = 0;
+        clk_frac = 0.0f;
+        clk_on = 1;
+        for (o = 0; o < NSLOTS; o++) {
+            slot_state_t *u = &ss[o];
+            if (a >> o & 1) {
+                u->seq_playing = 1;
+                u->seq_step = u->seq_n = -1;
+                u->seq_g = syn_par[o].seq_div;
+                u->stk_up = 0;
+                u->rec_skip = -1;
+                for (k = 0; k < 2; k++)
+                    if (syn_par[o].lfo_sync[k])
+                        lfo_restart(o, k);
+            }
+            if (u->arp_running) {
+                u->arp_step = u->arp_n = -1;
+                u->arp_g = syn_par[o].arp_div;
+                u->arp_pos = 0;
+            }
+        }
         break;
     }
     case EV_PRESS:
@@ -2343,10 +2426,16 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
     static slot_run_t run[NSLOTS];     /* (static: off the interrupt's stack) */
     uint32_t c, i, k;
     int s, active = 0;
+    float beat;
     while (ring_r != ring_w) {         /* the main loop's events */
         handle(ring[ring_r % RING]);
         ring_r++;
     }
+    for (s = 0; s < NSLOTS && !ss[s].seq_playing && !ss[s].arp_running; s++)
+        ;
+    if (s == NSLOTS)                   /* nothing on the clock: it stops (and starts at 0 with the next) */
+        clk_on = 0;
+    beat = f_clamp(syn_clk.bpm, 30.0f, 300.0f) * (1.0f / (60.0f * SYN_SR));   /* beats a sample */
     if (shed_req) {                    /* the render ran late: the oldest voice goes, fast */
         int o = oldest_voice(-1, OLD_SOUNDING, SYN_VOICES);
         shed_req = 0;
@@ -2366,6 +2455,13 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
         int busy[NSLOTS] = {0};        /* each slot's voices sounding (drums: any track) */
         for (s = 0; s < NSLOTS; s++)
             slot_chunk(s, &run[s], m);
+        if (clk_on) {                  /* the shared clock: on by this chunk */
+            clk_frac += (float)m * beat;
+            while (clk_frac >= 1.0f) {
+                clk_frac -= 1.0f;
+                clk_whole++;
+            }
+        }
         for (k = 0; k < SYN_VOICES; k++)
             if (vc[k].stage != ST_IDLE)
                 busy[vc[k].slot] = 1;

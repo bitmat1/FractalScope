@@ -43,7 +43,8 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > **Status:** v2 is complete. It runs on the FM-1 with all four slots and the drums playing at about 76 % of the audio
 > budget, with no late blocks. Every part passes the host tests and the device build's checks; the last changes (the
 > intro you can fly, the OSC FUNCTION and SETTINGS pages, HOME2 and HOME3, one scale for slots 1–3, two colours a
-> slot, the drums' black and white keys and per-drum functions) were made after the last test on hardware, and GLO4
+> slot, the drums' black and white keys and per-drum functions, the shared clock and long PLAY) were made after the
+> last test on hardware, and GLO4
 > MIDI has not been tried on one yet. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from a FRACTAL that still had fixed factory presets:** the first start draws every preset again, your
@@ -71,8 +72,12 @@ in the middle. It stays until you press a button or a key, which starts the synt
   is released on the slot that started it. The other slots go on playing.
 * **PRESET** steps through the edited slot's presets and loads one 0.3 s after you stop turning. The header shows the
   one it will load, dimmed. If the slot has unsaved edits, the first turn warns ("UNSAVED: TURN AGAIN").
-* **PLAY** starts and stops the edited slot's sequence. Start another slot's while one plays and it joins in step, so
-  a beat on slot 4 and a line on slot 1 run together.
+* **PLAY** starts and stops the edited slot's sequence. Every slot's sequence and ARP runs on one clock: start
+  another slot's while one plays (or an ARP while a sequence plays) and it comes in on the next step of its own RATE,
+  at the step it would have reached had it started with the first, so a beat on slot 4 and a line on slot 1 stay
+  together whatever their RATE and STEPS. **Hold PLAY** to start them all again from step 1 at once: every slot whose
+  sequence is playing, the edited slot's too, and every ARP that is running (the screen says "FROM STEP 1" and how
+  many slots). A long HOME with no keys held stops them all.
 * **LATCH**: hold notes and long-press **HOME**: the edited slot latches them, and they keep sounding after you let
   go (with the ARP on, it keeps arpeggiating them). The next chord you play replaces them. A **long HOME with no keys
   held** stops everything: LATCH off in every slot, every note off, every sequence stopped.

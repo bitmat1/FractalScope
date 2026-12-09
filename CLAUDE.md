@@ -49,7 +49,10 @@ onto a fractal function is the oscillator's waveform. It is an app for
   with the scope (EDIT is the MATRIX alone); **one SCALE and ROOT for slots 1–3** (IDs 32 and 141 reused, `SET_GEN
   2`); GLO3 **SLOT, COLOUR1, COLOUR2, SPEAKER** (2 of 32 colours a slot); DRUMS: **black keys play and pick drums,
   white keys toggle the picked drum's steps**, SEQ SEQUENCE (STEPS, RATE, DENSITY, SWING) and SEQ DRUM (DRUM,
-  FUNCTION: RECORD, EUCLID or a fractal, ZOOM/HITS, X/ROTATE; X at IDs 133–140, `PRE_VERSION 7`). **PLAY** starts the edited slot's sequence (no long SEQ);
+  FUNCTION: RECORD, EUCLID or a fractal, ZOOM/HITS, X/ROTATE; X at IDs 133–140, `PRE_VERSION 7`). The **eleventh
+  (Appendix L, P7l)**: every slot's sequence and ARP step on **one shared clock** (`clk_whole`/`clk_frac` in
+  synth.c; a slot started while another runs joins at the step it would have reached), and a **long PLAY** restarts
+  the playing sequences, the edited slot's and every running ARP from step 1 together (`EV_SEQ_ALL`). **PLAY** starts the edited slot's sequence (no long SEQ);
   voices are fixed at 8; **every preset is drawn at random** (`FAC_GEN 2`: the first start replaces saved ones too;
   the harness keeps preset 17 INIT and drum preset 1 the first kit). Presets are FRB3 (912 B); Appendix F's FRB2
   banks convert on load. Memory: ~16 KB of pool (the build wants 8 KB spare), ~12 KB of RAM and ~13 KB of RAMTEXT

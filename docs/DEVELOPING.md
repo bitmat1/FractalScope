@@ -77,7 +77,7 @@ controls: a registry ID, or a negative `C_*` code for special controls (window v
    `PLAT_RAM_CODE` and called through `PLAT_FAR(fn)`. RAM code may only call RAM code, so every helper they use must
    be `always_inline` (`F_AI`/`F_AIX` in `fmath.h`; `#define F_ALL_INLINE` before including it in `synth.c`). A
    missing one shows up as a link error ("relocation truncated to fit") or a failed `ramcode` check.
-5. **Budgets** (the last device build): image 253,928 B; RAM `.data+.bss` 86,336 of 98,304 B; pool 327,396 of
+5. **Budgets** (the last device build): image 254,832 B; RAM `.data+.bss` 86,380 of 98,304 B; pool 327,396 of
    344,064 B (the build wants 8 KB spare); RAM code 19,796 of 32,768 B. With all four slots and the drums playing,
    the owner's FM-1 measured 76–78 % of the audio budget (GLO3's meter). Keep an eye on all of these.
 6. **The store** (`plat_store_load/save`): at most 3,840 bytes an object. Object numbers are written in flash:

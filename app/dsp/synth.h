@@ -38,7 +38,8 @@ typedef int16_t syn_tab_t;
 #define SYN_NDIV 11
 
 enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR, EV_PRESS,
-       EV_REC_SKIP };                    /* EV_REC_SKIP a: a step the sequencer passes once in silence (just recorded) */
+       EV_REC_SKIP, EV_SEQ_ALL };        /* EV_REC_SKIP a: a step the sequencer passes once in silence (just recorded);
+                                            EV_SEQ_ALL a: a mask of slots whose sequences restart together (long PLAY) */
 enum { LFO_PITCH, LFO_FILTER, LFO_AMP, LFO_WARP, LFO_NDEST };   /* (v1's LFO destinations: migration only) */
 enum { ARP_OFF, ARP_ON, ARP_LATCH, ARP_NMODE };
 /* the ARP's MODE (ARP SET K4; 0 and 1 were phase 5's TRIGGER STEP / CHANGE): the fractal picks the nearest held note

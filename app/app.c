@@ -1569,6 +1569,7 @@ static struct {
     int32_t last_held;                   /* the ARP's pool as last drawn: its size and notes, hashed */
     int16_t scope_y[240];                /* the scope's trace as last drawn: each column's centre row */
     uint8_t scope_trig;                  /* the last trace stood on a note's period (0: free running) */
+    uint8_t play_mask;                   /* (Appendix L) the slots whose sequences played before PLAY went down */
     int16_t scope_diff;                  /* how far the trace moved since the frame before (tenths of a row) */
     float scope_pk;                      /* the trace's scale: the recent peak (full scale 1) */
 } fu;
@@ -2781,10 +2782,25 @@ static void toggle(int id)               /* a long press: an on/off value */
     app_say(REG[id].name, on ? "ON" : id == P_FLT_ON ? "BYPASS" : "OFF");
 }
 
+static void play_all(void)               /* (Appendix L) a long PLAY: the sequences that played when it went down,
+                                            and the edited slot's, start again from step 1 together, with every
+                                            running ARP */
+{
+    static const char *const N[] = {"", "1 SLOT", "2 SLOTS", "3 SLOTS", "4 SLOTS"};
+    int m = fu.play_mask | 1 << ed_slot, o, n = 0;
+    synth_event(ed_slot, EV_SEQ_ALL, m, 0);
+    for (o = 0; o < NSLOTS; o++)
+        n += m >> o & 1;
+    app_say("FROM STEP 1", N[n]);
+}
+
 static void long_press(int b)
 {
     int s, p = fu.page;
     switch (b) {
+    case B_PLAY:
+        play_all();
+        break;
     case B_HOME:                         /* (Appendix I) keys held: the edited slot's LATCH on, so they stay; none
                                             held: every slot's LATCH off, its notes off, the transport stopped */
         if (fu.keys) {
@@ -2872,15 +2888,22 @@ static void short_press(int b)           /* at the release (PLAY and OCT: at the
 static int acts_on_press(int b) { return b == B_PLAY || b == B_OCTDN || b == B_OCTUP; }
 static int has_long(int b)
 {
+    if (b == B_PLAY)                     /* (Appendix L) acts at the press, and held: every sequence from step 1 */
+        return 1;
     return !acts_on_press(b) && b != B_SEQ &&   /* (Appendix H: SEQ has no long press) */
            (b != B_SEL || is_opage(fu.page) || is_edit(fu.page) || win_page(fu.page));
 }
 
 static void press_now(int b)
 {
-    if (b == B_PLAY)
+    if (b == B_PLAY) {
+        int o;
+        fu.play_mask = 0;
+        for (o = 0; o < NSLOTS; o++)
+            if (syn_st[o].seq_playing)
+                fu.play_mask |= (uint8_t)(1u << o);
         transport();
-    else
+    } else
         octave_step(b == B_OCTUP ? 1 : -1);
 }
 
@@ -5085,6 +5108,8 @@ int app_expect(const char *what, int *got)
         *got = syn_st[atoi(what + 4)].seq_playing;
     else if (!strncmp(what, "sstep_", 6) && atoi(what + 6) < NSLOTS) /* sstep_N: slot N's SEQ step */
         *got = syn_st[atoi(what + 6)].seq_step;
+    else if (!strncmp(what, "astep_", 6) && atoi(what + 6) < NSLOTS) /* astep_N: slot N's ARP step (-1: stopped) */
+        *got = syn_st[atoi(what + 6)].arp_step;
     else if (!strncmp(what, "snotes_", 7) && atoi(what + 7) < NSLOTS) {   /* snotes_N: notes slot N sounds */
         int i, n = 0;
         for (i = 0; i < 128; i++)
