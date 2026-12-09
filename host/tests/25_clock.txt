@@ -1,0 +1,98 @@
+# Appendix M (docs/PLAN-V2.md): MIDI clock on GLO5 SYNC. SEND: 24 ticks a beat out (stopped too, at TEMPO), Start
+# with the transport, Stop when it stops. FOLLOW: another device's ticks drive the sequences (none: they wait), its
+# tempo is measured and shown; Start, Stop, Song Position and Continue; an ARP still plays with no clock.
+enc PRESET -16
+frames 25
+frames 5
+expect page 0
+press GLO
+press GLO
+press GLO
+press GLO
+press GLO
+expect page 34
+expect p226 0
+frames 4
+shot sync_int
+# SEND: stopped, ticks at TEMPO 120 (48 a second)
+enc K1 1 slow
+expect p226 1
+midiclear
+frames 60
+atleast midi_rt_ticks 44
+atmost midi_rt_ticks 52
+expect midi_rt_start 0
+# PLAY: Start, then 96 ticks in 2 s
+press PLAY
+frames 2
+expect midi_rt_start 1
+midiclear
+frames 120
+atleast midi_rt_ticks 92
+atmost midi_rt_ticks 100
+frames 4
+shot sync_send
+press PLAY
+frames 2
+expect midi_rt_stop 1
+# FOLLOW: PLAY turns the sequence on, and it waits for the clock
+enc K1 1 slow
+expect p226 2
+press PLAY
+frames 30
+expect seq_0 1
+expect sstep_0 -1
+expect ext_run 0
+frames 4
+shot sync_waiting
+# Start and 96 ticks at 90 BPM: 16 steps of 1/16 from step 1, the tempo measured
+midi start
+midi clock 96 90
+expect ext_run 1
+expect ext_bpm 90
+expect sstep_0 15
+frames 4
+shot sync_follow
+# no ticks for a while: the sequence does not run on
+frames 60
+expect sstep_0 15
+# Stop: it stays on; Start again: from step 1
+midi stop
+frames 5
+expect ext_run 0
+expect seq_0 1
+midi start
+midi clock 7 90
+expect sstep_0 1
+# Song Position 8 (16ths) and Continue: at its first tick, step 9
+midi stop
+midi spp 8
+midi cont
+midi clock 1 90
+expect sstep_0 8
+midi clock 6 90
+expect sstep_0 9
+# long PLAY while following: its press stops the sequence as ever, and nothing restarts it
+long PLAY
+frames 2
+expect seq_0 0
+midi stop
+# an ARP with no clock coming in plays at the tempo last measured
+long ARP
+expect p35 1
+midiclear
+key 7 down 100
+frames 60
+atleast midi_ons 4
+key 7 up
+long ARP
+expect p35 0
+# back to INTERNAL
+press GLO
+press GLO
+press GLO
+press GLO
+press GLO
+expect page 34
+enc K1 -2 slow
+expect p226 0

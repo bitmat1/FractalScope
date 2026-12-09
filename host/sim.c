@@ -6,7 +6,8 @@
  *   sim SCRIPT OUTDIR
  *
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
- *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
+ *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | midi cc N V [CH] | midi pc N [CH] |
+ *   midi clock N BPM | midi start | midi stop | midi cont | midi spp N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
  *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | intro | midiclear | jack in|out | # comment
  *
  * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
@@ -16,7 +17,9 @@
  * for press, PLAYG for PLAY's green LED, or KEYn for key n's), red (PLAY's red), store_N (bytes in store object N,
  * -1 none), saves_N (times object N was written); MIDI out since the last midiclear: midi_ons (note-ons), midi_on_N
  * (note-ons of note N), midi_ch_N (note-ons on channel N), midi_distinct (different notes), midi_repeats (a note-on of
- * the same note as the one before).
+ * the same note as the one before), midi_rt_ticks, midi_rt_start, midi_rt_stop (MIDI clock out), midi_cc_N (CC N
+ * messages out), midi_cc_last_N (CC N's last value out), midi_pc (the last Program Change out + 1; 0 none).
+ * midi clock N BPM: N clock ticks at that tempo, stamped where they land (time passes between them: frames run). 
  * v1store: the settings object as v1 saved it (app_host_v1store). v4store: slot 2's first bank as Appendix F saved it
  * (app_host_v4store). */
 #include <stdint.h>
@@ -33,6 +36,9 @@ static uint64_t sim_samples;             /* audio frames since the start: the cl
 static uint32_t sim_btn, sim_keys, sim_vel[NKEYS], sim_press[NKEYS];
 static int32_t sim_enc[NE];
 static uint32_t midi_q[64], midi_qn;
+static uint32_t midi_qt[64], midi_t24;   /* (Appendix M) each message's time (plat_ticks24's units); the last read's */
+static uint32_t rt_ticks, rt_start, rt_stop, cc_out_n[128], sim_pc_out;
+static int cc_out_last[128];
 #define SIM_OBJS 40                      /* store objects the harness keeps (the device: APP_STORE_MAP's) */
 static uint8_t store[SIM_OBJS][PLAT_STORE_MAX];
 static int store_len[SIM_OBJS];          /* -1: never written (main sets it) */
@@ -57,16 +63,34 @@ int plat_midi_in(uint32_t *pkt, int *port)
     if (!midi_qn)
         return 0;
     *pkt = midi_q[0];
+    midi_t24 = midi_qt[0];
     *port = PORT_USB;
-    for (i = 1; i < midi_qn; i++)
+    for (i = 1; i < midi_qn; i++) {
         midi_q[i - 1] = midi_q[i];
+        midi_qt[i - 1] = midi_qt[i];
+    }
     midi_qn--;
+    return 1;
+}
+uint32_t plat_midi_in_t24(void) { return midi_t24; }
+int plat_midi_rt(uint32_t pkt)           /* (Appendix M) the clock out */
+{
+    uint32_t st = pkt >> 8 & 0xFFu;
+    rt_ticks += st == 0xF8u;
+    rt_start += st == 0xFAu;
+    rt_stop += st == 0xFCu;
     return 1;
 }
 void plat_midi_send(uint32_t pkt, uint32_t to)
 {
     (void)to;
     midi_out_count++;
+    if ((pkt >> 12 & 0xFu) == 0xBu) {    /* a CC */
+        cc_out_n[pkt >> 16 & 0x7Fu]++;
+        cc_out_last[pkt >> 16 & 0x7Fu] = (int)(pkt >> 24 & 0x7Fu);
+    }
+    if ((pkt >> 12 & 0xFu) == 0xCu)
+        sim_pc_out = (pkt >> 16 & 0x7Fu) + 1u;
     if ((pkt >> 12 & 0xFu) == 0x9u && (pkt >> 24 & 0x7Fu)) {   /* a note-on */
         int n = (int)(pkt >> 16 & 0x7Fu);
         mo_on[n]++;
@@ -288,6 +312,8 @@ static void render_until(uint64_t t)
         uint32_t i;
         clock_t c0 = clock();
         app_render(blockbuf, APP_BLOCK, 3000u * 3000u >> 12);   /* MASTER at about 3/4 */
+        for (i = 0; i < 20; i++)         /* (the clock out: the device sends each when due) */
+            app_tick_fast();
         render_ms += (double)(clock() - c0) * 1000.0 / CLOCKS_PER_SEC;
         render_blocks++;
         rendered_to += APP_BLOCK;
@@ -407,6 +433,18 @@ static int sim_expect(const char *what, int *got)   /* the harness's own checks:
             *got = (int)mo_ch[(atoi(what + 8) - 1) & 15];
         else if (!strncmp(what, "midi_on_", 8))
             *got = (int)mo_on[atoi(what + 8) & 127];
+        else if (!strcmp(what, "midi_rt_ticks"))
+            *got = (int)rt_ticks;
+        else if (!strcmp(what, "midi_rt_start"))
+            *got = (int)rt_start;
+        else if (!strcmp(what, "midi_rt_stop"))
+            *got = (int)rt_stop;
+        else if (!strncmp(what, "midi_cc_last_", 13))
+            *got = cc_out_last[atoi(what + 13) & 127];
+        else if (!strncmp(what, "midi_cc_", 8))
+            *got = (int)cc_out_n[atoi(what + 8) & 127];
+        else if (!strcmp(what, "midi_pc"))
+            *got = (int)sim_pc_out;
         else
             return 0;
         return 1;
@@ -511,13 +549,41 @@ int main(int argc, char **argv)
         } else if (!strcmp(cmd, "midi")) {
             char c[16] = "0", e[16] = "1";   /* (the channel, 1..16: the last argument, 1 if none) */
             uint32_t ch;
-            if (!strcmp(a, "on"))
+            if (!strcmp(a, "on") || !strcmp(a, "cc") || !strcmp(a, "clock"))
                 sscanf(line, "%*s %*s %*s %15s %15s", c, e);
             else
                 sscanf(line, "%*s %*s %*s %15s", e);
             ch = (uint32_t)(atoi(e) - 1) & 15u;
+            if (!strcmp(a, "clock")) {   /* (Appendix M) N ticks at BPM, time passing between them */
+                int k, nt = atoi(b);
+                double bpm = atof(c) > 0 ? atof(c) : 120.0, iv = 44100.0 * 60.0 / (bpm * 24.0), at = (double)sim_samples;
+                uint64_t fr = sim_samples;
+                for (k = 0; k < nt; k++) {
+                    midi_qt[midi_qn % 64] = (uint32_t)(uint64_t)(at * 24000000.0 / 44100.0);
+                    midi_q[midi_qn++ % 64] = 0x0Fu | 0xF8u << 8;
+                    at += iv;
+                    sim_samples = (uint64_t)at;
+                    render_until(sim_samples);
+                    if (sim_samples >= fr + 735u) {   /* (the main loop's frames meanwhile) */
+                        fr = sim_samples;
+                        app_frame();
+                    }
+                }
+                frame();
+                continue;
+            }
+            midi_qt[midi_qn % 64] = (uint32_t)(sim_samples * 24000000u / 44100u);
             if (!strcmp(a, "on"))
                 midi_q[midi_qn++ % 64] = 0x09u | (0x90u | ch) << 8 | (uint32_t)atoi(b) << 16 | (uint32_t)atoi(c) << 24;
+            else if (!strcmp(a, "cc"))
+                midi_q[midi_qn++ % 64] = 0x0Bu | (0xB0u | ch) << 8 | (uint32_t)atoi(b) << 16 | (uint32_t)atoi(c) << 24;
+            else if (!strcmp(a, "pc"))
+                midi_q[midi_qn++ % 64] = 0x0Cu | (0xC0u | ch) << 8 | (uint32_t)atoi(b) << 16;
+            else if (!strcmp(a, "start") || !strcmp(a, "stop") || !strcmp(a, "cont"))
+                midi_q[midi_qn++ % 64] = 0x0Fu | (a[1] == 't' && a[2] == 'a' ? 0xFAu : a[1] == 't' ? 0xFCu : 0xFBu) << 8;
+            else if (!strcmp(a, "spp"))
+                midi_q[midi_qn++ % 64] = 0x03u | 0xF2u << 8 | (uint32_t)(atoi(b) & 127) << 16 |
+                                         (uint32_t)(atoi(b) >> 7 & 127) << 24;
             else
                 midi_q[midi_qn++ % 64] = 0x08u | (0x80u | ch) << 8 | (uint32_t)atoi(b) << 16;
             frame();
@@ -567,6 +633,8 @@ int main(int argc, char **argv)
             mo_ons = mo_repeats = 0;
             memset(mo_ch, 0, sizeof mo_ch);
             mo_last = -1;
+            rt_ticks = rt_start = rt_stop = sim_pc_out = 0;
+            memset(cc_out_n, 0, sizeof cc_out_n);
         } else if (!strcmp(cmd, "jack")) {
             sim_jack = !strcmp(a, "in");
         } else if (!strcmp(cmd, "intro")) {

@@ -105,6 +105,27 @@ static void pset(slot_t *s, int id, int v)
 
 static int slot_of(const slot_t *s) { return (int)(s - slot); }   /* (declared above) */
 
+/* (Appendix M) the tempo everything timed by it follows: GLO1's, or with CLOCK on FOLLOW the one measured from the
+ * other device's ticks (once there is one) */
+static float tempo_now(void)
+{
+    return glob[P_MCLK] == CLK_FOLLOW && syn_ext.bpm > 0.0f ? syn_ext.bpm : (float)glob[P_TEMPO];
+}
+
+static void tempo_text(char *o)          /* the tempo as the header and GLO1 show it: "120", "EXT 124", "EXT ---" */
+{
+    o[0] = 0;
+    if (glob[P_MCLK] == CLK_FOLLOW) {
+        t_cat(o, "EXT ");
+        if (syn_ext.alive && syn_ext.bpm > 0.0f)
+            t_int(o + 4, (int)(syn_ext.bpm + 0.5f));
+        else
+            t_cat(o, "---");
+    } else {
+        t_int(o, glob[P_TEMPO]);
+    }
+}
+
 static int pd(const slot_t *s, int id)   /* a DISC value as the matrix moves it (its stored value elsewhere) */
 {
     int k;
@@ -174,7 +195,9 @@ typedef struct {
 #define SET_SK ((uint32_t)__builtin_offsetof(fz_settings_t, sk))
 #define SET_COL ((uint32_t)__builtin_offsetof(fz_settings_t, col))
 #define SET_SIZE ((uint32_t)(SET_COL + 2u * NSLOTS))   /* (the bytes written: none of the padding after col) */
-#define SET_GEN 2u                       /* 2 (Appendix K): GLO1's SCALE and ROOT are globals (before: slot 1's preset's,
+#define SET_GEN 3u                       /* 3 (Appendix M): GLO5 SYNC's IDs hold CLOCK, CC and PROGRAM (before:
+                                            Appendix F's layer levels, reset to their defaults as an older object loads).
+                                            2 (Appendix K): GLO1's SCALE and ROOT are globals (before: slot 1's preset's,
                                             copied as an older object loads), the slots' colours (col).
                                             1 (Appendix J): GLO4 MIDI's IDs hold channels (before: Appendix I's OUT TEST
                                             and Appendix F's FEED, reset to their defaults as an older object loads) */
@@ -279,6 +302,11 @@ static void settings_load(void)
             glob[P_MCH2] = REG[P_MCH2].def;
             glob[P_MCH3] = REG[P_MCH3].def;
             glob[P_MCHD] = REG[P_MCHD].def;
+        }
+        if (u.s.gen < 3u) {              /* (Appendix M: older, these IDs held something else) */
+            glob[P_MCLK] = REG[P_MCLK].def;
+            glob[P_MCC] = REG[P_MCC].def;
+            glob[P_MPC] = REG[P_MPC].def;
         }
         if (u.s.size >= SET_SK + sizeof sk_keep && u.s.nparam == NPARAM)
             __builtin_memcpy(sk_keep, u.s.sk, sizeof sk_keep);
@@ -892,7 +920,7 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->comp_atk = catk_of(P(P_KATK));
     s->comp_rel = crel_of(P(P_KREL));
     s->comp_mix = (float)P(P_KMIX) * 0.01f;
-    s->dly_time = P(P_DSYNC) ? sync_time(slot_of(sl), pd(sl, P_DDIV), (float)glob[P_TEMPO], 0)
+    s->dly_time = P(P_DSYNC) ? sync_time(slot_of(sl), pd(sl, P_DDIV), tempo_now(), 0)
                              : dms_of(P(P_DTIME)) * 0.001f;
     s->dly_fb = (float)P(P_DFB) * 0.01f;
     s->dly_mix = (float)P(P_DMIX) * 0.01f;
@@ -975,7 +1003,8 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     }
     s->mtx_on = P(P_MTX_ON);
 #undef P
-    syn_clk.bpm = (float)glob[P_TEMPO];  /* (the clock: global) */
+    syn_clk.bpm = tempo_now();           /* (the clock: global; Appendix M: the followed one's) */
+    syn_clk.mode = glob[P_MCLK];
     syn_clk.swing = (float)glob[P_SWING] * 0.005f;
 }
 
@@ -1408,7 +1437,7 @@ enum { PG_HOME, PG_MIX1, PG_MIX2,                                               
        PG_EDIT1, PG_EDIT2, PG_EDIT3, PG_EDIT4, PG_EDIT5, PG_EDIT6, PG_EDIT7, PG_EDIT8,   /* (SEL) */
        PG_ENV1, PG_ENV2, PG_LFO1, PG_LFO1_SET, PG_LFO2, PG_LFO2_SET,
        PG_MTX,                                                                           /* (EDIT) */
-       PG_GLO1, PG_GLO2, PG_GLO3, PG_GLO4, NPAGE };
+       PG_GLO1, PG_GLO2, PG_GLO3, PG_GLO4, PG_GLO5, NPAGE };
 /* a control: >= 0 a registry value; < 0 one of these */
 enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its name is the page's soon[] */
        C_ZOOM = -3, C_X = -4, C_Y = -5, C_FUNC = -6, C_MORPH = -7, C_DETAIL = -8, C_EDGE = -9, C_MORPH2 = -10,
@@ -1479,6 +1508,8 @@ static const page_t PG[NPAGE] = {
     /* Appendix J: the MIDI channel each slot listens on (ARP KEYS is gone: a long HOME latches, a long GLO turns the
      * scale and KEY LOCK on and off) */
     [PG_GLO4] = {"GLO4", "MIDI", B_GLO, -1, {P_MCH1, P_MCH2, P_MCH3, P_MCHD}, {0}},
+    /* Appendix M: MIDI clock, CC, Program Change, and the tempo again (SEQ taps it here and on GLO1) */
+    [PG_GLO5] = {"GLO5", "SYNC", B_GLO, -1, {P_MCLK, P_MCC, P_MPC, P_TEMPO}, {0}},
 };
 /* DRUMS' own pages (section 8.6): the kit (each track's values: TRACK picks it, as the last pad played does), the
  * sequencer's grid over the GROOVE window, its settings, and REC (a step of the track) */
@@ -1496,7 +1527,7 @@ static const page_t *pgp(int p);         /* page p as the edited slot's engine h
 static const struct { uint8_t button, first, n; } GROUP[] = {
     {B_HOME, PG_HOME, 3}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 3}, {B_SEQ, PG_SEQ, 2}, {B_REC, PG_REC, 1},
     {B_FX, PG_FX1, 5}, {B_SEL, PG_EDIT1, 8}, {B_ENV, PG_ENV1, 2}, {B_LFO, PG_LFO1, 4}, {B_EDIT, PG_MTX, 1},
-    {B_GLO, PG_GLO1, 4},
+    {B_GLO, PG_GLO1, 5},
 };
 #define NGROUP ((int)(sizeof GROUP / sizeof GROUP[0]))
 static const char *const BTN_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
@@ -1504,7 +1535,7 @@ static const char *const BTN_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO
 static const char *const VIEW_NAME[NVIEW] = {"OSC1", "LFO1", "LFO2", "ARP", "SEQ", "OSC2", "OSC3", "OSC4"};
 static const char *view_name(int v) { return VIEW_NAME[v]; }
 static const char *const SRC_NAME[NMS] = {"OFF", "ENV1", "ENV2", "LFO1", "LFO2", "ARP", "SEQ1", "SEQ2", "VEL", "KEY",
-                                          "PRESS", "RAND"};
+                                          "PRESS", "RAND", "WHEEL"};
 
 #define LONG_MS 500u                     /* a button held this long: its long press (fires once, while held) */
 #define SHOW_MS 1500u                    /* a turned value, large in the header */
@@ -1572,11 +1603,40 @@ static struct {
     uint8_t play_mask;                   /* (Appendix L) the slots whose sequences played before PLAY went down */
     int16_t scope_diff;                  /* how far the trace moved since the frame before (tenths of a row) */
     float scope_pk;                      /* the trace's scale: the recent peak (full scale 1) */
+    uint32_t tap_t[5];                   /* (Appendix M) tap tempo: the last taps' times (ms) */
+    uint8_t tap_n;
+    int8_t oct_d;                        /* the last OCT press's octave step (0: none made), undone by OCT- + OCT+ */
+    uint32_t oct_at;
+    uint32_t active_at;                  /* the last key, button, knob or MIDI message, or sound (the screensaver) */
+    int16_t ext_shown;                   /* the followed tempo as the header last showed it */
+    float ext_applied;                   /* ... as the slots last took it (FX2's SYNC time) */
 } fu;
 static int16_t scope_buf[SCOPE_N];       /* the tap: (L + R) / 2 at 16 bits, written by the render */
 static volatile uint32_t scope_w;        /* samples written to it so far (the render's only; the screen reads) */
 static volatile int8_t midi_ch[NSLOTS] = {0, 1, 2, 9};   /* GLO4 MIDI: each slot's channel, 0-based, -1 off (the main
                                                          * loop's; the render reads) */
+/* (Appendix J) a slot's MIDI out channel: its GLO4 channel, so what is recorded plays back on the same slots; off
+ * there: 1-3, 10 */
+static uint32_t mch_out(int s) { return midi_ch[s] >= 0 ? (uint32_t)midi_ch[s] : eng(s) == ENG_DRUMS ? 9u : (uint32_t)s; }
+
+/* (Appendix M) CCs and Program Changes, render -> main loop (they change values and load presets): slot << 24 |
+ * kind << 16 (0 a CC, 1 a Program Change) | number << 8 | value */
+#define CC_Q 32u
+static volatile uint32_t cc_q[CC_Q];
+static volatile uint32_t cc_qw, cc_qr;
+static void cc_push(int s, uint32_t kind, uint32_t n, uint32_t v)
+{
+    uint32_t w = cc_qw;
+    if (w - cc_qr >= CC_Q)
+        return;
+    cc_q[w % CC_Q] = (uint32_t)s << 24 | kind << 16 | n << 8 | v;
+    cc_qw = w + 1u;
+}
+
+static void cc_out_param(int id, int x);
+static void cc_out_win(int v, int c, const fr_view_t *w);
+static void saver_start(uint32_t now);
+static int saver_is_on(void);
 static volatile uint8_t midi_seen;       /* bit s: a message came for slot s (the render sets, the main loop clears) */
 static uint32_t midi_lit[NSLOTS];        /* plat_ms() until which slot s's light on GLO4 stays on */
 static int8_t lfo_hist[2][240];          /* (Appendix J) each LFO's value, a frame each (x127): a CHAOS LFO's trace */
@@ -2016,7 +2076,7 @@ static void ctl_value(int i, char *o)
         par_fmt(id, pv(ES, id), o);
         if (id == P_DDIV) {              /* longer than the delay holds: halved, and marked */
             int h;
-            sync_time(ed_slot, pv(ES, id), (float)glob[P_TEMPO], &h);
+            sync_time(ed_slot, pv(ES, id), tempo_now(), &h);
             if (h)
                 t_cat(o, h == 1 ? " HALF" : h == 2 ? " QTR" : " /8");
         }
@@ -2457,6 +2517,7 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
         if (x != pv(ES, id)) {
             pset(ES, id, x);
             param_changed(id);
+            cc_out_param(id, x);
         }
         return;
     }
@@ -2539,6 +2600,7 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
         break;
     }
     view_changed(v);
+    cc_out_win(v, c, w);
 }
 
 static int is_opage(int p) { return p >= PG_EDIT1 && p <= PG_EDIT8; }   /* the oscillators' pages (SEL) */
@@ -2648,8 +2710,11 @@ static void octave_step(int d)
 {
     int o = pv(ES, P_OCT) + d;
     char t[8];
+    fu.oct_d = 0;
+    fu.oct_at = plat_ms();
     if (o < -3 || o > 3)
         return;
+    fu.oct_d = (int8_t)d;                /* (OCT- + OCT+ undoes it: the screensaver) */
     pset(ES, P_OCT, o);
     ES->dirty = 1;
     fu.redraw |= RD_ALL;
@@ -2771,7 +2836,10 @@ static void transport(void)              /* PLAY (Appendix H): the edited slot's
 {
     int run = !syn_st[ed_slot].seq_playing;
     synth_event(ed_slot, run ? EV_SEQ_PLAY : EV_SEQ_STOP, 0, 0);
-    app_say(run ? "PLAY" : "STOP", "");
+    if (run && glob[P_MCLK] == CLK_FOLLOW && !syn_ext.running)   /* (Appendix M: it steps on the master's clock) */
+        app_say("PLAY", "WAITING FOR CLOCK");
+    else
+        app_say(run ? "PLAY" : "STOP", "");
 }
 
 static void toggle(int id)               /* a long press: an on/off value */
@@ -2788,10 +2856,185 @@ static void play_all(void)               /* (Appendix L) a long PLAY: the sequen
 {
     static const char *const N[] = {"", "1 SLOT", "2 SLOTS", "3 SLOTS", "4 SLOTS"};
     int m = fu.play_mask | 1 << ed_slot, o, n = 0;
+    if (glob[P_MCLK] == CLK_FOLLOW) {    /* (Appendix M: a restart here would leave the master's bar) */
+        app_say("FROM STEP 1", "CLOCK FOLLOWED");
+        return;
+    }
     synth_event(ed_slot, EV_SEQ_ALL, m, 0);
     for (o = 0; o < NSLOTS; o++)
         n += m >> o & 1;
     app_say("FROM STEP 1", N[n]);
+}
+
+/* ============================================================ MIDI CC (Appendix M) */
+/* the fixed map: a CC sets its value as if the knob were turned to that place in its range */
+static const struct { uint8_t cc; int16_t id; } CC_MAP[] = {
+    {5, P_GLIDE}, {7, P_LEVEL}, {10, P_PAN}, {71, P_RES}, {72, P_REL}, {73, P_ATK}, {74, P_CUT}, {75, P_DEC},
+    {76, P_LRATE}, {77, P_L2RATE}, {92, P_DMIX}, {93, P_CMIX}, {94, P_XAMT}};
+#define NCC_MAP ((int)(sizeof CC_MAP / sizeof CC_MAP[0]))
+#define CC_K0 20                         /* CC 20..23: K1..K4 of the page shown (the edited slot's) */
+#define CC_WIN0 102                      /* CC 102..117: OSC1..OSC4's ZOOM, X, Y, MORPH (slots 1-3) */
+static const uint8_t OSCV[4] = {V_OSC, V_OSC2, V_OSC3, V_OSC4};
+
+static int cc_id(const slot_t *sl, int id)   /* a synced LFO's RATE: its division, as the knob turns it */
+{
+    if (id == P_LRATE && pv(sl, P_LSYNC))
+        return P_LDIV;
+    if (id == P_L2RATE && pv(sl, P_L2SYNC))
+        return P_L2DIV;
+    return id;
+}
+static int cc_to(int id, int v) { return REG[id].lo + (v * (REG[id].hi - REG[id].lo) + 63) / 127; }
+static int cc_from(int id, int x)
+{
+    int r = REG[id].hi - REG[id].lo;
+    return r > 0 ? clampi(((x - REG[id].lo) * 127 + r / 2) / r, 0, 127) : 0;
+}
+
+static int win_what(int c)               /* a window control as the CCs number it: 0 ZOOM, 1 X, 2 Y, 3 MORPH (-1) */
+{
+    return c == C_ZOOM ? 0 : c == C_X ? 1 : c == C_Y ? 2 : c == C_MORPH ? 3 : -1;
+}
+
+static void cc_win_set(fr_view_t *w, int what, int v)   /* v 0..127 across the value's range */
+{
+    switch (what) {
+    case 0: w->zoom = (int16_t)(v * fr_zoom_max(w->func) / 127); break;
+    case 1: w->x = (uint32_t)v << 25; break;   /* (the whole period; the 2-D pan range) */
+    case 2: w->y = (float)(v - 64) * (fr_is2d(w->func) ? 1.5f : 2.0f) * (1.0f / 64.0f); break;
+    default: w->morph = (uint16_t)(v * FR_MORPH_MAX / 127); break;
+    }
+}
+
+static int cc_win_get(const fr_view_t *w, int what)
+{
+    int zm = fr_zoom_max(w->func);
+    switch (what) {
+    case 0: return zm > 0 ? clampi(w->zoom * 127 / zm, 0, 127) : 0;
+    case 1: return (int)(w->x >> 25);
+    case 2: return clampi(64 + (int)(w->y * 64.0f / (fr_is2d(w->func) ? 1.5f : 2.0f)), 0, 127);
+    default: return clampi(w->morph * 127 / FR_MORPH_MAX, 0, 127);
+    }
+}
+
+static void cc_send(int s, uint32_t cc, int v)   /* CC OUT (CC on IN + OUT): on the slot's channel, over USB */
+{
+    if (glob[P_MCC] == CC_INOUT)
+        plat_midi_send(0x0Bu | (0xB0u | mch_out(s)) << 8 | cc << 16 | (uint32_t)(v & 127) << 24, TO_USB);
+}
+
+static void cc_out_param(int id, int x)  /* a knob turned a value of the fixed map */
+{
+    int i;
+    for (i = 0; i < NCC_MAP; i++)
+        if (cc_id(ES, CC_MAP[i].id) == id)
+            cc_send(ed_slot, CC_MAP[i].cc, cc_from(id, x));
+}
+
+static void cc_out_win(int v, int c, const fr_view_t *w)   /* ... or an oscillator's ZOOM, X, Y or MORPH */
+{
+    int o, what = win_what(c);
+    if (what < 0 || !hyb(ed_slot) || w->func == FR_SKETCH)
+        return;
+    for (o = 0; o < 4; o++)
+        if (OSCV[o] == v)
+            cc_send(ed_slot, (uint32_t)(CC_WIN0 + 4 * o + what), cc_win_get(w, what));
+}
+
+static void cc_apply(int s, int cc, int v)   /* a CC for slot s (main loop) */
+{
+    slot_t *sl = &slot[s];
+    uint8_t keep = ed_slot;
+    int i, id = -1, wv = -1, what = -1;
+    for (i = 0; i < NCC_MAP; i++)
+        if (CC_MAP[i].cc == cc)
+            id = cc_id(sl, CC_MAP[i].id);
+    if (cc >= CC_K0 && cc < CC_K0 + 4 && s == ed_slot) {   /* the knobs on screen: a value, or a window's */
+        int c = page_ctl(cc - CC_K0);
+        if (c >= 0)
+            id = ctl_param(c);
+        else if (win_what(c) >= 0 && page_view(fu.page) >= 0) {
+            wv = page_view(fu.page);
+            what = win_what(c);
+        }
+    }
+    if (cc >= CC_WIN0 && cc < CC_WIN0 + 16 && hyb(s)) {
+        wv = OSCV[(cc - CC_WIN0) / 4];
+        what = (cc - CC_WIN0) % 4;
+    }
+    ed_slot = (uint8_t)s;                /* (param_changed and view_changed act on the edited slot) */
+    if (wv >= 0 && sl->view[wv].func != FR_SKETCH) {
+        cc_win_set(&sl->view[wv], what, v);
+        view_changed(wv);
+    }
+    if (id >= 0 && par_in_eng(id, eng(s))) {
+        int x = cc_to(id, v);
+        if (x != pv(sl, id)) {
+            pset(sl, id, x);
+            param_changed(id);
+        }
+    }
+    ed_slot = keep;
+}
+
+static void pc_out(int s)                /* (CC on IN + OUT) the preset slot s just loaded, as a Program Change */
+{
+    if (glob[P_MCC] == CC_INOUT)
+        plat_midi_send(0x0Cu | (0xC0u | mch_out(s)) << 8 | (uint32_t)((slot[s].preset - 1) & 127) << 16, TO_USB);
+}
+
+static void cc_frame(void)               /* the CCs and Program Changes that came in */
+{
+    while (cc_qr != cc_qw) {
+        uint32_t e = cc_q[cc_qr % CC_Q];
+        int s = (int)(e >> 24) % NSLOTS, n = (int)(e >> 8 & 0x7Fu);
+        cc_qr++;
+        if (e >> 16 & 1u) {              /* Program Change n: preset n + 1 (of 32), at once */
+            char t[16] = "PROGRAM ", u[8];
+            slot_from_preset(s, n % NPRESETS + 1);
+            slot_loaded(s);
+            settings_touch();
+            if (s == ed_slot) {
+                fu.pre_pending = 0;
+                t_int(u, n % NPRESETS + 1);
+                t_cat(t, u);
+                app_say(t, ES->name);
+            }
+        } else {
+            cc_apply(s, n, (int)(e & 0x7Fu));
+        }
+    }
+}
+
+/* (Appendix M) tap tempo: SEQ on GLO1 and GLO5. The tempo from up to four intervals; a gap over 2 s starts again */
+static void tap(uint32_t t)
+{
+    char u[16];
+    int i, bpm;
+    uint32_t avg;
+    if (glob[P_MCLK] == CLK_FOLLOW) {
+        app_say("TAP", "CLOCK FOLLOWED");
+        return;
+    }
+    if (fu.tap_n && t - fu.tap_t[fu.tap_n - 1] > 2000u)
+        fu.tap_n = 0;
+    if (fu.tap_n == 5) {
+        for (i = 0; i < 4; i++)
+            fu.tap_t[i] = fu.tap_t[i + 1];
+        fu.tap_n = 4;
+    }
+    fu.tap_t[fu.tap_n++] = t;
+    if (fu.tap_n < 2) {
+        app_say("TAP", "AGAIN");
+        return;
+    }
+    avg = (fu.tap_t[fu.tap_n - 1] - fu.tap_t[0]) / (uint32_t)(fu.tap_n - 1);
+    bpm = avg ? (int)((60000u + avg / 2u) / avg) : glob[P_TEMPO];
+    glob[P_TEMPO] = (int16_t)clampi(bpm, REG[P_TEMPO].lo, REG[P_TEMPO].hi);
+    param_changed(P_TEMPO);
+    t_int(u, glob[P_TEMPO]);
+    t_cat(u, " BPM");
+    app_say("TAP TEMPO", u);
 }
 
 static void long_press(int b)
@@ -2881,6 +3124,12 @@ static void short_press(int b)           /* at the release (PLAY and OCT: at the
         break;
     case B_REC: rec_arm(); break;
     case B_SEL: sel_button(); break;
+    case B_SEQ:                          /* (Appendix M) on the pages that show TEMPO: a tap */
+        if (fu.page == PG_GLO1 || fu.page == PG_GLO5)
+            tap(fu.down_at[B_SEQ]);
+        else
+            group_button(b);
+        break;
     default: group_button(b); break;
     }
 }
@@ -2923,6 +3172,8 @@ static void input(void)
     uint32_t btn = plat_buttons(), keys, k, now = plat_ms();
     touch_poll();
     keys = touch_keys();
+    if (keys != fu.keys || btn != fu.btn)   /* (the screensaver's timer) */
+        fu.active_at = now;
     for (k = 0; k < NKEYS; k++) {
         uint32_t bit = 1u << k;
         if ((keys & bit) && !(fu.keys & bit) && eng(ed_slot) == ENG_DRUMS) {
@@ -2968,7 +3219,16 @@ static void input(void)
         if (on && !was) {
             fu.down_at[k] = now;
             fu.long_done[k] = 0;
-            if (acts_on_press((int)k))
+            if ((k == B_OCTDN || k == B_OCTUP) && (btn >> (k == B_OCTDN ? B_OCTUP : B_OCTDN) & 1u)) {
+                if (!saver_is_on()) {    /* (Appendix M) OCT- and OCT+ together: the screensaver, the octave kept */
+                    if (fu.oct_d && now - fu.oct_at < 2000u) {
+                        pset(ES, P_OCT, pv(ES, P_OCT) - fu.oct_d);
+                        fu.redraw |= RD_ALL;
+                    }
+                    fu.oct_d = 0;
+                    saver_start(now);
+                }
+            } else if (acts_on_press((int)k))
                 press_now((int)k);
         } else if (on && was) {
             if (has_long((int)k) && !fu.long_done[k] && now - fu.down_at[k] >= LONG_MS) {
@@ -2984,6 +3244,7 @@ static void input(void)
         int mult;
         if (!d)
             continue;
+        fu.active_at = now;
         mult = enc_speed((int)k, d, now);
         if (k == EN_SELECT) {            /* the ring, one page a detent */
             go_page(ring_step(fu.page, d));
@@ -3705,7 +3966,7 @@ static void draw_delay(void)             /* FX2: the repeats over two seconds, e
 {
     const int32_t base = 120, h = 96;
     int sync = pv(ES, P_DSYNC), halved = 0, on = pv(ES, P_DLY_ON), k;
-    float tm = sync ? sync_time(ed_slot, pd(ES, P_DDIV), (float)glob[P_TEMPO], &halved)
+    float tm = sync ? sync_time(ed_slot, pd(ES, P_DDIV), tempo_now(), &halved)
                     : dms_of(pv(ES, P_DTIME)) * 0.001f;
     float fb = (float)pv(ES, P_DFB) * 0.01f, a = (float)pv(ES, P_DMIX) * 0.01f;
     uint16_t c = on ? C_HI : C_DIM;
@@ -3882,7 +4143,7 @@ static void draw_glo(void)               /* GLO1: the scale on one octave's keys
     t_cat(t, "ROOT ");
     t_cat(t, NOTE_NAME[root]);
     t_cat(t, "   ");
-    t_int(u, glob[P_TEMPO]);
+    tempo_text(u);
     t_cat(t, u);
     t_cat(t, " BPM");
     cv_text(10, 38, &FONT_S, t, C_WHITE);
@@ -4001,6 +4262,40 @@ static void draw_midi(void)
     cv_text(10, 148, &FONT_XS, "TWO SLOTS ON ONE CHANNEL PLAY TOGETHER", C_GRAY);
 }
 
+static void draw_sync(void)              /* (Appendix M) GLO5 SYNC: the clock's state, what the CCs do */
+{
+    int m = glob[P_MCLK] % CLK_N, run = 0, s;
+    char t[40], u[16];
+    for (s = 0; s < NSLOTS; s++)
+        run |= syn_st[s].seq_playing || syn_st[s].arp_step >= 0;
+    cv_text(10, 4, &FONT_S, "MIDI CLOCK", C_GRAY);
+    cv_text(10, 20, &FONT_M, REG[P_MCLK].list[m], C_HI);
+    t[0] = 0;
+    if (m == CLK_INT) {
+        t_cat(t, "OWN TEMPO, NOTHING SENT");
+    } else if (m == CLK_SEND) {
+        t_cat(t, "TICKS OUT OVER USB, ");
+        t_cat(t, run ? "RUNNING" : "STOPPED");
+    } else if (syn_ext.alive && syn_ext.bpm > 0.0f) {
+        t_cat(t, "IN: ");
+        t_int(u, (int)(syn_ext.bpm + 0.5f));
+        t_cat(t, u);
+        t_cat(t, " BPM, ");
+        t_cat(t, syn_ext.running ? "RUNNING" : "STOPPED");
+    } else {
+        t_cat(t, "WAITING FOR CLOCK (USB, TRS)");
+    }
+    cv_text(10, 46, &FONT_S, t, m == CLK_FOLLOW && !syn_ext.alive ? C_AMB : C_WHITE);
+    cv_rect(214, 24, 12, 12, m == CLK_FOLLOW ? (syn_ext.alive ? C_HI : C_DIM) : m == CLK_SEND && run ? C_HI : C_DIM);
+    cv_text(10, 74, &FONT_XS, glob[P_MCC] ? "CC 20-23: THE FOUR KNOBS ON SCREEN" : "CC: OFF", C_GRAY);
+    if (glob[P_MCC]) {
+        cv_text(10, 88, &FONT_XS, "64 SUSTAIN  1 WHEEL  74 CUTOFF  71 RESO", C_GRAY);
+        cv_text(10, 102, &FONT_XS, "7 LEVEL  10 PAN  102-117 OSC ZOOM X Y MORPH", C_GRAY);
+    }
+    cv_text(10, 120, &FONT_XS, glob[P_MPC] ? "PROGRAM CHANGE 0-31: PRESETS 1-32" : "PROGRAM CHANGE: OFF", C_GRAY);
+    cv_text(10, 142, &FONT_XS, "SEQ HERE OR ON GLO1: TAP THE TEMPO", C_HI);
+}
+
 static void draw_top(void)
 {
     char t[48], u[16];
@@ -4026,7 +4321,7 @@ static void draw_top(void)
         t_cat(t, SCALE_NAME[pv(ES, P_SCALE)]);
         t_cat(t, "  ");
     }
-    t_int(u, glob[P_TEMPO]);
+    tempo_text(u);
     t_cat(t, u);
     w = text_w(&FONT_XS, t);
     cv_text(xr - w, 6, &FONT_XS, t, pv(ES, P_SCALE_ON) || eng(ed_slot) == ENG_DRUMS ? C_WHITE : C_GRAY);
@@ -4323,6 +4618,7 @@ static void draw_main_area(void)
     case PG_GLO2: draw_slots(); break;
     case PG_GLO3: draw_glo3(); break;
     case PG_GLO4: draw_midi(); break;
+    case PG_GLO5: draw_sync(); break;
     case PG_EDIT1:
     case PG_EDIT2:
     case PG_EDIT3:
@@ -4490,12 +4786,45 @@ static int16_t fz_str[SYN_STR_LINES * SYN_STR_N];   /* the string lines: int16 i
 /* the render's notes, to USB: slot s on channel s + 1 (DRUMS: the General MIDI drum channel, 10) */
 static void midi_out_cb(int s, int on, int note, int vel)
 {
-    /* (Appendix J) on the slot's GLO4 channel, so what is recorded plays back on the same slots; off there: 1-3, 10 */
-    uint32_t ch = midi_ch[s] >= 0 ? (uint32_t)midi_ch[s] : eng(s) == ENG_DRUMS ? 9u : (uint32_t)s;
+    uint32_t ch = mch_out(s);
     if (on)
         plat_midi_send(0x09u | (0x90u | ch) << 8 | (uint32_t)note << 16 | (uint32_t)vel << 24, TO_USB);
     else
         plat_midi_send(0x08u | (0x80u | ch) << 8 | (uint32_t)note << 16, TO_USB);
+}
+
+/* (Appendix M) CLOCK SEND: the render says when each tick, Start and Stop is due (at the time the block it is
+ * rendering will be heard: its start, plus where in it, plus one block of output), and app_tick_fast (10 kHz) sends
+ * each one then with plat_midi_rt, ahead of anything queued */
+#define CLK_Q 16u
+static volatile uint32_t clk_q_t[CLK_Q]; /* each message's due time (plat_ticks24) */
+static volatile uint8_t clk_q_m[CLK_Q];  /* ... and its status byte */
+static volatile uint32_t clk_q_w, clk_q_r;
+static uint32_t rnd_t0;                  /* plat_ticks24 as the block being rendered started */
+#define T24_PER_SAMPLE (24000000.0f / SYN_SR)
+
+static void clock_out_cb(int what, float at)   /* (the render) */
+{
+    static const uint8_t ST[3] = {0xF8u, 0xFAu, 0xFCu};   /* CO_TICK, CO_START, CO_STOP */
+    uint32_t w = clk_q_w;
+    if (w - clk_q_r >= CLK_Q)            /* (full: dropped) */
+        return;
+    clk_q_t[w % CLK_Q] = rnd_t0 + (uint32_t)((at + (float)APP_BLOCK) * T24_PER_SAMPLE);
+    clk_q_m[w % CLK_Q] = ST[what % 3];
+    clk_q_w = w + 1u;
+}
+
+void app_tick_fast(void)                 /* 10 kHz, in the timer interrupt: a due clock message out */
+{
+    uint32_t r = clk_q_r;
+    if (r == clk_q_w)
+        return;
+#ifndef PLAT_HOST                        /* (the harness sends them as it renders) */
+    if ((int32_t)(plat_ticks24() - clk_q_t[r % CLK_Q]) < 0)
+        return;
+#endif
+    if (plat_midi_rt(0x0Fu | (uint32_t)clk_q_m[r % CLK_Q] << 8))   /* (CIN 15: one byte) */
+        clk_q_r = r + 1u;
 }
 
 static void midi_one(int s, uint32_t st, uint32_t d1, uint32_t d2);
@@ -4507,7 +4836,23 @@ static void midi_in(void)                /* in the render: the packets that came
     while (plat_midi_in(&pkt, &port)) {
         uint32_t st = (pkt >> 8) & 0xFFu, d1 = (pkt >> 16) & 0x7Fu, d2 = (pkt >> 24) & 0x7Fu, ch = st & 0x0Fu;
         int s, any = 0;
-        if (st < 0x80u || st >= 0xF0u)
+        if (st >= 0xF0u) {               /* (Appendix M) the clock, followed with CLOCK on FOLLOW */
+            if (glob[P_MCLK] == CLK_FOLLOW) {
+                uint32_t t = plat_midi_in_t24();
+                if (st == 0xF8u)
+                    synth_clock_in(CI_TICK, t, 0);
+                else if (st == 0xFAu)
+                    synth_clock_in(CI_START, t, 0);
+                else if (st == 0xFBu)
+                    synth_clock_in(CI_CONT, t, 0);
+                else if (st == 0xFCu)
+                    synth_clock_in(CI_STOP, t, 0);
+                else if (st == 0xF2u)
+                    synth_clock_in(CI_SPP, t, (int32_t)(d1 | d2 << 7));
+            }
+            continue;
+        }
+        if (st < 0x80u)
             continue;
         for (s = 0; s < NSLOTS; s++)     /* GLO4 MIDI (Appendix J): every slot on this channel (two on one: layered) */
             if (midi_ch[s] == (int8_t)ch) {
@@ -4543,6 +4888,18 @@ static void midi_one(int s, uint32_t st, uint32_t d1, uint32_t d2)   /* a channe
     case 0xB0u:
         if (d1 == 123u || d1 == 120u)
             synth_event_now(s, EV_ALL_OFF, 0, 0);
+        else if (glob[P_MCC] != CC_OFF) {   /* (Appendix M) the pedal and the wheel here; the rest in the main loop */
+            if (d1 == 64u)
+                synth_event_now(s, EV_SUS, d2 >= 64u, 0);
+            else if (d1 == 1u)
+                synth_event_now(s, EV_WHEEL, (int32_t)d2, 0);
+            else
+                cc_push(s, 0u, d1, d2);
+        }
+        break;
+    case 0xC0u:                          /* (Appendix M) a preset */
+        if (glob[P_MPC])
+            cc_push(s, 1u, d1, 0u);
         break;
     }
 }
@@ -4551,6 +4908,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t t0 = plat_ticks24();
     float load;
+    rnd_t0 = t0;
     midi_in();
     synth_render(lr, n, (float)master_q12 * (1.0f / 4096.0f) * 8300000.0f);
     {                                    /* the scope's tap (section 6.8): (L + R) / 2, 24 bits to 16 */
@@ -4636,6 +4994,7 @@ void app_init(void)
         }
     }
     syn_midi_out = midi_out_cb;
+    syn_clock_out = clock_out_cb;
     themes_init();
     cols_init();
     job.busy = 0;
@@ -4735,6 +5094,24 @@ static void intro_start(void)
     intro_t0 = plat_ms();
 }
 
+/* a point's escape byte: 0 inside, else 1 + the colour (the smooth escape time: the iterations less how far past the
+ * radius it went) */
+static uint8_t esc_byte(float zr, float zi, float cr, float ci, int maxit)
+{
+    float r2 = zr * zr, i2 = zi * zi;
+    int it = 0;
+    while (it < maxit && r2 + i2 < 4.0f) {
+        zi = 2.0f * zr * zi + ci;
+        zr = r2 - i2 + cr;
+        r2 = zr * zr;
+        i2 = zi * zi;
+        it++;
+    }
+    if (it < maxit)
+        return (uint8_t)(1 + (((int)(((float)it + 1.0f - f_log2(0.5f * f_log2(r2 + i2))) * 2.5f)) & 63));
+    return 0;
+}
+
 /* the frame's escape bytes (0: inside; else 1 + the colour), 120 x 120 points across 3.2 / 2^oct, Julia morph jul */
 static void intro_work(float cx, float cy, float oct, float jul)
 {
@@ -4746,22 +5123,8 @@ static void intro_work(float cx, float cy, float oct, float jul)
         float pi = cy + ((float)py - 60.0f) * step;
         for (px = 0; px < 120; px++) {
             float pr = cx + ((float)px - 60.0f) * step;
-            float cr = mj * pr + jr, ci = mj * pi + ji, zr = jul * pr, zi = jul * pi;   /* (jul 0: Mandelbrot) */
-            float r2 = zr * zr, i2 = zi * zi;
-            int it = 0;
-            uint8_t b = 0;
-            while (it < maxit && r2 + i2 < 4.0f) {
-                zi = 2.0f * zr * zi + ci;
-                zr = r2 - i2 + cr;
-                r2 = zr * zr;
-                i2 = zi * zi;
-                it++;
-            }
-            if (it < maxit) {            /* smooth: the escape time less how far past the radius it went */
-                float nu = (float)it + 1.0f - f_log2(0.5f * f_log2(r2 + i2));
-                b = (uint8_t)(1 + (((int)(nu * 2.5f)) & 63));
-            }
-            ib[py * 120 + px] = b;
+            float cr = mj * pr + jr, ci = mj * pi + ji;   /* (jul 0: Mandelbrot) */
+            ib[py * 120 + px] = esc_byte(jul * pr, jul * pi, cr, ci, maxit);
         }
     }
 }
@@ -4900,6 +5263,155 @@ static int intro_run(uint32_t now)       /* app_frame's: 1 while the intro has t
     return 1;
 }
 
+/* ============================================================ the screensaver (Appendix M.6) */
+/* OCT- and OCT+ together, or SAVER_MS with nothing touched while nothing sounds: an extremely sparse tune on the
+ * slots' presets as they are (notes drawn from each slot's SEQ window, in GLO1's scale), and a Julia set that drifts
+ * round the Mandelbrot set's edge, pushed by the sound's level, its colours turned by each note. Any key, button or
+ * knob ends it (that press does nothing else) and the page it was on comes back */
+#define SAVER_MS 600000u                 /* 10 minutes */
+#define SAVER_CHANCE 24u                 /* a slot 1-3 plays on one 1/8 step in this many (one at a time) */
+#define SAVER_DRUM 16u                   /* the drums: one step in this many */
+static struct {
+    uint8_t on;
+    uint32_t t0, next, step;             /* its start; the next 1/8 step's time; steps so far */
+    int16_t note[NSLOTS];                /* each slot's note sounding (-1: none) */
+    uint32_t off[NSLOTS];                /* ... and when it ends */
+    float lvl;                           /* the sound's level, smoothed (0..1) */
+    int32_t kick;                        /* the colours' turn the notes have added */
+    uint32_t notes;                      /* notes played (the harness) */
+} sv;
+
+static int saver_is_on(void) { return sv.on; }
+
+static void saver_start(uint32_t now)
+{
+    int s;
+    sv.on = 1;
+    sv.t0 = sv.next = now;
+    sv.step = 0;
+    sv.lvl = 0.0f;
+    for (s = 0; s < NSLOTS; s++)
+        sv.note[s] = -1;
+    if (!rng_state)
+        rng_state = 0x2545F491u;
+#ifndef PLAT_HOST
+    rng_state ^= plat_ticks24();
+#endif
+    intro_palette();
+}
+
+static void saver_stop(uint32_t btn, uint32_t keys)   /* (what is held now does nothing at its release) */
+{
+    uint32_t k;
+    int s;
+    for (s = 0; s < NSLOTS; s++)
+        if (sv.note[s] >= 0) {
+            synth_event(s, EV_NOTE_OFF, sv.note[s], 0);
+            sv.note[s] = -1;
+        }
+    sv.on = 0;
+    fu.btn = btn;
+    for (k = 0; k < NB; k++)
+        fu.long_done[k] = (uint8_t)(btn >> k & 1u);
+    fu.keys = keys;
+    fu.active_at = plat_ms();
+    fu.shown = -1;
+    fu.redraw = RD_ALL;
+    lcd_fill(0, 0, 240, 240, C_BLACK);
+}
+
+static void saver_tune(uint32_t now)     /* the notes: on the 1/8 steps at the tempo */
+{
+    int s;
+    uint32_t st = (uint32_t)(30000.0f / tempo_now());   /* a 1/8 step, ms */
+    for (s = 0; s < NSLOTS; s++)
+        if (sv.note[s] >= 0 && (int32_t)(now - sv.off[s]) >= 0) {
+            synth_event(s, EV_NOTE_OFF, sv.note[s], 0);
+            sv.note[s] = -1;
+        }
+    if ((int32_t)(now - sv.next) < 0)
+        return;
+    sv.next = (int32_t)(now - sv.next) > (int32_t)st ? now + st : sv.next + st;
+    sv.step++;
+    for (s = 0; s < NSLOTS; s++) {
+        slot_t *sl = &slot[s];
+        if (sv.note[s] >= 0)
+            continue;
+        if (eng(s) == ENG_DRUMS) {       /* a soft hit of its pattern's first track that has steps */
+            int tr, i, pick = 0;
+            if (rng_next(&rng_state) % SAVER_DRUM)
+                continue;
+            for (tr = SYN_TRACKS - 1; tr >= 0; tr--)
+                for (i = 0; i < SYN_MAX_STEPS; i++)
+                    if (syn_drum[tr][i])
+                        pick = tr;
+            synth_event(s, EV_NOTE_ON, SYN_TRACK_GM[pick], (int32_t)(36u + rng_next(&rng_state) % 20u) | SYN_NO_ECHO);
+            sv.notes++;
+        } else if (!(rng_next(&rng_state) % SAVER_CHANCE)) {
+            /* the SEQ window's curve at a slowly moving place: a degree of the scale over two octaves */
+            const fr_cols_t *c = wcols(sl, V_SEQ);
+            int col = (int)((sv.step * 3u + (uint32_t)s * 41u) % FR_COLS), y = (c->lo[col] + c->hi[col]) / 2;
+            int deg = (y + 127) * 14 / 255, note = 48 + pv(sl, P_ROOT) + scale_note(pv(sl, P_SCALE), deg);
+            note = clampi(note, 24, 108);
+            synth_event(s, EV_NOTE_ON, note, (int32_t)(48u + rng_next(&rng_state) % 24u) | SYN_NO_ECHO);
+            sv.note[s] = (int16_t)note;
+            sv.off[s] = now + st * (2u + rng_next(&rng_state) % 3u);
+            sv.kick += 3 + note % 12;
+            sv.notes++;
+        }
+    }
+}
+
+static void saver_frame(uint32_t now)    /* the picture: a Julia set breathing with the sound */
+{
+    uint32_t t = now - sv.t0, i, w = scope_w;
+    float pk = 0.0f, th, r, cr, ci, wd, half;
+    uint8_t *ib = intro_ib();
+    int py, px;
+    for (i = 0; i < 512u; i++) {         /* the level: the tap's peak over 12 ms */
+        float a = (float)scope_buf[(w - 1u - i) & (SCOPE_N - 1u)] * (1.0f / 16384.0f);
+        a = a < 0.0f ? -a : a;
+        pk = a > pk ? a : pk;
+    }
+    pk = f_clamp(pk * 2.0f, 0.0f, 1.0f);
+    sv.lvl += (pk - sv.lvl) * (pk > sv.lvl ? 0.5f : 0.04f);
+    th = (float)t * (1.0f / 50000.0f);   /* (turns: once round in 50 s) */
+    r = 0.7885f + 0.06f * sv.lvl;
+    cr = r * f_sin_turn(th + 0.25f);
+    ci = r * f_sin_turn(th);
+    wd = 3.0f * (1.0f - 0.25f * sv.lvl);
+    half = wd * 0.5f;
+    cv_begin(240, INTRO_BAND, C_BLACK);  /* (waits for the last transfer, which may have read the tail) */
+    for (py = 0; py < 120; py++)
+        for (px = 0; px < 120; px++)
+            ib[py * 120 + px] = esc_byte((float)px * wd / 120.0f - half, (float)py * wd / 120.0f - half, cr, ci, 64);
+    intro_show((int)(t / 80u) + sv.kick, 0, 0, "SCREENSAVER - ANY KEY");
+}
+
+static int saver_run(uint32_t now)       /* app_frame's: 1 while the screensaver has the screen */
+{
+    uint32_t btn, keys, k;
+    int moved = 0;
+    if (!sv.on)
+        return 0;
+    btn = plat_buttons();
+    touch_poll();
+    keys = touch_keys();
+    for (k = 0; k < NE; k++)
+        moved |= plat_enc((int)k) != 0;
+    if ((btn & ~fu.btn) || (keys & ~fu.keys) || moved) {
+        saver_stop(btn, keys);
+        return 0;
+    }
+    fu.btn = btn;
+    fu.keys = keys;
+    cc_frame();                          /* (MIDI still plays; its CCs and presets too) */
+    jobs_run(2u);
+    saver_tune(now);
+    saver_frame(now);
+    return 1;
+}
+
 /* the boot screen (APP_SPLASH, Appendix K): instead of the platform's name on paper, the intro's first frame, so the
  * zoom starts from what is already there */
 void app_splash(void)
@@ -4945,7 +5457,37 @@ void app_frame(void)
     uint8_t snd = 0;
     if (intro_run(now))
         return;
+    if (saver_run(now))
+        return;
     input();
+    if (sv.on)                           /* (OCT- + OCT+ just started it) */
+        return;
+    cc_frame();
+    syn_clk.mode = glob[P_MCLK];         /* (Appendix M) the clock: GLO5's mode, the followed tempo */
+    syn_clk.bpm = tempo_now();
+    if (glob[P_MCLK] == CLK_FOLLOW) {
+        int b = syn_ext.alive ? (int)(syn_ext.bpm + 0.5f) : -1;
+        if (b != fu.ext_shown) {
+            fu.ext_shown = (int16_t)b;
+            fu.redraw |= RD_TOP;
+        }
+        if (syn_ext.bpm > 0.0f && (syn_ext.bpm > fu.ext_applied + 1.0f || syn_ext.bpm < fu.ext_applied - 1.0f)) {
+            fu.ext_applied = syn_ext.bpm;   /* (FX2's SYNC time follows it) */
+            for (s = 0; s < NSLOTS; s++)
+                slot_apply(&slot[s]);
+        }
+    }
+    {                                    /* (Appendix M.6) the screensaver after SAVER_MS of quiet */
+        int quiet = !midi_seen && !fu.sounding;
+        for (s = 0; s < NSLOTS; s++)
+            quiet &= !syn_st[s].seq_playing && syn_st[s].arp_step < 0 && !(eng(s) != ENG_DRUMS && pv(&slot[s], P_LATCH));
+        if (!quiet)
+            fu.active_at = now;
+        else if (now - fu.active_at >= SAVER_MS) {
+            saver_start(now);
+            return;
+        }
+    }
     /* the speaker's output (GLO3 SPEAKER, Appendix H): headphones in, stereo as it is */
     syn_speaker = plat_headphones() == 1 ? SPK_STEREO : glob[P_SPEAKER] % SPK_N;
     for (s = 0; s < NSLOTS; s++)          /* GLO4 MIDI (Appendix J): each slot's channel, 0-based (-1 off), for the
@@ -5003,7 +5545,7 @@ void app_frame(void)
         }
     }
     if ((v == V_LFO || v == V_LFO2 || fu.page == PG_MTX || fu.page == PG_HOME || fu.page == PG_FX5 ||
-         fu.page == PG_GLO4 || fu.page == PG_MIX1 || fu.page == PG_MIX2 ||
+         fu.page == PG_GLO4 || fu.page == PG_GLO5 || fu.page == PG_MIX1 || fu.page == PG_MIX2 ||
          (fu.page >= PG_EDIT1 && fu.page <= PG_EDIT4 && eng(ed_slot) == ENG_DRUMS)) &&
         now - fu.last_anim >= 33u) {
         fu.last_anim = now;              /* the LFO's dot, the matrix's amounts, the scope, the string, the orbit, the
@@ -5030,6 +5572,7 @@ void app_frame(void)
             slot_from_preset(ed_slot, fu.pre_target);
             slot_loaded(ed_slot);
             settings_touch();
+            pc_out(ed_slot);
         }
         fu.redraw |= RD_ALL;
     }
@@ -5100,6 +5643,18 @@ int app_expect(const char *what, int *got)
         *got = fu.page;
     else if (!strcmp(what, "dirty"))
         *got = ES->dirty;
+    else if (!strcmp(what, "saver"))     /* (Appendix M) the screensaver is on; the notes it has played */
+        *got = sv.on;
+    else if (!strcmp(what, "saver_notes"))
+        *got = (int)sv.notes;
+    else if (!strcmp(what, "ext_bpm"))   /* the followed tempo (0: none), its Start */
+        *got = (int)(syn_ext.bpm + 0.5f);
+    else if (!strcmp(what, "ext_run"))
+        *got = syn_ext.running;
+    else if (!strncmp(what, "wheel_", 6) && atoi(what + 6) < NSLOTS)   /* wheel_N: slot N's WHEEL source, 0..127 */
+        *got = iround(syn_st[atoi(what + 6)].src[SM_WHEEL] * 127.0f);
+    else if (!strncmp(what, "oct_", 4) && atoi(what + 4) < NSLOTS)   /* oct_N: slot N's OCTAVE */
+        *got = pv(&slot[atoi(what + 4)], P_OCT);
     else if (!strcmp(what, "voices"))
         *got = (int)syn_info.voices_on;
     else if (!strcmp(what, "seq"))

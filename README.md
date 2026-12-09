@@ -45,7 +45,8 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > intro you can fly, the OSC FUNCTION and SETTINGS pages, HOME2 and HOME3, one scale for slots 1–3, two colours a
 > slot, the drums' black and white keys and per-drum functions, the shared clock and long PLAY) were made after the
 > last test on hardware, and GLO4
-> MIDI has not been tried on one yet. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
+> MIDI has not been tried on one yet. Appendix M's GLO5 SYNC (MIDI clock, CC, Program Change, tap tempo) and the
+> screensaver are new and untried on hardware. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from a FRACTAL that still had fixed factory presets:** the first start draws every preset again, your
 > saved ones too.
@@ -67,7 +68,8 @@ in the middle. It stays until you press a button or a key, which starts the synt
 ## Playing
 
 * **Keys** play the edited slot, with velocity and pressure. They light for the notes the edited slot plays, and half
-  lit for the other slots'. **OCT- / OCT+** move the edited slot's octave (±3).
+  lit for the other slots'. **OCT- / OCT+** move the edited slot's octave (±3). Press **both together** for the
+  screensaver (below).
 * **ALGO** picks the edited slot, 1–4. The screen's colour changes with it, and every page edits that slot. A held key
   is released on the slot that started it. The other slots go on playing.
 * **PRESET** steps through the edited slot's presets and loads one 0.3 s after you stop turning. The header shows the
@@ -86,7 +88,12 @@ in the middle. It stays until you press a button or a key, which starts the synt
   matrix stay in key); another long GLO turns both off.
 * **MIDI** in over USB and the TRS jack: by default channel 1 plays slot 1, 2 slot 2, 3 slot 3 and 10 the drums; any
   other channel plays the edited slot. Change them on **GLO4 MIDI**. Notes played and generated go out over USB on the
-  same channels.
+  same channels. MIDI clock, CCs and Program Change are on **GLO5 SYNC**.
+* **Tap tempo**: on GLO1 or GLO5, tap **SEQ** in time; two taps set TEMPO, up to five are averaged.
+* **Screensaver**: **OCT- and OCT+ together**, or 10 minutes with nothing touched while nothing plays (no sequence,
+  ARP, note or LATCH). It plays a very sparse tune on the slots' presets as they are (notes from each slot's SEQ
+  window, in GLO1's scale; a soft drum hit now and then) while a Julia set drifts and breathes with the sound. Any
+  key, button or knob ends it, the page it was on comes back, and that press does nothing else. MIDI still plays.
 
 ## The screen and the knobs
 
@@ -111,7 +118,7 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 | ENV | ENV1 AMP, ENV2 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | ENV2 on/off |
 | LFO | LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS: RATE, SYNC, RETRIG, PHASE | that LFO on/off |
 | EDIT | MATRIX: ROW, SOURCE, DEST, DEPTH | matrix on/off |
-| GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel | SCALE and KEY LOCK on/off |
+| GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel; GLO5 SYNC: CLOCK, CC, PROGRAM, TEMPO | SCALE and KEY LOCK on/off |
 
 Buttons whose function is on in the edited slot are dimly lit. SAVE is lit while the slot has unsaved edits, REC
 while recording is armed.
@@ -293,6 +300,19 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   1, 2, 3 and 10 to start with). Two slots on one channel play together, layered. A channel no slot has plays the
   edited slot. A light beside each slot flashes as its messages arrive. Notes, pitch bend, channel pressure (the
   matrix's PRESS) and All Notes Off (CC 123 or 120) are received; notes go out over USB on the slot's channel.
+* **GLO5 SYNC**: **CLOCK**: **INTERNAL** (its own tempo, nothing sent), **SEND** (24 ticks a beat out over USB, all
+  the time, with Start when PLAY starts the transport and Stop when it stops) or **FOLLOW** (another device's clock,
+  over USB or TRS, drives every sequence and ARP: its tempo shows in the header as `EXT 124`, and FX2's SYNC time
+  follows it; Start starts the sequences PLAY has turned on from step 1, Stop pauses them, Continue and Song Position
+  resume at the bar; with no clock coming in the sequences wait, the ARPs play at the tempo last measured). Hold PLAY
+  does nothing while following. **CC**: **OFF**, **IN** (the default) or **IN + OUT**; **PROGRAM**: Program Change 0–31
+  loads preset 1–32 on that channel's slot (and, with CC on IN + OUT, a preset loaded with PRESET sends its Program
+  Change). **TEMPO** as on GLO1 (tap SEQ here too).
+* **CCs received** (on a slot's channel): 64 sustain pedal, 1 mod wheel (the matrix's **WHEEL** source), 74 CUTOFF,
+  71 RESO, 7 LEVEL, 10 PAN, 5 GLIDE, 73 ATTACK, 75 DECAY, 72 RELEASE, 76 LFO1 RATE, 77 LFO2 RATE, 92 DELAY MIX, 93
+  CHORUS MIX, 94 DIST AMOUNT; 20–23 the four knobs of the page shown (the edited slot); 102–117 OSC1–OSC4's ZOOM, X,
+  Y and MORPH (slots 1–3). A CC sets the value at that place in its range. With **IN + OUT**, turning a value of that
+  map (not 20–23) sends its CC on the slot's channel.
 * **The CPU meter** (GLO2 and GLO3's header, large on GLO3): **AUDIO LOAD** is how much of each audio block the
   sound takes (PEAK its highest), **XRUNS** how many blocks came too late (a click), and **SHED** how many times the
   sound ran late and dropped its oldest voice to catch up. A few SHEDs are a voice cut short; XRUNS are clicks.
@@ -300,6 +320,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | | | | |
 | --- | --- | --- | --- |
 | ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/glo3_colours.png) | ![](docs/img/glo4_midi.png) |
+| ![](docs/img/glo5_send.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) | ![](docs/img/saver_b.png) |
 
 ## Presets
 
@@ -324,14 +345,15 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | Version | `APP_VERSION_STR` in `app/app.h` (0.1); backup format 2 (`APP_BACKUP_VERSION`) |
 | MIDI in, default channels | slot 1: 1, slot 2: 2, slot 3: 3, DRUMS: 10; other channels: the edited slot (GLO4 MIDI changes them) |
 | MIDI out (USB) | each slot's notes on its GLO4 channel (or 1, 2, 3, 10 if that is OFF) |
-| Messages received | note on/off, pitch bend (±2 semitones), channel pressure, CC 120 and 123 (all notes off) |
+| Messages received | note on/off, pitch bend (±2 semitones), channel pressure, CC 120 and 123 (all notes off); with GLO5: the CCs above, Program Change, clock, Start, Stop, Continue, Song Position |
+| Messages sent (GLO5) | clock and Start/Stop (CLOCK SEND), the mapped CCs and Program Change (CC IN + OUT), all over USB |
 | Drum notes (General MIDI) | KICK 36, SNARE 38, CLAP 39, C-HAT 42, O-HAT 46, TOM 45, PERC 37, FRACTAL 76 |
 | Keys | 27 keys; the lowest is F3 (MIDI note 53) at OCTAVE 0 |
 | Presets | 32 per slot, in 8 store objects per slot of 4 presets (objects 2–33; object 0 the settings, 1 the platform's panel) |
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
 The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX5,
-OSC1 FUNCTION … OSC4 SETTINGS, ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MATRIX, GLO1–GLO4 (34; DRUMS
+OSC1 FUNCTION … OSC4 SETTINGS, ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MATRIX, GLO1–GLO5 (35; DRUMS
 skips the ones it doesn't have).
 
 ## Troubleshooting

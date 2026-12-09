@@ -133,3 +133,23 @@ FROM STEP 1	from step one
 2 SLOTS	two slots
 3 SLOTS	three slots
 4 SLOTS	four slots
+GLO5	global five
+SYNC	sync
+MIDI CLOCK	midi clock
+INTERNAL	internal
+SEND	send
+FOLLOW	follow
+EXT	external
+EXT ---	external, no clock
+OWN TEMPO, NOTHING SENT	own tempo, nothing sent
+WAITING FOR CLOCK	waiting for clock
+WAITING FOR CLOCK (USB, TRS)	waiting for a clock, from USB or the TRS jack
+CLOCK FOLLOWED	clock followed
+IN + OUT	in and out
+PROGRAM	program change
+WHEEL	mod wheel
+TAP	tap
+AGAIN	again
+TAP TEMPO	tap tempo
+SEQ HERE OR ON GLO1: TAP THE TEMPO	sequencer button here or on global one: tap the tempo
+SCREENSAVER - ANY KEY	screensaver, press any key

@@ -17,6 +17,8 @@ static const char *const SSRC_NAME[] = {"WINDOW", "RECORD"};   /* P_SSRC: shown 
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
 static const char *const XTYPE_NAME[XT_N] = {"FUZZ", "FOLD", "CRUSH"};
 static const char *const SPK_NAME[SPK_N] = {"STEREO", "MONO", "MONO INV"};
+static const char *const CLK_NAME[CLK_N] = {"INTERNAL", "SEND", "FOLLOW"};   /* (Appendix M) GLO5 CLOCK */
+static const char *const CC_NAME[CC_NMODE] = {"OFF", "IN", "IN + OUT"};    /* GLO5 CC */
 static const char *const CH_NAME[17] = {"OFF", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
                                         "14", "15", "16"};   /* GLO4 MIDI: a slot's channel */
 
@@ -234,9 +236,10 @@ const param_t REG[NPARAM] = {
     R(P_DROT0 + 6, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     R(P_DROT0 + 7, "ROTATE", "SEQ", 0, 31, 0, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),
     /* Appendix F: the layers of slots 1-3's voices ("OLD") */
-    R(P_LFRAC, "FRACTAL", "OLD", 0, 100, 100, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_LSTR, "STRING", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_LCHA, "CHAOS", "OLD", 0, 100, 0, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    /* (Appendix M: Appendix F's FRACTAL, STRING and CHAOS layer levels before; GLO5 SYNC now) */
+    R(P_MCLK, "CLOCK", "GLO5", 0, CLK_N - 1, CLK_INT, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CLK_NAME),
+    R(P_MCC, "CC", "GLO5", 0, CC_NMODE - 1, CC_IN, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CC_NAME),
+    R(P_MPC, "PROGRAM", "GLO5", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, OFF_ON),
     R(P_MCHD, "DRUMS", "GLO4", 0, 16, 10, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),   /* (Appendix J: was FEED) */
     R(P_STRSEMI, "STR PITCH", "OLD", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),
     R(P_CHASEMI, "CHA PITCH", "OLD", -24, 24, 0, NR, 4, F_SEMI, MOD_NONE, SC_PRESET, 0),

@@ -38,8 +38,9 @@ typedef int16_t syn_tab_t;
 #define SYN_NDIV 11
 
 enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR, EV_PRESS,
-       EV_REC_SKIP, EV_SEQ_ALL };        /* EV_REC_SKIP a: a step the sequencer passes once in silence (just recorded);
+       EV_REC_SKIP, EV_SEQ_ALL,          /* EV_REC_SKIP a: a step the sequencer passes once in silence (just recorded);
                                             EV_SEQ_ALL a: a mask of slots whose sequences restart together (long PLAY) */
+       EV_SUS, EV_WHEEL };               /* (Appendix M) a: the sustain pedal down (1) or up (0); the mod wheel, 0..127 */
 enum { LFO_PITCH, LFO_FILTER, LFO_AMP, LFO_WARP, LFO_NDEST };   /* (v1's LFO destinations: migration only) */
 enum { ARP_OFF, ARP_ON, ARP_LATCH, ARP_NMODE };
 /* the ARP's MODE (ARP SET K4; 0 and 1 were phase 5's TRIGGER STEP / CHANGE): the fractal picks the nearest held note
@@ -77,7 +78,7 @@ extern const char *const SYN_DFUNC_NAME[DF_N];
 extern const char *const SYN_CSYS_NAME[4];        /* (phase 7c's CHAOS SYSTEM: old presets' values only) */
 /* the matrix's sources (docs/PLAN-V2.md section 7.2; the same numbers as presets.h MS_*) */
 enum { SM_OFF, SM_ENV1, SM_ENV2, SM_LFO1, SM_LFO2, SM_ARP, SM_SEQ1, SM_SEQ2, SM_VEL, SM_KEY, SM_PRESS, SM_RAND,
-       SYN_NSRC };
+       SM_WHEEL, SYN_NSRC };             /* (Appendix M: SM_WHEEL, the mod wheel) */
 /* the destinations the render works out (the main loop does the rest: lists, steps, the windows). V: each voice,
  * every chunk; S: each slot, every chunk (a per-voice source: the slot's newest voice) */
 enum { MD_NONE,
@@ -105,7 +106,16 @@ extern const char *const SYN_CHORD_NAME[CHD_N];
 
 typedef struct {                       /* the clock every slot shares (main loop -> render) */
     float bpm, swing;                  /* 30..300, 0..0.5 (0.5: the long step is 75 %) */
+    int32_t mode;                      /* (Appendix M) CLK_*: GLO5 CLOCK */
 } syn_clock_t;
+/* (Appendix M) GLO5 CLOCK: as now; MIDI clock sent (syn_clock_out); another device's followed (synth_clock_in) */
+enum { CLK_INT, CLK_SEND, CLK_FOLLOW, CLK_N };
+enum { CI_TICK, CI_START, CI_CONT, CI_STOP, CI_SPP };   /* synth_clock_in: what came in */
+enum { CO_TICK, CO_START, CO_STOP };   /* syn_clock_out: what to send */
+typedef struct {                       /* the followed clock (render -> screen) */
+    float bpm;                         /* measured from the ticks (0: none yet) */
+    int32_t alive, running;            /* ticks came in the last 0.5 s; Start (or Continue) without Stop since */
+} syn_ext_t;
 
 typedef struct {                       /* a matrix row: src x depth x unit, added to dst (in the destination's units:
                                           semitones, octaves, a level...) */
@@ -209,6 +219,7 @@ typedef struct {                       /* the whole engine, render -> screen */
 } syn_info_t;
 
 extern syn_clock_t syn_clk;
+extern volatile syn_ext_t syn_ext;
 extern volatile int32_t syn_speaker;   /* SPK_*: the main loop's (SPK_STEREO while headphones are in) */
 extern syn_params_t syn_par[NSLOTS];
 extern syn_pattern_t syn_pat[NSLOTS];
@@ -257,3 +268,8 @@ static inline void syn_mip_tag_set(syn_tab_t *mip, float turns)   /* the tag (tu
 }
 static inline float syn_mip_tag(const syn_tab_t *mip) { return (float)(uint16_t)mip[SYN_MIP_TAG] * (1.0f / 65536.0f); }
 extern void (*syn_midi_out)(int slot, int on, int note, int vel);   /* called from the render for every note it plays */
+/* (Appendix M) MIDI clock. In: from the render's own context (MIDI in, before synth_render), with the message's time
+ * in plat_ticks24's units (CI_SPP: v, the Song Position in 16ths). Out (CLK_SEND): called from synth_render for each
+ * tick, Start and Stop, at that many samples into the block being rendered */
+void synth_clock_in(int what, uint32_t t24, int32_t v);
+extern void (*syn_clock_out)(int what, float at);

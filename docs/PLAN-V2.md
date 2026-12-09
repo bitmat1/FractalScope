@@ -1065,6 +1065,9 @@ There is **no device measurement yet**. The host's "0.005 ms a block" means noth
 | Q16 | The "novel and interesting" fourth engine | CHAOS: strange-attractor oscillators kept in tune, the bifurcation parameter as the timbre control (section 8.5). The alternative: AUTOMATON, a 1-D cellular automaton (rule 90's Sierpiński rows and others) whose rows are the waveform, one generation every few periods. |
 | Q17 | Presets for the new engines | 16 each (4 bank objects): 8 named factory sounds and 8 INIT; FRACTAL keeps its 64 |
 | Q18 | How the keys play and program the drums | Keys 1–8 play the 8 tracks; armed and stopped, 16 keys are the selected track's steps (OCT+ for 17–32), their LEDs the pattern (section 8.6) |
+| Q19 | (Appendix M) How tap tempo is played | SEQ taps on GLO1 and GLO5 (M.3); not hold HOME + SEQ, whose slow first tap would stop everything |
+| Q20 | (Appendix M) What MIDI Start starts in FOLLOW | Every slot whose sequence PLAY turned on; Stop stops them and leaves them on (M.1) |
+| Q21 | (Appendix M) Where the reverb's memory comes from if 7.7 KB of pool is too much | Halve slot 1's delay line to 371 ms, only with the owner's say (M.5) |
 
 ---
 
@@ -1541,6 +1544,16 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P7l Appendix L: one clock for every sequence and ARP, long PLAY**: built 2026-12-09, host tests pass, device
   build ok (every check). Waiting for the owner's report. As built: see Appendix L. Test new: 24_sync.
 
+- [ ] **P7m Appendix M: MIDI clock (SEND, FOLLOW), CC in and out, sustain, mod wheel, Program Change, tap tempo,
+  GLO5 SYNC, the screensaver**: built 2026-12-09, host tests pass, device build ok (every check). Waiting for the
+  owner's report. As built: Appendix M.1–M.4 and M.6 (IDs 226–228 reused, `SET_GEN 3`; `APP_TICK_FAST` sends the
+  clock by `plat_midi_rt` at each tick's due time; `midi_stamp = true` for the followed tempo; the screensaver reuses
+  the intro's escape bytes and band transfer). Tests new: 25_clock, 26_cc, 27_saver; 6_ring and 14_slots count 35
+  pages.
+
+- [ ] **P7m2 Appendix M.5: a shared reverb (FX6 REVERB)**: proposed 2026-12-09, not built; after the owner has tried
+  P7m. Test to add: 28_reverb; every test that counts pages (36).
+
 ### Build log (fill in per phase)
 
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
@@ -1565,6 +1578,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7j (App. J) | 253,816 | 86,272 | 326,076 | not measured | OUT TEST and ARP KEYS removed, GLO4 MIDI (IDs 309–311 and 229 reused, `SET_GEN 1`), the intro, the oscilloscope HOME (the LFO history 480 B), the CHAOS LFO (a Lorenz per LFO and slot), kept sketches in the settings (4 × 4 × 20 B), 34 pages. Pool left: 17,988 B; RAM left: 12,032 B. |
 | P7k (App. K) | 253,928 | 86,336 | 327,396 | 76 (owner, before P7k) | the intro whole-frame (bytes in the canvas tail, then five bands), hand mode; no platform splash (`APP_SPLASH`); OSC FUNCTION/SETTINGS, HOME1–3 with the scope; one scale for slots 1–3 (IDs 32 and 141 reused, `SET_GEN 2`); 2 of 32 colours a slot (settings +8 B); drum FUNCTION per track (RECORD, EUCLID, 14 fractals; X at IDs 133–140; `PRE_VERSION 7`), `dr_ctx` in the pool. Pool left: 16,668 B; RAM left: 11,968 B. |
 | P7l (App. L) | 254,832 | 86,380 | 327,396 | not measured | the shared clock (whole beats + fraction; steps counted in 1/24 beats, 32-bit), the sequences and ARPs stepped from it, `EV_SEQ_ALL` (long PLAY). Pool left: 16,668 B; RAM left: 11,924 B. |
+| P7m (App. M) | 264,592 | 87,472 | 327,396 | not measured | GLO5 SYNC (IDs 226–228, `SET_GEN 3`), clock SEND (the tick queue, `app_tick_fast`) and FOLLOW (stamped ticks, Start/Stop/Continue/SPP), CC in (the fixed map, 20–23, 102–117, sustain, WHEEL) and out, Program Change, tap tempo, the screensaver (OCT- + OCT+, 10 minutes). Pool left: 16,668 B; RAM left: 10,832 B. |
 
 ---
 
@@ -1589,6 +1603,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `22_midi.txt` (done, P7j) | GLO4 MIDI: the default channels (1, 2, 3, drums 10); a note on channel 2 plays slot 2 while slot 1 is edited; two slots on channel 1 both play (layering); a channel no slot listens to plays the edited slot. Long GLO turns SCALE and KEY LOCK on, and off again. ETCHSKETCH kept: a drawing survives a change to another FUNCTION and back; RESET draws the flat line, RANDOM a new one. The LFO FUNCTION list reaches CHAOS (the Lorenz LFO on, and off on another function). |
 | `23_intro.txt` (done, P7j; P7k) | The intro runs on its own and ends on HOME after its time; a press ends it at once without acting (the page stays HOME). Screenshots of the zoom and the title. A knob turned during it hands the zoom over (`introhand`): it is still on 400 frames later, K1 zooms in, K4 blends to the Julia set, and a key ends it on HOME. |
 | `24_sync.txt` (done, P7l) | One clock: an ARP started while slot 1's sequence plays waits for the next 1/16 and runs in step with it (its 8 steps twice to the sequence's 16); slot 4 at 1/8 joins at half slot 1's step count; a long PLAY puts both sequences and the ARP on step 1 at once, and 50 frames on they are still in step (7, 3, 7); PLAY stops slot 4 alone, a long HOME stops everything. |
+| `25_clock.txt` (P7m) | MIDI clock SEND and FOLLOW, Start, Stop, Continue, Song Position, the ARP with no clock (Appendix M.4). |
+| `26_cc.txt` (P7m) | The CC map, CC 20–23, sustain, the WHEEL source, Program Change, CC OUT, tap tempo (Appendix M.4). |
+| `27_saver.txt` (P7m) | The screensaver: OCT- + OCT+, its sparse notes in key, a key ends it, the 10-minute timer (Appendix M.6). |
+| `28_reverb.txt` (P7m2, planned) | SIZE, TONE, SEND, two slots' sends, a stereo tail (Appendix M.5). |
 | `21_extras.txt` (done, P7h) | DIST's three types and MIX 0, COMP on a loud and a soft note, PAN hard left with the jack in, SPEAKER MONO and MONO INV with the jack out (stereo again with it in), GLO2's faders set another slot's LEVEL, LATCH off silences the slot, PLAY per slot and a second slot joining in step, a delay's tail after the voice is free. `extras_check.py`: each DIST type moves the harmonics by 4 dB or more on average within 6 dB of the dry's loudness, MIX 0 dry, COMP narrows the loud−soft gap by 3 dB or more, MONO's L = R and MONO INV's L = −R to the bit, the tail above −40 dB from the note for 2.6 s. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
@@ -2215,3 +2233,235 @@ PLAY still acts at the press (start or stop the edited slot). Held 0.5 s, it sen
 whose sequences played when it went down, and the edited slot: those start again from step 1 at the same sample,
 every running ARP from its step 1, clocked LFOs at their PHASE, and the clock from beat 0. The message: FROM STEP 1,
 N SLOTS. A long HOME with no keys held still stops everything.
+
+## Appendix M: MIDI clock, MIDI CC, tap tempo, a screensaver, then a reverb (2026-12-09)
+
+Not an owner's request: the owner asked for FRACTAL to be compared with the other FM-1 firmwares on
+altstrument.org (devices/m-vave-fm-1), then for the most useful and easiest new features to be written up here.
+
+> compare the features of this fractalscope software with the features available on the firmwares on this page and
+> work out which new features would be most useful and easy to implement https://altstrument.org/devices/m-vave-fm-1
+
+> Write Appendix M
+
+What the comparison found (the detail pages of Felucca, FM1 Open, Skiff, LOOM-8, Melodee, SLOOP, X0X, Tessera,
+Hortator and FMini-1, and the cards of a few more): FRACTAL's sound has no equal among them, and its matrix, MIDI
+channel per slot and CPU meter are as good as theirs. It is behind on **timing and MIDI**: MIDI clock (X0X, Skiff,
+FMini-1, Tessera, Melodee, Hortator, LOOM-8, OberVave), CCs and Program Change (X0X, Skiff, Melodee, Tessera, SLOOP,
+FMini-1) and tap tempo (X0X, FM1 Open). It also has **no reverb**, which X0X, Skiff, LOOM-8, Hortator, OberVave
+and Frodhes all have. M.1–M.4 add the MIDI and tempo features as **P7m**: no new pool, next to no CPU, built on
+Appendix L's shared clock and the registry. M.5 is the reverb, **P7m2**, a phase of its own built after the owner
+has tried P7m, because it needs a memory budget. Ranked lower and not planned: chord keys, drum step chance and
+ratchets, a mono/legato mode, a battery mark in the header. Out of reach for now: song chaining, USB audio per slot,
+the second core, Bluetooth MIDI (its heap is more than the RAM left), parameter locks, samples.
+
+### M.1 MIDI clock (GLO5 SYNC: CLOCK)
+
+A new page **GLO5 SYNC** after GLO4 MIDI (page 34; the ring is 35 pages): **CLOCK**, **CC**, **PROGRAM**, and
+**TEMPO** again (`P_TEMPO`, as GLO1 shows it; SWING is shown twice the same way). CLOCK is one of:
+
+- **INTERNAL** (the default): as now. Nothing is sent and incoming clock is ignored.
+- **SEND**: FRACTAL is the master. It sends 24 ticks a beat (0xF8) all the time at TEMPO, **Start** (0xFA) when the
+  transport starts from nothing running (the first sequence or ARP, or a long PLAY), and **Stop** (0xFC) when the
+  last one stops (PLAY, a long HOME). Where each tick lands is decided in the render, the place the steps are
+  decided: Appendix L counts steps in 1/24 beats (`DIV_24`), exactly MIDI's ticks. For each tick a chunk crosses,
+  the render puts a due time in a small ring (`plat_ticks24()` at the chunk's start + its offset in the chunk + one
+  block of output latency, so a tick goes out when its step is heard). `app_tick_fast` (`APP_TICK_FAST`, 10 kHz)
+  sends it with `plat_midi_rt` when it is due, so the jitter is about 0.1 ms. While stopped, the render keeps a tick
+  phase of its own at TEMPO. After Start, the ticks restart from the clock's beat 0, so the first tick after Start
+  is the first step (as MIDI wants). Out over USB (the jack has no out).
+- **FOLLOW**: another device is the master, over USB or the TRS jack. `midi_in` (in the render) stops skipping
+  0xF0–0xFF and takes 0xF8, 0xFA, 0xFB, 0xFC and 0xF2. Ticks are stamped where they land (`midi_stamp = true` in
+  `fm1.toml`, `plat_midi_in_t24`):
+  - **Tempo**: the average of the last 24 tick intervals (one beat), ignoring a gap of more than 0.5 s. It replaces
+    TEMPO for everything timed by the tempo (the sequences, the ARPs, synced LFOs). The main loop also needs it for
+    FX2's SYNC time (`sync_time` reads `glob[P_TEMPO]`), so the render publishes it beside `syn_st`. TEMPO itself is
+    not overwritten: back on INTERNAL, the old tempo returns. The header's tempo reads `EXT 124`, or `EXT ---` with
+    no clock coming in.
+  - **Position**: each tick moves a target 1/24 beat on. The render's clock (`clk_whole`, `clk_frac`) moves at the
+    measured tempo, but never more than one tick past the last tick received, and jumps forward to the target if it
+    has fallen more than a tick behind. So steps cannot run ahead of the master or drift from it. They are heard one
+    block (5.8 ms) after the master's tick: predicting a block ahead is left for later, if the owner hears it.
+  - **Start** (0xFA): the clock goes to beat 0. Every slot whose sequence is **on** starts from step 1 together (as
+    a long PLAY does). In FOLLOW, PLAY turns a slot's sequence on or off, but an "on" sequence only steps while
+    clock comes in. Started with no clock, it waits, and the page says WAITING FOR CLOCK.
+  - **Continue** (0xFB): as Start, but from the clock's place (Song Position).
+  - **Song Position** (0xF2, in 16ths): the clock goes to SPP/4 beats. A sequence then joins at `n % STEPS` (L.1's
+    rule), as if it had played from the start.
+  - **Stop** (0xFC): the sequences stop and their notes end. They stay on, so the next Start starts them again.
+    LATCH and held notes are left alone.
+  - **ARPs** step on the followed clock while it runs. With none coming in (nothing for 0.5 s), they run at the last
+    tempo measured (TEMPO if none), so an ARP still plays with the master stopped.
+  - A **long PLAY** says CLOCK FOLLOWED and does nothing (a restart here would leave the master's bar). Tap tempo
+    says the same.
+
+### M.2 MIDI CC, sustain, mod wheel, Program Change (GLO5: CC, PROGRAM)
+
+**CC** is OFF, **IN** (the default) or **IN + OUT**. **PROGRAM** is OFF or **ON** (the default). A message
+on a slot's GLO4 channel acts on that slot. One on a channel no slot has acts on the edited slot, as notes do.
+
+- **CC 64, sustain**, in the render (`EV_SUS`). While it is down, a note-off leaves its voice sounding and marks it.
+  Lifting the pedal releases every marked voice. The ARP keeps released notes in its held list while the pedal is
+  down, and drops them when it lifts.
+- **CC 1, mod wheel**, in the render (`EV_WHEEL`): a new matrix source **WHEEL** at the end of the source list
+  (`NMS` 12 → 13; a stored row's source is a number, so old rows are unchanged). It is per slot, 0..1. It is not in
+  RANDOMIZE's draw (a drawn row on WHEEL would do nothing until a wheel moves).
+- **The fixed map**: a CC sets the value as if its knob were turned to the matching place in its range. It applies
+  in the main loop, through the same path as a knob turn: the matrix on top, the preset marked edited (`*`), a
+  window rebuilt. CCs go from the render to the main loop through a 32-entry SPSC ring of (slot, CC, value). The
+  main loop keeps only the last value of each CC per frame.
+
+  | CC | Slots 1–3 | DRUMS |
+  | --- | --- | --- |
+  | 5 | GLIDE | none |
+  | 7 | LEVEL | LEVEL |
+  | 10 | PAN | PAN |
+  | 71 | RESO | RESO |
+  | 72 | ENV1 RELEASE | none |
+  | 73 | ENV1 ATTACK | none |
+  | 74 | CUTOFF | CUTOFF |
+  | 75 | ENV1 DECAY | none |
+  | 76 | LFO1 RATE | none |
+  | 77 | LFO2 RATE | none |
+  | 91 | REVERB SEND (after M.5) | REVERB SEND |
+  | 92 | DELAY MIX | DELAY MIX |
+  | 93 | CHORUS MIX | CHORUS MIX |
+  | 94 | DIST AMOUNT | DIST AMOUNT |
+  | 20–23 | K1–K4 of the page shown | K1–K4 of the page shown |
+  | 102–105 | OSC1 ZOOM, X, Y, MORPH | none |
+  | 106–109, 110–113, 114–117 | OSC2, OSC3, OSC4 the same | none |
+
+  CC 20–23 act only when the message is for the edited slot (a controller's four knobs on the page in front of
+  you). X's 0–127 spans one period of a 1-D window (the 32-bit fixed point: `x = v << 25`), or the 2-D fractals'
+  pan range. The values jump to the CC's place (no soft takeover). 120 and 123 stay All Notes Off.
+- **CC OUT** (CC on IN + OUT): turning a knob whose value is in the fixed map sends its CC on the slot's channel
+  over USB, at most once per value per frame. So a DAW records the turns and plays them back. CC 20–23 are not
+  sent: they depend on the page. A value set by an incoming CC is not sent back. Loading a preset sends its Program
+  Change.
+- **PROGRAM**: a Program Change n on a slot's channel loads preset (n mod 32) + 1 of that slot at once (no UNSAVED
+  warning: the controller asked). It says PROGRAM 5 and the name, as a PRESET turn does. Bank Select is ignored.
+
+### M.3 Tap tempo
+
+On **GLO1** and **GLO5** (the pages that show TEMPO), **SEQ taps the tempo** instead of opening SEQ. Elsewhere, SEQ
+is unchanged. The first tap says TAP. Each further tap sets TEMPO from the average of the last four intervals (up to
+four), rounded to 1 BPM and kept within 30–300. A gap of more than 2 s starts again. The header shows the value
+large, as a turn does. Running sequences take the new tempo at once without a jump (L.1). The settings are written
+`SET_WAIT_MS` later, as for a turn. With CLOCK on FOLLOW it says CLOCK FOLLOWED.
+
+Considered and not taken: X0X's hold HOME and tap SEQ. A long HOME fires at 0.5 s while held and stops everything,
+so a slow first tap would stop the music. Hold GLO and tap SEQ is unsafe for the same reason: a slow first tap would
+toggle SCALE + KEY LOCK. SEQ has had no long press since Appendix H, but a long press to start tapping is clumsier
+than a page that taps.
+
+### M.4 Values, settings and memory (P7m)
+
+The registry is full (`NPARAM` = `PRE_MAXVALS` = 312), so the three GLO5 values reuse Appendix F's layer IDs. They
+are page OLD in PARAMS.md. `pre_from_v4` reads them straight from an old preset's bytes, never from the registry,
+and the harness's v4 store writer (`v4store`) writes bytes, so neither changes:
+
+| ID | Was | Now | Range | Default | Kept in |
+| --- | --- | --- | --- | --- | --- |
+| 226 | FRACTAL layer (`P_LFRAC`) | `P_MCLK` CLOCK | INTERNAL, SEND, FOLLOW | INTERNAL | global |
+| 227 | STRING layer (`P_LSTR`) | `P_MCC` CC | OFF, IN, IN + OUT | IN | global |
+| 228 | CHAOS layer (`P_LCHA`) | `P_MPC` PROGRAM | OFF, ON | ON | global |
+
+`SET_GEN 3` resets the three to their defaults when older settings load. A preset's old values in 226–228 are not
+read (globals), so `PRE_VERSION` stays 7. `app.h` gets `APP_TICK_FAST`, and `fm1.toml` gets `midi_stamp = true`. New
+render state, about 0.3 KB of RAM:
+
+- the tick ring, 16 × 4 B
+- the tick intervals, 24 × 4 B
+- the CC ring, 32 × 4 B
+- each slot's sustain and wheel
+
+No pool. CPU: a few comparisons a chunk.
+
+Host tests, with new harness commands `midi cc N V [CH]`, `midi pc N [CH]`, `midi clock N [BPM]` (N ticks at that
+tempo, stamped), `midi start|stop|cont` and `midi spp N`, and `midi_rt_*` counts of what was sent:
+
+- **25_clock**:
+  - SEND: about 24 ticks a beat at 120 BPM, Start with PLAY, Stop with the last PLAY.
+  - FOLLOW: with no clock, PLAY waits. 96 ticks at 90 BPM after Start play a 1/16 sequence's 16 steps, and the
+    header reads EXT 90. Stop and Start again restart it from step 1. SPP 8 joins it at step 9. The ARP still plays
+    with no clock.
+- **26_cc**:
+  - CC 74 moves CUTOFF on the channel's slot, CC 7 a drum level, CC 20 K1 of the page shown.
+  - CC 64 holds a released note until it lifts.
+  - A WHEEL matrix row moves a value with CC 1.
+  - Program Change 4 loads preset 5.
+  - CC OUT sends CC 74 for a CUTOFF turn and nothing for CC 20–23.
+  - Tap tempo: four SEQ presses 0.5 s apart on GLO1 set 120. On HOME, SEQ still opens SEQ.
+
+Every test that counts pages (35 now). New screen words in `words.tsv`.
+
+### M.6 The screensaver (P7m, the owner's addition)
+
+The owner, after reading M.1–M.5:
+
+> also add to appendix M: a screensaver that can be entered by pressing oct- and oct+ at the same time, or by 10
+> mins of no activity. the screensaver should play an extremely minimal tune using the currently selected presets
+> with low density notes on the sequencers, with the on screen fractal images reacting to the sounds until a key is
+> pressed and it stops and returns to normal operation.
+> Then build P7m (clock cc tap tempo and screensaver)
+
+- **Entering it**:
+  - **OCT- and OCT+ together**: the second one pressed while the first is held. The octave step the first press
+    made is undone, so the octave is as it was.
+  - **10 minutes of no activity**. Activity is a key, a button, a knob or a MIDI message. The timer runs only while
+    FRACTAL is quiet: no sequence or ARP running, no note sounding, no LATCH. So a sequence left looping, or a DAW
+    playing FRACTAL over MIDI, never starts it.
+- **The tune**: a generator in the main loop, on the shared clock's tempo (TEMPO, or the followed tempo), at 1/8
+  steps. It plays the slots' **current presets** (their sounds as they are, nothing changed or marked edited). For
+  each step and each of slots 1–3, a note sounds with a low chance: about one step in 12 in all, so it is extremely
+  sparse. Its pitch comes from that slot's **SEQ window** (the sequencer's fractal), read at a slowly moving place
+  and turned into a degree of the shared SCALE and ROOT over two octaves, so it stays in key and sounds like that
+  preset's sequence thinned out. The notes are long: a gate of two to four steps. The DRUMS slot plays now and then
+  (a soft hit about one bar in two, from its own pattern's first track that has steps), quietly. Only one note per
+  slot sounds at a time. The slots' own sequences and ARPs are not started.
+- **The screen**: the intro's fractal (the same whole-frame drawing, `intro_work` and `intro_show`), a Julia set
+  whose point drifts slowly round the Mandelbrot set's edge. It **reacts to the sound**: the oscilloscope tap's level
+  pushes the Julia point and the zoom, each note turns the colours a step (by the note's pitch), and the picture
+  breathes with the level. Small grey text at the bottom says SCREENSAVER · ANY KEY.
+- **Leaving it**: any key, button or knob. That press does nothing else (as with the intro). The screensaver's
+  notes stop (their own note-offs), and the screen returns to the page it was on. MIDI notes coming in still play
+  while it runs, but do not end it.
+- **Memory**: a few words of state, no pool (the frame's bytes are the canvas's tail, as the intro's are).
+- **Test 27_saver**:
+  - OCT- held and OCT+ pressed starts it, and the octave is unchanged.
+  - It plays a few notes in 30 s, fewer than 2 a second, all in the scale.
+  - A key ends it on the page it was on, with no note left sounding.
+  - Ten minutes of nothing (simulated) starts it. With a sequence playing, it does not start.
+
+(M.5's test becomes 28_reverb.)
+
+### M.5 Reverb (P7m2, after P7m is confirmed)
+
+**FX6 REVERB** after FX5 COMP (page 15; every page after it moves on one; 36 pages with GLO5). One reverb is
+shared by every slot:
+
+- each slot has a **SEND** (a preset value, 0–100, its LEVEL and PAN applied first)
+- **SIZE** (decay, 0.3–6 s) and **TONE** (the damping) are global
+- the reverb's return goes into the master before SPEAKER
+
+K4 is empty. The slots' chains are unchanged.
+
+- **Network**: Freeverb-style, mono in and stereo out. Four combs with low-pass damping in their feedback, then two
+  allpasses on each side with different lengths for width. It runs at 22.05 kHz like the delay, from the mixed
+  sends, and reuses the delay's way back to 44.1 kHz. The comb lengths are Freeverb's four longest halved (about
+  809, 779, 746 and 711 samples), and the allpasses' 278, 220, 170 and 112. That is about 3,830 int16 samples:
+  **7.7 KB of pool**. SIZE sets the combs' feedback (0.70–0.97), TONE the damping (0.05–0.6). Four combs can ring
+  metallic. If they do, a slow modulation of one comb's length by ±2 samples is the first fix.
+- **Memory**: pool left after P7l is 16,668 B. With the build's 8 KB spare kept, about 8.5 KB can be used, so it
+  fits. If not, the fallback is halving slot 1's delay line to slots 2–4's 371 ms (`SYN_DLY_N` 16384 → 8192 frees
+  16 KB). That shortens TIME above 371 ms on slot 1 and needs the owner's say.
+- **CPU**: about 6 comb and allpass steps a sample at half rate, in `PLAT_RAM_CODE`. Estimated at 1–3 %, to be
+  measured on the owner's FM-1 (now 76 % with all four slots).
+- **IDs**: the last three OLD IDs, 230 (STR PITCH) → `P_RVSEND` (preset; `PRE_VERSION 8` resets an older preset's
+  stale −24..24 to 0), 231 (CHA PITCH) → `P_RVSIZE` and 232 (EXCITE) → `P_RVTONE` (globals; `SET_GEN 4`). After this
+  no OLD ID is left. The next value needs a V1 ID (6, 12, 13, 16) after checking the FRC1 load path, or a new preset
+  layout. SEND is a matrix destination (`MOD_S`, the ID is below 256) and CC 91. RANDOMIZE gives a send now and then
+  (0–40, one draw in three). A long FX does not toggle it (FX1–FX3 only, as now).
+- **Test 28_reverb**: a short note's tail lasts longer as SIZE rises (T60 within 30 % of SIZE at three settings).
+  TONE darkens the tail (the spectral centroid falls). SEND 0 adds nothing. Two slots' sends both reach it. Mono
+  input gives a stereo tail (L and R correlation below 0.9). The page count is 36.

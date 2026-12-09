@@ -108,6 +108,12 @@ enum {                                   /* the registry IDs: never renumber */
 #define P_KREL P_CFOLD                   /* RELEASE 0..100: 20 ms .. 1 s */
 #define P_KMIX P_CDRIFT                  /* MIX 0..100 (parallel) */
 #define P_REUSED_LO P_CSYS               /* the reused IDs (reset in a version-5 preset) */
+/* Appendix M: GLO5 SYNC (globals), in Appendix F's layer IDs (226-228; an old preset's values there are read from
+ * its bytes only, by pre_from_v4; the settings' generation resets them: SET_GEN 3) */
+#define P_MCLK P_LFRAC                   /* CLOCK: CLK_INT, CLK_SEND, CLK_FOLLOW (synth.h) */
+#define P_MCC P_LSTR                     /* CC: CC_OFF, CC_IN, CC_INOUT */
+#define P_MPC P_LCHA                     /* PROGRAM: OFF, ON */
+enum { CC_OFF, CC_IN, CC_INOUT, CC_NMODE };
 #define P_REUSED_HI P_CDRIFT
 
 /* the windows' values: entries for the matrix and the footer; the values themselves live in the windows (fr_view_t) */

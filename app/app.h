@@ -15,6 +15,8 @@
 void app_splash(void);
 #define APP_OVERLOAD                     /* the render ran past 90 %: shed a voice */
 void app_overload(void);
+#define APP_TICK_FAST                    /* (Appendix M) 10 kHz: MIDI clock out on time (plat_midi_rt) */
+void app_tick_fast(void);
 
 /* the store: the settings, the panel calibration (the platform's), then 32 preset banks of 4 presets, an A/B sector
  * pair apiece (docs/PLAN-V2.md Appendix F): slot 1's banks are objects 2..9, slot 2's 10..17 (0xBC000..0xDBFFF, just

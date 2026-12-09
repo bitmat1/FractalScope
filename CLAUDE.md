@@ -55,7 +55,12 @@ onto a fractal function is the oscillator's waveform. It is an app for
   the playing sequences, the edited slot's and every running ARP from step 1 together (`EV_SEQ_ALL`). **PLAY** starts the edited slot's sequence (no long SEQ);
   voices are fixed at 8; **every preset is drawn at random** (`FAC_GEN 2`: the first start replaces saved ones too;
   the harness keeps preset 17 INIT and drum preset 1 the first kit). Presets are FRB3 (912 B); Appendix F's FRB2
-  banks convert on load. Memory: ~16 KB of pool (the build wants 8 KB spare), ~12 KB of RAM and ~13 KB of RAMTEXT
+  banks convert on load. **Appendix M** (after comparing FRACTAL with the other FM-1 firmwares): **P7m** is built and waits for
+  the owner's report: a GLO5 SYNC page (35 pages) with MIDI clock SEND (`app_tick_fast` + `plat_midi_rt`) and FOLLOW
+  (stamped ticks, `midi_stamp`), CC in and out (a fixed map, 20–23 the knobs, 102–117 the windows, sustain, mod wheel
+  as the matrix's WHEEL), Program Change and tap tempo (SEQ on GLO1/GLO5), reusing OLD IDs 226–228 with `SET_GEN 3`,
+  and a **screensaver** (OCT- + OCT+, or 10 minutes of quiet: a sparse tune and a Julia set; any key ends it). Not
+  built: **P7m2** a shared reverb (FX6, IDs 230–232, about 7.7 KB of pool). Memory: ~16 KB of pool (the build wants 8 KB spare), ~11 KB of RAM and ~13 KB of RAMTEXT
   left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
   explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)

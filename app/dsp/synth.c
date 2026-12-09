@@ -37,6 +37,33 @@ static int32_t clk_whole;
 static float clk_frac;
 static int32_t clk_on;
 static const uint16_t DIV_24[SYN_NDIV] = {384, 192, 96, 48, 24, 16, 12, 8, 6, 4, 3};   /* SYN_DIV_BEATS in 1/24 beat */
+/* (Appendix M) MIDI clock. FOLLOW: the ticks (1/24 beat, as DIV_24 counts) another device sends drive the clock: it
+ * moves at the tempo measured from them, never more than a tick past the last one, and jumps to a tick it has fallen
+ * behind. SEND: a tick each 1/24 beat the clock passes (or, stopped, at TEMPO from a phase of its own) */
+volatile syn_ext_t syn_ext;
+void (*syn_clock_out)(int what, float at);
+#define EXT_N 25                       /* the ticks' times kept: 24 intervals, a beat */
+static uint32_t ext_t[EXT_N];          /* their times (plat_ticks24's units), a ring */
+static int32_t ext_n, ext_w;           /* times kept, the next one's place */
+static int32_t ext_run, ext_wait;      /* Start (or Continue) and no Stop since; waiting for the first tick after it */
+static int32_t ext_pos;                /* the last tick's place since Start, in ticks (1/24 beat) */
+static int32_t ext_spp;                /* Song Position (ticks), for a Continue */
+static uint32_t ext_quiet;             /* samples since the last tick */
+static int32_t snd_on, snd_tick;       /* SEND: the clock ran last chunk; the last tick sent (in the clock's ticks) */
+static float snd_free;                 /* SEND, stopped: the ticks' own phase (ticks) */
+static int32_t snd_restart;            /* SEND: the clock went back to beat 0 while running (long PLAY): Start again */
+
+static int follow(void) { return syn_clk.mode == CLK_FOLLOW; }
+/* FOLLOW: the sequences wait (on, but not stepping) without another device's running clock */
+static int ext_hold(void) { return follow() && (!ext_run || ext_wait); }
+static float clk_ticks(void) { return (float)clk_whole * 24.0f + clk_frac * 24.0f; }   /* the clock's place, ticks */
+static void clk_set_ticks(float tk)
+{
+    clk_whole = (int32_t)(tk * (1.0f / 24.0f));
+    clk_frac = (tk - (float)clk_whole * 24.0f) * (1.0f / 24.0f);
+    if (clk_frac < 0.0f)
+        clk_frac = 0.0f;
+}
 volatile int32_t syn_speaker;
 syn_params_t syn_par[NSLOTS];
 syn_pattern_t syn_pat[NSLOTS];
@@ -79,6 +106,9 @@ typedef struct {                       /* a slot's engine state (the render's ow
     float lfo_ph[2];                   /* 0..1 */
     float lz[2][3];                    /* (Appendix J) a CHAOS LFO's Lorenz state: x, y, z */
     float press;                       /* the keys' pressure, 0..1 (the matrix's PRESS) */
+    float wheel;                       /* (Appendix M) the mod wheel, 0..1 (the matrix's WHEEL) */
+    int32_t sus;                       /* (Appendix M) the sustain pedal is down */
+    uint32_t sus_mask[4];              /* the keys' notes let go while it was: released when it lifts */
     float agate, sgate;                /* the ARP's and SEQ's gates now (modulated) */
     float glide_from;                  /* the last note's pitch, for the next note's glide (-1: none) */
     int16_t *dly;                      /* the delay line (dly_n at 22.05 kHz), its write place, the pair's first */
@@ -947,7 +977,7 @@ static int32_t clk_join(int div, int steps, int32_t *step)
     for (o = 0; o < NSLOTS; o++)
         if (ss[o].seq_playing || ss[o].arp_running)
             break;
-    if (o == NSLOTS) {
+    if (o == NSLOTS && !(follow() && ext_run)) {   /* (a followed clock keeps its place: the master's) */
         clk_whole = 0;
         clk_frac = 0.0f;
         clk_on = 1;
@@ -1180,7 +1210,7 @@ static void clock_chunk(int s)
     if (t->npq)
         strum_chunk(s);
     if (SYN_ENGINE[s] == ENG_DRUMS) {  /* the drums' sequencer: no ARP */
-        if (t->seq_playing && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
+        if (t->seq_playing && !ext_hold() && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
             drum_fire(s);
     } else if (p->arp_mode != ARP_OFF && t->n_held) {
         if (!t->arp_running) {         /* the first key: at once, or on the clock's next step if it runs */
@@ -1198,7 +1228,7 @@ static void clock_chunk(int s)
         t->arp_last = -1;
         release_src_note(s, SRC_ARP, -1);
     }
-    if (t->seq_playing && SYN_ENGINE[s] != ENG_DRUMS && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
+    if (t->seq_playing && SYN_ENGINE[s] != ENG_DRUMS && !ext_hold() && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
         seq_fire(s);
     if (t->seq_playing)
         grid_n(p->seq_div, &f);
@@ -1213,6 +1243,141 @@ static void clock_chunk(int s)
     st->arp_note = t->arp_running ? t->arp_last : -1;
     st->seq_pos = f_clamp(f, 0.0f, 1.0f);
     st->transpose = t->transpose;
+}
+
+/* (Appendix L) mask's sequences from step 1, all at once, with every running ARP, the clock from beat 0 */
+static void restart_all(int mask)
+{
+    int k, o;
+    clk_whole = 0;
+    clk_frac = 0.0f;
+    clk_on = 1;
+    for (o = 0; o < NSLOTS; o++) {
+        slot_state_t *u = &ss[o];
+        if (mask >> o & 1) {
+            u->seq_playing = 1;
+            u->seq_step = u->seq_n = -1;
+            u->seq_g = syn_par[o].seq_div;
+            u->stk_up = 0;
+            u->rec_skip = -1;
+            for (k = 0; k < 2; k++)
+                if (syn_par[o].lfo_sync[k])
+                    lfo_restart(o, k);
+        }
+        if (u->arp_running) {
+            u->arp_step = u->arp_n = -1;
+            u->arp_g = syn_par[o].arp_div;
+            u->arp_pos = 0;
+        }
+    }
+}
+
+/* (Appendix M) SEND: this chunk's ticks (pos0: the clock's place before it, in ticks; tps: ticks a sample), Start
+ * when the transport starts (or goes back to beat 0), Stop when it stops; stopped, the ticks go on at the tempo */
+static void clock_send(float pos0, uint32_t c, uint32_t m, float tps)
+{
+    if (clk_on) {
+        int32_t t = clk_whole * 24 + (int32_t)(clk_frac * 24.0f);
+        if (!snd_on || snd_restart || t < snd_tick) {   /* (the clock's tick 0 is the first after Start) */
+            syn_clock_out(CO_START, (float)c);
+            snd_tick = -1;
+            snd_restart = 0;
+            if (pos0 > (float)t)
+                pos0 = 0.0f;
+        }
+        while (snd_tick < t) {
+            float at = (float)c + ((float)(snd_tick + 1) - pos0) / tps;
+            snd_tick++;
+            syn_clock_out(CO_TICK, f_clamp(at, (float)c, (float)(c + m)));
+        }
+    } else {
+        if (snd_on) {
+            syn_clock_out(CO_STOP, (float)c);
+            snd_free = 0.0f;
+        }
+        snd_free += (float)m * tps;
+        while (snd_free >= 1.0f) {
+            snd_free -= 1.0f;
+            syn_clock_out(CO_TICK, (float)(c + m) - snd_free / tps);
+        }
+    }
+    snd_on = clk_on;
+}
+
+void synth_clock_in(int what, uint32_t t24, int32_t v)
+{
+    int o, mask = 0;
+    switch (what) {
+    case CI_TICK:                      /* the tempo from the last beat of ticks (a gap over 0.5 s starts anew) */
+        if (ext_n && t24 - ext_t[(ext_w + EXT_N - 1) % EXT_N] > 12000000u)
+            ext_n = 0;
+        ext_t[ext_w] = t24;
+        ext_w = (ext_w + 1) % EXT_N;
+        if (ext_n < EXT_N)
+            ext_n++;
+        if (ext_n >= 3) {
+            uint32_t dt = t24 - ext_t[(ext_w + EXT_N - ext_n) % EXT_N];
+            if (dt)                    /* (ext_n - 1) ticks in dt / 24e6 s: bpm = 60 x 24e6 / (24 x dt / (n - 1)) */
+                syn_ext.bpm = f_clamp(6.0e7f * (float)(ext_n - 1) / (float)dt, 30.0f, 300.0f);
+        }
+        ext_quiet = 0;
+        if (!follow() || !ext_run)
+            break;
+        ext_pos++;
+        if (ext_wait)                  /* the first tick after Start (or Continue): the clock goes from where it is */
+            ext_wait = 0;
+        else if (clk_ticks() < (float)ext_pos)   /* fallen behind: to the tick */
+            clk_set_ticks((float)ext_pos);
+        break;
+    case CI_START:                     /* every sequence that is on, from step 1 at the first tick */
+        if (!follow())
+            break;
+        for (o = 0; o < NSLOTS; o++)
+            if (ss[o].seq_playing)
+                mask |= 1 << o;
+        restart_all(mask);
+        ext_run = ext_wait = 1;
+        ext_pos = -1;
+        ext_spp = 0;
+        break;
+    case CI_CONT:                      /* from Song Position: each sequence at the step it would have reached */
+        if (!follow())
+            break;
+        clk_set_ticks((float)ext_spp);
+        clk_on = 1;
+        for (o = 0; o < NSLOTS; o++) {
+            slot_state_t *u = &ss[o];
+            const syn_params_t *q = &syn_par[o];
+            float f;
+            int32_t k;
+            if (u->seq_playing) {
+                int steps = q->seq_steps < 1 ? 1 : q->seq_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : q->seq_steps;
+                k = grid_n(q->seq_div, &f);
+                if (f < 0.02f)         /* (on a step: it plays at the first tick) */
+                    k--;
+                u->seq_n = k;
+                u->seq_step = (k % steps + steps) % steps;
+                u->seq_g = q->seq_div;
+            }
+            if (u->arp_running) {
+                u->arp_n = grid_n(q->arp_div, &f);
+                u->arp_g = q->arp_div;
+            }
+        }
+        ext_run = ext_wait = 1;
+        ext_pos = ext_spp - 1;
+        break;
+    case CI_STOP:                      /* the sequences stop sounding, and stay on for the next Start */
+        if (!follow())
+            break;
+        ext_run = ext_wait = 0;
+        for (o = 0; o < NSLOTS; o++)
+            release_src_note(o, SRC_SEQ, -1);
+        break;
+    case CI_SPP:                       /* (in 16ths: 6 ticks each) */
+        ext_spp = v * 6;
+        break;
+    }
 }
 
 static void handle(uint32_t e)
@@ -1232,6 +1397,7 @@ static void handle(uint32_t e)
     }
     switch (type) {
     case EV_NOTE_ON:
+        t->sus_mask[(a >> 5) & 3] &= ~(1u << (a & 31));   /* (played again: its key holds it) */
         if (t->keys_down == 0) {       /* the first key: LFOs set to FIRST restart; a latched chord is replaced */
             int k;
             for (k = 0; k < 2; k++)
@@ -1254,6 +1420,10 @@ static void handle(uint32_t e)
     case EV_NOTE_OFF:
         if (t->keys_down)
             t->keys_down--;
+        if (t->sus && a >= 0 && a < 128) {   /* (Appendix M) the pedal holds it: released when it lifts */
+            t->sus_mask[a >> 5] |= 1u << (a & 31);
+            break;
+        }
         if (p->arp_mode != ARP_LATCH)
             held_remove(t, a);
         if (!p->latch || p->arp_mode != ARP_OFF)   /* LATCH: the keys' notes stay until the next chord */
@@ -1262,6 +1432,7 @@ static void handle(uint32_t e)
     case EV_ALL_OFF:
         t->n_held = 0;
         t->keys_down = 0;
+        t->sus_mask[0] = t->sus_mask[1] = t->sus_mask[2] = t->sus_mask[3] = 0;
         release_src_note(s, SRC_KEY, -1);
         release_src_note(s, SRC_ARP, -1);
         release_src_note(s, SRC_SEQ, -1);
@@ -1287,32 +1458,30 @@ static void handle(uint32_t e)
                 lfo_restart(s, k);
         break;
     }
-    case EV_SEQ_ALL: {                 /* (Appendix L, long PLAY) a: the slots whose sequences start again from step
+    case EV_SEQ_ALL:                   /* (Appendix L, long PLAY) a: the slots whose sequences start again from step
                                           1, all at once, with every running ARP; the clock from beat 0 */
-        int k, o;
-        clk_whole = 0;
-        clk_frac = 0.0f;
-        clk_on = 1;
-        for (o = 0; o < NSLOTS; o++) {
-            slot_state_t *u = &ss[o];
-            if (a >> o & 1) {
-                u->seq_playing = 1;
-                u->seq_step = u->seq_n = -1;
-                u->seq_g = syn_par[o].seq_div;
-                u->stk_up = 0;
-                u->rec_skip = -1;
-                for (k = 0; k < 2; k++)
-                    if (syn_par[o].lfo_sync[k])
-                        lfo_restart(o, k);
-            }
-            if (u->arp_running) {
-                u->arp_step = u->arp_n = -1;
-                u->arp_g = syn_par[o].arp_div;
-                u->arp_pos = 0;
-            }
+        if (!follow()) {               /* (a followed clock: the master's Start does it) */
+            restart_all(a);
+            snd_restart = 1;
         }
         break;
-    }
+    case EV_SUS:                       /* (Appendix M) the sustain pedal: up releases the notes let go meanwhile */
+        t->sus = a != 0;
+        if (!t->sus) {
+            int k;
+            for (k = 0; k < 128; k++)
+                if (t->sus_mask[k >> 5] >> (k & 31) & 1u) {
+                    if (p->arp_mode != ARP_LATCH)
+                        held_remove(t, k);
+                    if (!p->latch || p->arp_mode != ARP_OFF)
+                        release_src_note(s, SRC_KEY, k);
+                }
+            t->sus_mask[0] = t->sus_mask[1] = t->sus_mask[2] = t->sus_mask[3] = 0;
+        }
+        break;
+    case EV_WHEEL:
+        t->wheel = (float)a * (1.0f / 127.0f);
+        break;
     case EV_PRESS:
         t->press = (float)a * (1.0f / 127.0f);
         break;
@@ -1689,6 +1858,7 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
     src[SM_SEQ1] = pt->seq_v[k];
     src[SM_SEQ2] = pt->seq_gate[k] ? (float)pt->seq_vel[k] * (1.0f / 127.0f) : 0.0f;
     src[SM_PRESS] = t->press;
+    src[SM_WHEEL] = t->wheel;
     nv = newest_voice(s);
     if (nv >= 0) {
         const voice_t *v = &vc[nv];
@@ -2435,6 +2605,13 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
         ;
     if (s == NSLOTS)                   /* nothing on the clock: it stops (and starts at 0 with the next) */
         clk_on = 0;
+    if (!follow())                     /* (Appendix M) a followed clock: running from the master's Start to its Stop */
+        ext_run = ext_wait = 0;
+    else if (ext_run)
+        clk_on = 1;
+    ext_quiet = ext_quiet < (uint32_t)SYN_SR ? ext_quiet + n : ext_quiet;
+    syn_ext.alive = ext_quiet < (uint32_t)(SYN_SR * 0.5f);
+    syn_ext.running = ext_run;
     beat = f_clamp(syn_clk.bpm, 30.0f, 300.0f) * (1.0f / (60.0f * SYN_SR));   /* beats a sample */
     if (shed_req) {                    /* the render ran late: the oldest voice goes, fast */
         int o = oldest_voice(-1, OLD_SOUNDING, SYN_VOICES);
@@ -2455,12 +2632,24 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
         int busy[NSLOTS] = {0};        /* each slot's voices sounding (drums: any track) */
         for (s = 0; s < NSLOTS; s++)
             slot_chunk(s, &run[s], m);
-        if (clk_on) {                  /* the shared clock: on by this chunk */
-            clk_frac += (float)m * beat;
-            while (clk_frac >= 1.0f) {
-                clk_frac -= 1.0f;
-                clk_whole++;
+        {
+            float pos0 = clk_ticks();
+            if (follow() && ext_run) { /* (Appendix M) the master's ticks: at their tempo, never past the next one */
+                if (!ext_wait) {
+                    float tk = pos0 + (float)m * beat * 24.0f, lim = (float)ext_pos + 0.999f;
+                    clk_set_ticks(tk < lim ? tk : lim > pos0 ? lim : pos0);
+                }
+            } else if (clk_on) {       /* the shared clock: on by this chunk */
+                clk_frac += (float)m * beat;
+                while (clk_frac >= 1.0f) {
+                    clk_frac -= 1.0f;
+                    clk_whole++;
+                }
             }
+            if (syn_clk.mode == CLK_SEND && syn_clock_out)
+                clock_send(pos0, c, m, beat * 24.0f);
+            else
+                snd_on = 0;
         }
         for (k = 0; k < SYN_VOICES; k++)
             if (vc[k].stage != ST_IDLE)
