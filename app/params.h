@@ -114,6 +114,11 @@ enum {                                   /* the registry IDs: never renumber */
 #define P_MCC P_LSTR                     /* CC: CC_OFF, CC_IN, CC_INOUT */
 #define P_MPC P_LCHA                     /* PROGRAM: OFF, ON */
 enum { CC_OFF, CC_IN, CC_INOUT, CC_NMODE };
+/* Appendix M.5: FX6 REVERB, in Appendix F's TUNE IDs (230-232, the last OLD ones). SEND is a preset value (an older
+ * preset's is reset as it loads: PRE_VERSION 8); SIZE and TONE are globals (SET_GEN 4) */
+#define P_RVSEND P_STRSEMI               /* SEND 0..100 (each slot's, after its LEVEL and PAN) */
+#define P_RVSIZE P_CHASEMI               /* SIZE: the tail's T60, 3..60 tenths of a second */
+#define P_RVTONE P_SEXC                  /* TONE 0..100: dark .. bright */
 #define P_REUSED_HI P_CDRIFT
 
 /* the windows' values: entries for the matrix and the footer; the values themselves live in the windows (fr_view_t) */
@@ -131,7 +136,8 @@ enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, 
        F_STRUM,                          /* F_STRUM: OFF, else 2 .. 60 ms between strings */
        F_PERMIL,                         /* tenths of a percent: 12.3% */
        F_TURNS,                          /* CHAOS's SYNC: OFF, else every N turns */
-       F_CATK, F_CREL };                 /* COMP's ATTACK, 0.1 .. 50 ms, and RELEASE, 20 ms .. 1 s (Appendix H) */
+       F_CATK, F_CREL,                   /* COMP's ATTACK, 0.1 .. 50 ms, and RELEASE, 20 ms .. 1 s (Appendix H) */
+       F_TENTHS };                       /* tenths of a second: 2.5 S (Appendix M.5) */
 /* a DRUMS track's value (P_DTUNE0 .. P_DLAST): its kind's first, and its track */
 #define P_IS_DRUM(id) (((id) >= P_DTUNE0 && (id) <= P_DLAST) || ((id) >= P_DSWP0 && (id) <= P_DLAST2))
 #define P_DTRACK(id) (((id) >= P_DSWP0 ? (id) - P_DSWP0 : (id) - P_DTUNE0) % 8)

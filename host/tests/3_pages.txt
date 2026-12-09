@@ -4,7 +4,7 @@ enc PRESET -16
 frames 25
 frames 10
 press ENV
-expect page 23
+expect page 24
 enc K1 3
 enc K4 2
 frames 5
@@ -22,17 +22,17 @@ expect p38 1
 frames 5
 shot fx_delay
 press GLO
-expect page 30
+expect page 31
 enc K1 4
 enc K2 2
 frames 5
 shot glo_lydian_d
 press GLO
-expect page 31
+expect page 32
 frames 5
 shot glo_slots
 press GLO
-expect page 32
+expect page 33
 enc K2 1
 expect theme 6
 frames 5

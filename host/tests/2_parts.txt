@@ -5,11 +5,11 @@ frames 25
 frames 10
 # LFO1: its window, then its settings (K3 DEPTH and K4 DEST until the matrix)
 press LFO
-expect page 25
+expect page 26
 frames 10
 shot lfo_window
 press LFO
-expect page 26
+expect page 27
 enc K3 20
 enc K4 -1 slow
 frames 5
@@ -73,22 +73,22 @@ expect seq 0
 # and SEL then steps between its EDIT1 and EDIT2
 press SEQ
 press SEL
-expect page 15
+expect page 16
 expect edit_view 0
 press SEQ
 long SEL
-expect page 15
+expect page 16
 expect edit_view 4
 shot edit_seq
 press SEL
-expect page 16
+expect page 17
 expect edit_view 4
 press SEL
-expect page 15
+expect page 16
 expect edit_view 4
 press LFO
 press SEL
-expect page 15
+expect page 16
 expect edit_view 0
 press LFO
 long SEL

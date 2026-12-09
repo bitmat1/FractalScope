@@ -14,7 +14,9 @@
 #define PRE_NAME 18                      /* room for a name in the stored preset (padded with 0) */
 #define PRE_NAME_MAX 16                  /* a name's characters at most: uppercase A-Z 0-9 space - ! ? . ' & + */
 #define PRE_MAGIC 0x31505246u            /* "FRP1" (little-endian, as stored) */
-#define PRE_VERSION 7u                   /* 7 (Appendix K): as 6, DRUMS' track FUNCTIONs a fractal each (synth.h DF_*;
+#define PRE_VERSION 8u                   /* 8 (Appendix M.5): as 7, FX6's SEND at ID 230 (an older preset's value there,
+                                            Appendix F's STRING PITCH, is reset to 0: pre_v7, pre_to_v7).
+                                            7 (Appendix K): as 6, DRUMS' track FUNCTIONs a fractal each (synth.h DF_*;
                                             a version-6 preset's converted: pre_v6, pre_drums_k).
                                             6 (Appendix H): as 5, phase 7c's CHAOS IDs DIST's and COMP's (a version-5
                                             preset's values there are reset: pre_v5). 5 (Appendix G): room for 312
@@ -76,8 +78,9 @@ void pre_name(preset_t *p, const char *n);   /* (cut to PRE_NAME_MAX) */
 void pre_name_fix(char *n);              /* a stored name: an old factory name longer than 16 renamed, then cut */
 void pre_seal(preset_t *p);              /* magic, version, count and CRC, before it is stored */
 int pre_ok(const preset_t *p);           /* 1: a preset this firmware can read */
-int pre_v5(preset_t *p);                 /* a version-5 preset made version 7 in place (1), or not one (0) */
-int pre_v6(preset_t *p);                 /* a version-6 preset made version 7 in place (1), or not one (0) */
+int pre_v5(preset_t *p);                 /* a version-5 preset made version 8 in place (1), or not one (0) */
+int pre_v6(preset_t *p);                 /* a version-6 preset made version 8 in place (1), or not one (0) */
+int pre_v7(preset_t *p);                 /* a version-7 preset made version 8 in place (1), or not one (0) */
 #define DF_OLD_GROOVE 1                  /* a DRUMS track's FUNCTION before Appendix K: GROOVE (the SEQ window's) */
 #define DF_OLD_EUCLID 2
 void pre_drums_k(preset_t *p);           /* a DRUMS preset's tracks from before Appendix K, in place (not sealed) */

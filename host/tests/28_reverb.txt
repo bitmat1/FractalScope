@@ -1,0 +1,96 @@
+# Appendix M.5 (docs/PLAN-V2.md): FX6 REVERB, one for every slot. Each slot's SEND, the global SIZE (T60) and TONE.
+# The recordings are measured by reverb_check.py: the tail lasts as SIZE says, TONE darkens it, SEND 0 adds nothing,
+# slot 2's send reaches it too, and a mono note gives a stereo tail.
+enc PRESET -16
+frames 25
+frames 5
+expect preset 17
+press FX
+press FX
+press FX
+press FX
+press FX
+press FX
+expect page 15
+expect p230 0
+expect p231 20
+expect p232 50
+frames 4
+shot fx6_reverb_off
+# SEND 0: the dry note
+rec rv_dry
+key 7 down 100
+frames 6
+key 7 up
+frames 330
+recstop 0.0001
+# SEND 100, SIZE 1.0, 2.0, 4.0 s
+enc K1 100 slow
+expect p230 100
+enc K2 -10 slow
+expect p231 10
+rec rv_s1
+key 7 down 100
+frames 6
+key 7 up
+frames 330
+recstop 0.0001
+enc K2 10 slow
+expect p231 20
+rec rv_s2
+key 7 down 100
+frames 6
+key 7 up
+frames 330
+recstop 0.0001
+frames 4
+shot fx6_reverb
+enc K2 20 slow
+expect p231 40
+rec rv_s4
+key 7 down 100
+frames 6
+key 7 up
+frames 330
+recstop 0.0001
+# TONE 0 and 100 at SIZE 2.0
+enc K2 -20 slow
+expect p231 20
+enc K3 -50 slow
+expect p232 0
+rec rv_dark
+key 7 down 100
+frames 6
+key 7 up
+frames 330
+recstop 0.0001
+enc K3 100 slow
+expect p232 100
+rec rv_bright
+key 7 down 100
+frames 6
+key 7 up
+frames 330
+recstop 0.0001
+enc K3 -50 slow
+# slot 1's SEND back to 0; slot 2's 100: its note's tail
+enc K1 -100 slow
+expect p230 0
+enc ALGO 1
+frames 25
+expect page 15
+enc K1 100 slow
+expect p230 100
+rec rv_slot2
+key 7 down 100
+frames 6
+key 7 up
+frames 330
+recstop 0.0001
+# CC 91 is SEND (slot 2's, channel 2)
+midi cc 91 0 2
+frames 2
+expect p230 0
+enc ALGO -1
+frames 25
+expect page 15

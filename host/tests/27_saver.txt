@@ -1,6 +1,7 @@
-# Appendix M.6 (docs/PLAN-V2.md): the screensaver. OCT- and OCT+ together start it (the octave as it was); it plays
-# a few sparse notes on the slots' presets with the fractal reacting; a key ends it on the page it was on, with its
-# notes off; 10 minutes of quiet start it, but not while a sequence plays.
+# Appendix M.6 and M.7 (docs/PLAN-V2.md): the screensaver. OCT- and OCT+ together start it (the octave as it was);
+# it plays a few sparse notes on strange sounds drawn for it, the fractal reacting. It starts muted: PLAY turns the
+# sound on (PLAY lit green) and off again; any other key ends it on the page it was on, with its notes off and the
+# slots' own sounds back as they were. 10 minutes of quiet start it, but not while a sequence plays.
 enc PRESET -16
 frames 25
 frames 5
@@ -8,24 +9,49 @@ press FX
 expect page 10
 expect saver 0
 expect oct_0 0
+expect p3 82
+expect p230 0
+expect dirty 0
 hold OCT-
 frames 2
 press OCT+
 frames 2
 expect saver 1
+expect saver_mute 1
 expect oct_0 0
 release OCT-
+# its own sounds: the release long, a reverb send
+atleast p3 100
+atleast p230 55
 frames 600
 atleast saver_notes 1
+expect out_gain 0
+expect lit_PLAYG 0
 shot saver_a
-frames 1200
+# PLAY: the sound on (it stays in the screensaver)
+press PLAY
+frames 10
+expect saver 1
+expect saver_mute 0
+expect out_gain 100
+expect lit_PLAYG 1
+rec saver_sound
+frames 900
+recstop 0.0005
+shot saver_b
 atleast saver_notes 4
 atmost saver_notes 60
-shot saver_b
-# a key ends it, does not play, and the page comes back
+# PLAY again: muted
+press PLAY
+frames 10
+expect saver 1
+expect saver_mute 1
+expect out_gain 0
+# a key ends it, does not play, and the page and the sound come back
 key 5 down 100
 frames 2
 expect saver 0
+expect saver_mute 0
 expect page 10
 key 5 up
 frames 300
@@ -33,9 +59,36 @@ expect snotes_0 0
 expect snotes_1 0
 expect snotes_2 0
 expect oct_0 0
+expect p3 82
+expect p230 0
+expect dirty 0
+expect out_gain 100
+# an edited slot stays edited; a playing sequence is paused for it and plays again after
+enc K1 1 slow
+expect dirty 1
+press PLAY
+frames 4
+expect seq_0 1
+hold OCT-
+frames 2
+press OCT+
+frames 2
+release OCT-
+expect saver 1
+frames 30
+expect seq_0 0
+press HOME
+frames 4
+expect saver 0
+expect seq_0 1
+expect dirty 1
+press PLAY
+frames 4
+expect seq_0 0
 # 10 minutes of quiet
 frames 36300
 expect saver 1
+expect saver_mute 1
 press HOME
 expect saver 0
 expect page 10

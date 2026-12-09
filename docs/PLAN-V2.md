@@ -1551,8 +1551,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   the intro's escape bytes and band transfer). Tests new: 25_clock, 26_cc, 27_saver; 6_ring and 14_slots count 35
   pages.
 
-- [ ] **P7m2 Appendix M.5: a shared reverb (FX6 REVERB)**: proposed 2026-12-09, not built; after the owner has tried
-  P7m. Test to add: 28_reverb; every test that counts pages (36).
+- [ ] **P7m2 Appendix M.5 and M.7: a shared reverb (FX6 REVERB), the screensaver's strange sounds, mute and PLAY**:
+  built 2026-12-09, host tests pass, device build ok (every check). Waiting for the owner's report. As built: M.5's
+  "As built" and M.7. Tests: 28_reverb and reverb_check.py new; 27_saver rewritten; every test's pages from 15 on
+  moved by one (36 pages).
 
 ### Build log (fill in per phase)
 
@@ -1579,6 +1581,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7k (App. K) | 253,928 | 86,336 | 327,396 | 76 (owner, before P7k) | the intro whole-frame (bytes in the canvas tail, then five bands), hand mode; no platform splash (`APP_SPLASH`); OSC FUNCTION/SETTINGS, HOME1–3 with the scope; one scale for slots 1–3 (IDs 32 and 141 reused, `SET_GEN 2`); 2 of 32 colours a slot (settings +8 B); drum FUNCTION per track (RECORD, EUCLID, 14 fractals; X at IDs 133–140; `PRE_VERSION 7`), `dr_ctx` in the pool. Pool left: 16,668 B; RAM left: 11,968 B. |
 | P7l (App. L) | 254,832 | 86,380 | 327,396 | not measured | the shared clock (whole beats + fraction; steps counted in 1/24 beats, 32-bit), the sequences and ARPs stepped from it, `EV_SEQ_ALL` (long PLAY). Pool left: 16,668 B; RAM left: 11,924 B. |
 | P7m (App. M) | 264,592 | 87,472 | 327,396 | not measured | GLO5 SYNC (IDs 226–228, `SET_GEN 3`), clock SEND (the tick queue, `app_tick_fast`) and FOLLOW (stamped ticks, Start/Stop/Continue/SPP), CC in (the fixed map, 20–23, 102–117, sustain, WHEEL) and out, Program Change, tap tempo, the screensaver (OCT- + OCT+, 10 minutes). Pool left: 16,668 B; RAM left: 10,832 B. |
+| P7m2 (App. M.5, M.7) | 269,764 | 90,520 | 335,048 | not measured | FX6 REVERB (the lines 7,650 B of pool, 16-bit floats; `rev_run` in RAM code: 16,820 B of RAMTEXT for the app, 21,404 of 32,768 in all), IDs 230–232 (`PRE_VERSION 8`, `SET_GEN 4`), 36 pages; the screensaver's sounds kept in `sv_keep` (2,736 B RAM) and drawn strange, muted at the start, PLAY. Pool left: 9,016 B; RAM left: 7,784 B. |
 
 ---
 
@@ -1605,8 +1608,8 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `24_sync.txt` (done, P7l) | One clock: an ARP started while slot 1's sequence plays waits for the next 1/16 and runs in step with it (its 8 steps twice to the sequence's 16); slot 4 at 1/8 joins at half slot 1's step count; a long PLAY puts both sequences and the ARP on step 1 at once, and 50 frames on they are still in step (7, 3, 7); PLAY stops slot 4 alone, a long HOME stops everything. |
 | `25_clock.txt` (P7m) | MIDI clock SEND and FOLLOW, Start, Stop, Continue, Song Position, the ARP with no clock (Appendix M.4). |
 | `26_cc.txt` (P7m) | The CC map, CC 20–23, sustain, the WHEEL source, Program Change, CC OUT, tap tempo (Appendix M.4). |
-| `27_saver.txt` (P7m) | The screensaver: OCT- + OCT+, its sparse notes in key, a key ends it, the 10-minute timer (Appendix M.6). |
-| `28_reverb.txt` (P7m2, planned) | SIZE, TONE, SEND, two slots' sends, a stereo tail (Appendix M.5). |
+| `27_saver.txt` (P7m, P7m2) | The screensaver: OCT- + OCT+, its strange sounds, muted at the start, PLAY on and off, a key ends it with the slots' sounds back, the 10-minute timer (Appendix M.6, M.7). |
+| `28_reverb.txt` (P7m2) | SIZE, TONE, SEND, two slots' sends, a stereo tail (Appendix M.5). |
 | `21_extras.txt` (done, P7h) | DIST's three types and MIX 0, COMP on a loud and a soft note, PAN hard left with the jack in, SPEAKER MONO and MONO INV with the jack out (stereo again with it in), GLO2's faders set another slot's LEVEL, LATCH off silences the slot, PLAY per slot and a second slot joining in step, a delay's tail after the voice is free. `extras_check.py`: each DIST type moves the harmonics by 4 dB or more on average within 6 dB of the dry's loudness, MIX 0 dry, COMP narrows the loud−soft gap by 3 dB or more, MONO's L = R and MONO INV's L = −R to the bit, the tail above −40 dB from the note for 2.6 s. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
@@ -2465,3 +2468,47 @@ K4 is empty. The slots' chains are unchanged.
 - **Test 28_reverb**: a short note's tail lasts longer as SIZE rises (T60 within 30 % of SIZE at three settings).
   TONE darkens the tail (the spectral centroid falls). SEND 0 adds nothing. Two slots' sends both reach it. Mono
   input gives a stereo tail (L and R correlation below 0.9). The page count is 36.
+- **As built (2026-12-09)**: as above, with these differences, found by measuring 28_reverb:
+  - The lines hold **16-bit floats**, not int16: a sign, a 5-bit exponent for 2^-30 .. 2^1 and 10 bits of fraction
+    (`rv_q`, `rv_f`: integer bit work, no soft-float). With int16 rounded, a tail never died: it hummed at a few lsb,
+    about −78 dB, for ever (a limit cycle in the combs' loops). Truncated toward zero instead, it died, but far too
+    fast once below a few hundred lsb (T60 half of SIZE). The float's error is relative to the value, so a tail falls
+    at its rate all the way down. Same memory, 7,650 B.
+  - SIZE sets each comb's feedback from the T60 asked (`g = 2^(-3 log2(10) len / (fs T60))`), not a fixed span. TONE
+    100 is a damping of 0.05, TONE 0 of 0.6. The sends' gain in is 0.06, the return's 2.0.
+  - The reverb is skipped once nothing goes in and its output has stayed below −94 dB for a second.
+  - RANDOMIZE's send (one sound in three, 5–40) is worked out from the generator's state without drawing from it, so
+    every draw after it, and the harness's presets, are as they were.
+  - Measured: T60 0.95, 1.88 and 3.73 s at SIZE 1, 2 and 4; TONE 0's tail centroid 610 Hz, TONE 100's 1,035 Hz; L/R
+    correlation −0.44.
+
+### M.7 The screensaver, second version (P7m2, the owner's twelfth request)
+
+The owner, after P7m:
+
+> build P7m2, the reverb and make the noises in the screensaver weirder by using more extreme randomized settings
+> with longer decay and stranger sounds, make them muted to start with when the screensaver starts with a message
+> press any key - except play. play unmutes during screensaver and mutes again too, any other key returns to normal
+> operation
+
+- **Stranger sounds**: when the screensaver starts, every slot's working sound is kept (slots 1–3 in `sv_keep`, 2,736
+  B of RAM; the DRUMS' in `pre_undo`, so RANDOMIZE's undo is lost), with its edited mark. Each slot then gets a sound
+  drawn for the screensaver (`saver_weird`): RANDOMIZE's draw, then pushed further:
+  - slots 1–3: a slow swell one time in three, DECAY 85–127, RELEASE 100–124 (several seconds), glide half the time,
+    RESO 30–85; three oscillators at odd intervals (−24 to +24, fifths and tritone-ish steps) and wide detune, OSC2
+    and OSC3 in MIX, RING, PM or FEED at random, each CHAOS 30 % and STRING 20 % of the time; the fourth off (the
+    CPU); the matrix's rows 1.6 times deeper; slow LFOs; the delay on with long repeats; the chorus half the time
+  - DRUMS: each drum detuned up to ±24 semitones, DECAY 70–100, TONE anywhere
+  - every slot: a reverb SEND of 55–100, and while it runs the reverb's SIZE is 4.5 s (FX6's own values are left)
+  - the notes last 3–8 steps (were 2–4)
+- **Muted at the start**: the output is ramped to silence (10 ms, in `app_render`, after the scope's tap, so the
+  picture still reacts to the sound). The top line says MUTED - PLAY: SOUND ON, the bottom PRESS ANY KEY - EXCEPT
+  PLAY. **PLAY** turns the sound on (PLAY lit green, the top line PLAY: MUTE) and off again; it does not end it. Any
+  other key, button or knob ends it.
+- **Back to normal**: the slots' own sounds and edited marks come back, and the sequences that were playing when it
+  started (paused while it ran) play again. Notes that were sounding are released as it starts.
+- **Fixed on the way**: OCT- + OCT+ put the octave back but left the slot marked edited, and did not apply the
+  octave to the sound until the next change; now both are put back.
+- **Test 27_saver** (rewritten): it starts muted (the output's gain 0, PLAY dark), PLAY unmutes (gain 100 %, PLAY
+  green, a recording with sound) and mutes again, a key ends it with the sound and edited mark as before, an edited
+  slot stays edited, a playing sequence pauses and plays again after, and the 10-minute timer.

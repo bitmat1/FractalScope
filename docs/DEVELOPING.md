@@ -95,8 +95,9 @@ A preset stores its values **by registry ID**, and the settings object stores th
 - **Never renumber or reorder** the `P_*` enum in `params.h`. New IDs go at the end.
 - A preset has room for **312 values** (`PRE_MAXVALS`), and `NPARAM` is 312 now: **the registry is full.** Changing
   `PRE_MAXVALS` changes the preset layout (912 bytes, 4 to a bank, 3,656 of 3,840 bytes), so don't.
-- To add a value, **reuse a retired ID**: the ones whose page is `OLD` in [PARAMS.md](PARAMS.md) (old STRING and
-  layer values, VOICES). Before you reuse one, grep for it: the conversions of old presets (`pre_from_v4`) read old
+- To add a value, **reuse a retired ID**. Since Appendix M.5 (FX6 REVERB took 230–232) **no `OLD` ID is left**: the
+  next value needs a `V1` ID (6, 12, 13, 16: check the FRC1 load path, `settings_load`'s v1 sound, first) or a new
+  preset layout. Before you reuse one, grep for it: the conversions of old presets (`pre_from_v4`) read old
   values by ID straight from the stored bytes. Give the reused ID a clear `#define` name (see `P_XTYPE` .. `P_KMIX`,
   `P_MCHD`) and make sure old stored values in it are reset:
   - a **preset** value: raise `PRE_VERSION` and reset the ID as an older preset loads (see `pre_v5`);
@@ -111,7 +112,7 @@ read `glob[]` (a global); add a host test; add any new on-screen words to `words
 
 **A new page.** Add a `PG_*` value to the enum (the pages are numbered by position, so every test's `expect page N`
 after it moves: update them), its `PG[]` entry, its button group's count in `GROUP[]`, a draw function in
-`draw_main_area()`, and its place in the README's page list. The ring is currently 35 pages.
+`draw_main_area()`, and its place in the README's page list. The ring is currently 36 pages.
 
 **A new oscillator function.** Functions are stored in presets by their number in the `FR_*` enum, so inserting
 one renumbers every function after it in every saved preset. Either add it at the end (before `FR_NFUNC`; it is then

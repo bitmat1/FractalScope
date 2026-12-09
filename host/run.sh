@@ -27,7 +27,7 @@ for t in "$HERE"/tests/*.txt; do
     done
 done
 # the pitch and aliasing checks on 4_audio's recordings, the effects', the matrix's, STRING's, CHAOS's and DRUMS', and
-# the four engines' levels, Appendix H's effects, speaker and tail (needs numpy)
+# the four engines' levels, Appendix H's effects, speaker and tail, Appendix M.5's reverb (needs numpy)
 if python3 -c 'import numpy' 2>/dev/null; then
     echo "== audio_check"
     python3 "$HERE/audio_check.py" "$OUT/4_audio" || status=1
@@ -43,5 +43,7 @@ if python3 -c 'import numpy' 2>/dev/null; then
     python3 "$HERE/level_check.py" "$OUT/19_together" || status=1
     echo "== extras_check"
     python3 "$HERE/extras_check.py" "$OUT/21_extras" || status=1
+    echo "== reverb_check"
+    python3 "$HERE/reverb_check.py" "$OUT/28_reverb" || status=1
 fi
 exit $status

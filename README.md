@@ -45,8 +45,8 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > intro you can fly, the OSC FUNCTION and SETTINGS pages, HOME2 and HOME3, one scale for slots 1–3, two colours a
 > slot, the drums' black and white keys and per-drum functions, the shared clock and long PLAY) were made after the
 > last test on hardware, and GLO4
-> MIDI has not been tried on one yet. Appendix M's GLO5 SYNC (MIDI clock, CC, Program Change, tap tempo) and the
-> screensaver are new and untried on hardware. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
+> MIDI has not been tried on one yet. Appendix M's GLO5 SYNC (MIDI clock, CC, Program Change, tap tempo), FX6
+> REVERB and the screensaver are new and untried on hardware. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from a FRACTAL that still had fixed factory presets:** the first start draws every preset again, your
 > saved ones too.
@@ -91,9 +91,12 @@ in the middle. It stays until you press a button or a key, which starts the synt
   same channels. MIDI clock, CCs and Program Change are on **GLO5 SYNC**.
 * **Tap tempo**: on GLO1 or GLO5, tap **SEQ** in time; two taps set TEMPO, up to five are averaged.
 * **Screensaver**: **OCT- and OCT+ together**, or 10 minutes with nothing touched while nothing plays (no sequence,
-  ARP, note or LATCH). It plays a very sparse tune on the slots' presets as they are (notes from each slot's SEQ
-  window, in GLO1's scale; a soft drum hit now and then) while a Julia set drifts and breathes with the sound. Any
-  key, button or knob ends it, the page it was on comes back, and that press does nothing else. MIDI still plays.
+  ARP, note or LATCH). It plays a very sparse tune (notes from each slot's SEQ window, in GLO1's scale; a drum now
+  and then) on strange sounds drawn for it: long swells and tails, oscillators in RING, PM and FEED, CHAOS and STRING,
+  deep modulation, delay and a big reverb. A Julia set drifts and breathes with the sound. It starts **muted**:
+  **PLAY** turns the sound on and off again (PLAY lit green while it is on). **Any other key**, button or knob ends
+  it: the page it was on comes back, the slots' own sounds come back as they were (edited or not), and a sequence
+  that was playing plays again. That press does nothing else.
 
 ## The screen and the knobs
 
@@ -113,7 +116,7 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 | ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE; ARP STRUM: STRUM, STROKE, CHORD, RING | ARP on/off |
 | SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM) | (none: PLAY starts and stops the sequence) |
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
-| FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP | FX1–FX3: that effect on/off (elsewhere: those three) |
+| FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP, FX6 REVERB | FX1–FX3: that effect on/off (elsewhere: those three) |
 | SEL | the oscillators' pages, OSC1 FUNCTION, OSC1 SETTINGS … OSC4 SETTINGS (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
 | ENV | ENV1 AMP, ENV2 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | ENV2 on/off |
 | LFO | LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS: RATE, SYNC, RETRIG, PHASE | that LFO on/off |
@@ -247,6 +250,9 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 * **FX5 COMP**: AMOUNT (0: off; up to a −30 dB threshold at 8:1, half the loss made back), ATTACK (0.1–50 ms),
   RELEASE (20 ms–1 s), MIX (parallel compression). Its page draws the level curve and the gain now. The slot's
   chain: voices → filter → DRIVE → DIST → COMP → chorus → delay → LEVEL and PAN.
+* **FX6 REVERB**: one reverb shared by every slot. **SEND** is the edited slot's (0: none; taken after its LEVEL and
+  PAN; the matrix and CC 91 can move it), **SIZE** (0.3–6 s, how long the tail takes to fall 60 dB) and **TONE**
+  (dark to bright) are the reverb's own, for every slot. Its page draws the tail and the four slots' sends.
 * **ENV1** shapes the level, **ENV2** is free for the matrix.
 * **MATRIX** (EDIT's page): 8 rows, each SOURCE → DEST × DEPTH. Sources: ENV1, ENV2, LFO1, LFO2, ARP, SEQ1, SEQ2, VEL, KEY,
   PRESS (key pressure), RAND. Destinations: almost every value, the windows' ZOOM, X, Y, MORPH and DETAIL among them,
@@ -309,7 +315,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   loads preset 1–32 on that channel's slot (and, with CC on IN + OUT, a preset loaded with PRESET sends its Program
   Change). **TEMPO** as on GLO1 (tap SEQ here too).
 * **CCs received** (on a slot's channel): 64 sustain pedal, 1 mod wheel (the matrix's **WHEEL** source), 74 CUTOFF,
-  71 RESO, 7 LEVEL, 10 PAN, 5 GLIDE, 73 ATTACK, 75 DECAY, 72 RELEASE, 76 LFO1 RATE, 77 LFO2 RATE, 92 DELAY MIX, 93
+  71 RESO, 7 LEVEL, 10 PAN, 5 GLIDE, 73 ATTACK, 75 DECAY, 72 RELEASE, 76 LFO1 RATE, 77 LFO2 RATE, 91 REVERB SEND, 92 DELAY MIX, 93
   CHORUS MIX, 94 DIST AMOUNT; 20–23 the four knobs of the page shown (the edited slot); 102–117 OSC1–OSC4's ZOOM, X,
   Y and MORPH (slots 1–3). A CC sets the value at that place in its range. With **IN + OUT**, turning a value of that
   map (not 20–23) sends its CC on the slot's channel.
@@ -319,8 +325,8 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 | | | | |
 | --- | --- | --- | --- |
-| ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/glo3_colours.png) | ![](docs/img/glo4_midi.png) |
-| ![](docs/img/glo5_send.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) | ![](docs/img/saver_b.png) |
+| ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/fx6_reverb.png) | ![](docs/img/glo3_colours.png) |
+| ![](docs/img/glo4_midi.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) | ![](docs/img/saver_b.png) |
 
 ## Presets
 
@@ -352,8 +358,8 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | Presets | 32 per slot, in 8 store objects per slot of 4 presets (objects 2–33; object 0 the settings, 1 the platform's panel) |
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
-The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX5,
-OSC1 FUNCTION … OSC4 SETTINGS, ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MATRIX, GLO1–GLO5 (35; DRUMS
+The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX6,
+OSC1 FUNCTION … OSC4 SETTINGS, ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MATRIX, GLO1–GLO5 (36; DRUMS
 skips the ones it doesn't have).
 
 ## Troubleshooting
