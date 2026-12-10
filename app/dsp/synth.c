@@ -11,6 +11,11 @@ const char *const SYN_DIV_NAME[SYN_NDIV] = {"4 BAR", "2 BAR", "1 BAR", "1/2", "1
                                            "1/16T", "1/32"};
 const float SYN_DIV_BEATS[SYN_NDIV] = {16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 0.6666667f, 0.5f, 0.3333333f, 0.25f,
                                        0.1666667f, 0.125f};
+/* (Appendix S) the LFOs' divisions: three longer than SYN_DIV's and one shorter, beats (4 a bar) */
+const char *const SYN_LDIV_NAME[SYN_NLDIV] = {"32 BAR", "16 BAR", "8 BAR", "4 BAR", "2 BAR", "1 BAR", "1/2", "1/4",
+                                             "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32", "1/64"};
+const float SYN_LDIV_BEATS[SYN_NLDIV] = {128.0f, 64.0f, 32.0f, 16.0f, 8.0f, 4.0f, 2.0f, 1.0f, 0.6666667f, 0.5f,
+                                         0.3333333f, 0.25f, 0.1666667f, 0.125f, 0.0625f};
 const char *const SYN_LFO_DEST_NAME[LFO_NDEST] = {"PITCH", "FILTER", "AMP", "WARP"};
 const char *const SYN_ARP_MODE_NAME[ARP_NMODE] = {"OFF", "ON", "LATCH"};
 const char *const SYN_KEYS_NAME[KEYS_NMODE] = {"TRANSPOSE", "PLAY"};
@@ -1600,7 +1605,7 @@ void synth_defaults(syn_params_t *p)
         p->lfo_hz[i] = 2.0f;
         p->lfo_phase[i] = 0.0f;
         p->lfo_sync[i] = 0;
-        p->lfo_div[i] = 4;
+        p->lfo_div[i] = 4 + SYN_LDIV_OLD;   /* (1/4) */
         p->lfo_retrig[i] = RT_FREE;
         p->lfo_on[i] = 1;
     }
@@ -1960,7 +1965,7 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
     /* the LFOs move on */
     for (k = 0; k < SYN_NLFO; k++) {
         rate = p->lfo_sync[k] ? f_clamp(syn_clk.bpm, 30.0f, 300.0f) / 60.0f /
-                                    SYN_DIV_BEATS[p->lfo_div[k] < 0 ? 0 : p->lfo_div[k] % SYN_NDIV]
+                                    SYN_LDIV_BEATS[p->lfo_div[k] < 0 ? 0 : p->lfo_div[k] % SYN_NLDIV]
                               : p->lfo_hz[k];
         rate = f_clamp(rate * f_exp2(sm[LFO_MDRATE[k]]), 0.0f, 200.0f);   /* (Appendix N: to 100 Hz,
                                                                                          and the matrix's push) */

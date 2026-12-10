@@ -15,8 +15,10 @@ plays the FUNCTION you choose for it:
   walks the period-doubling road from a clean tone into chaos.
 
 Each oscillator after the first can be mixed in, or RING-modulate, phase-modulate (PM) or FEED the one before it: a
-SQUARE feeding a STRING bows it, a SINE feeding CHAOS forces the orbit. The factory sounds are drawn at random on
-the first run (slot 2's mostly lead with a string, slot 3's with chaos). **Slot 4 is DRUMS**: eight
+SQUARE feeding a STRING bows it, a SINE feeding CHAOS forces the orbit. The factory sounds are named for what they
+are: slot 1 traditional instruments (piano, organs, guitars, flute, brass, strings, bells), slot 2 classic
+synthesizer sounds (hoover, supersaw, acid, reese and wobble basses, sync lead, PWM pad, bell arpeggio), slot 3
+strange ones built on the fractals and attractors with many modulators. **Slot 4 is DRUMS**: eight
 synthesized drums, each with its own shape and colour controls, and an 8-track step sequencer whose tracks can be
 programmed, drawn from a fractal window or spread evenly (Euclidean).
 
@@ -47,14 +49,17 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > last test on hardware, and GLO4
 > MIDI has not been tried on one yet. Appendix M's GLO5 SYNC (MIDI clock, CC, Program Change, tap tempo), FX6
 > REVERB and the screensaver are new and untried on hardware. Appendix O's LFO3 window, the LFO pages' knob order,
-> SAVE going back to HOME and GLO2's meters are newer still, and Appendix P's SysEx (the SAVE page's SYSEX places,
-> dumps received), the web editor and librarian and the SEQ page's knob order newest of all: none of these has been
-> tried on hardware yet. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
+> SAVE going back to HOME and GLO2's meters are newer still. Appendices P and Q's SysEx, web editor and librarian
+> and Program Change were tried on the FM-1 and work; Appendix R's named factory presets and Appendix S (GLO6 SCOPE,
+> the drum sequence's random draw, the LFOs' longer SYNC RATEs, the key in the header) are the newest and have not
+> been tried on hardware yet. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
-> **Upgrading from a FRACTAL that still had fixed factory presets:** the first start draws every preset again, your
-> saved ones too.
-> Back up first with fm1-base's `tools/fm1_backup.py` if you want to keep them (the file can only be restored onto
-> the firmware that made it).
+> **Upgrading from an earlier FRACTAL:** the first start of this one writes the new named factory set over every
+> preset of every slot, **your saved ones too** (the drums' kits get new drawn sounds as well). Before you install,
+> keep them: in the web librarian press **Get all from FM-1**, then **Save library .syx**. After the update, **Open
+> .syx** there and send back the ones you want (open one in the editor and **Store** it into a free place), or
+> **Send all** to have your old set back. fm1-base's `tools/fm1_backup.py` also works, but its file only restores
+> onto the firmware that made it.
 
 ## Installing
 
@@ -105,7 +110,8 @@ in the middle. It stays until you press a button or a key, which starts the synt
 
 ## The screen and the knobs
 
-The header shows the edited slot and preset (`2·07 JULIA JAMS`, `*` while edited), the scale (not on DRUMS) and tempo, ▶ while the
+The header shows the edited slot and preset (`2·07 JULIA JAMS`, `*` while edited), the key in bold white while
+KEY LOCK is on (`C MAJOR`; nothing while it is off, and never on DRUMS) and the tempo, ▶ while the
 transport runs, and a dot per slot, lit in its colour while it sounds. Its second row names the page, or shows the
 value just turned, large.
 
@@ -119,14 +125,14 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 | HOME | HOME1 MAIN: LEVEL, PAN, OCTAVE, GLIDE; HOME2 LEVELS and HOME3 TUNING (the four oscillators); each with an oscilloscope of the sound | keys held: LATCH on; none held: LATCH off, every note off, transport stopped |
 | SAVE | SAVE: name the preset and pick where it goes; SAVE there writes and goes back to HOME | quick save over the slot's own preset (then HOME) |
 | ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE; ARP STRUM: STRUM, STROKE, CHORD, RING | ARP on/off |
-| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM) | (none: PLAY starts and stops the sequence) |
+| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM) | DRUMS' SEQ pages: a new drum sequence (again within 3 s: undo); elsewhere none (PLAY starts and stops the sequence) |
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
 | FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP, FX6 REVERB | FX1–FX3: that effect on/off (elsewhere: those three) |
 | SEL | the oscillators' pages, OSC1 FUNCTION, OSC1 SETTINGS … OSC4 SETTINGS (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
 | ENV | ENV1 AMP, ENV2 MOD, ENV3 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | (none: on while a matrix row uses it) |
 | LFO | LFO1, LFO2, LFO3 (each its window: FUNCTION, ZOOM, X, Y), each with its SETTINGS: RATE, SYNC, RETRIG, PHASE | (none: on while a matrix row uses it) |
 | EDIT | MATRIX (16 rows, 8 shown: ROW scrolls): ROW, SOURCE, DEST, DEPTH | matrix on/off |
-| GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: each slot's output on a meter, the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel; GLO5 SYNC: CLOCK, CC, PROGRAM, TEMPO | SCALE and KEY LOCK on/off |
+| GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: each slot's output on a meter, the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel; GLO5 SYNC: CLOCK, CC, PROGRAM, TEMPO; GLO6 SCOPE: CHANNELS, LISSAJOUS, TIME, GAIN | SCALE and KEY LOCK on/off |
 
 Buttons whose function is on in the edited slot are dimly lit (ENV and LFO: while a matrix row uses ENV2, ENV3 or an
 LFO). SAVE is lit while the slot has unsaved edits, REC while recording is armed.
@@ -139,6 +145,22 @@ sound (edits you haven't saved go).
 divisions. While the edited slot plays a note it triggers on a rising zero crossing and shows two cycles of it, so a
 held note stands still (the readout names the note and says TRIG RISE); otherwise it runs free at 1 ms a division
 (AUTO). The trace scales to the recent peak, shown in dB, and the last trace glows faintly behind the new one.
+
+**GLO6 SCOPE** shows the same oscilloscope, larger, and sets how every scope draws (the settings keep it):
+
+* **CHANNELS**: **L+R**, one trace of both channels mixed, or **L/R**, the left channel above in green and the right
+  below in amber, each in its own half.
+* **LISSAJOUS**: **ON** draws the left channel across and the right channel up, the right a quarter of the note's
+  period later (90 degrees), so a sine in both draws a circle, a stereo sound spreads into a shape, and a sound in
+  only one channel draws a line.
+* **TIME**: **AUTO** (two cycles of a held note, else 1 ms a division), **1 CYCLE** or **4 CYCLES** of the note, or a
+  fixed **0.5 MS**, **1 MS** or **2 MS** a division (still triggered by a held note). With LISSAJOUS it sets how long
+  a piece of the sound is drawn.
+* **GAIN**: **AUTO** scales the trace to the recent peak; **0 DB**, **+6 DB**, **+12 DB** or **+24 DB** fix it, so
+  you can see how loud one sound is against another.
+
+| ![](docs/img/scope_split.png) | ![](docs/img/scope_xy.png) |
+| --- | --- |
 
 ## The four oscillators (slots 1–3)
 
@@ -232,7 +254,8 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   note or the first. Its page's knobs are the oscillators': **K1 FUNCTION, K2 ZOOM, K3 X, K4 Y** (a long SEL edits
   MORPH, MORPH2, EDGE and DETAIL). Its SETTINGS page has RATE, SYNC, RETRIG and PHASE. RATE goes from **0.001 Hz to
   100 Hz**: below 0.1 Hz it shows the cycle's length instead (10 S up to 1000 S, about 17 minutes), and from about
-  20 Hz up an LFO starts to buzz in the sound. SYNC sets it to the tempo instead. A dot rides the curve. Route them in
+  20 Hz up an LFO starts to buzz in the sound. SYNC sets it to the tempo instead, from **32 BAR** (one cycle in 32
+  bars) to **1/64** (16 cycles a bar). A dot rides the curve. Route them in
   the MATRIX.
 * **CHAOS LFO**: the last function in an LFO's FUNCTION list (one step back from the first) is **CHAOS**, a Lorenz
   attractor. It never repeats: it circles one lobe, then jumps to the other at moments you can't predict, so it makes
@@ -312,6 +335,10 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   the first an accent; ROTATE shifts them) or any of the fractals and shapes, WEIER to NOISE (a window of its own,
   with its ZOOM and X: a hit where it rises above DENSITY, an accent well above it). The grid shows each track's
   function as R, E or F, the fractal tracks' curves behind their steps, and the playhead.
+* **A new drum sequence**: hold **SEQ** on SEQ SEQUENCE or SEQ DRUM. KICK and SNARE always play steadily, as EUCLID
+  or RECORD: the kick on every beat, or on 1 and 3 with a push before the next bar, the snare on the backbeat
+  (sometimes with a ghost note). Each other drum is left blank or gets EUCLID or a fractal with random settings (the
+  hats are seldom blank). STEPS, RATE, DENSITY, SWING and the kit's sounds stay. Hold SEQ again within 3 s to undo.
 * **Recording**: a white key always edits the picked drum's steps; on the REC page VALUE makes the last step pressed
   an accent. Armed while playing, the black keys record on the step playing. Editing a EUCLID or fractal track turns
   it into RECORD with the steps it was playing. A long REC clears every track.
@@ -359,13 +386,23 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 ## Presets
 
-* Each slot has **32 presets**, all drawn at random and named on the first run: one to four oscillators, the
-  effects now and then. Slot 2's mostly lead with STRING, slot 3's with CHAOS; slot 4's are the 16 kits' patterns
-  (twice) with drawn sounds. Save over any of them. Every sound of slots 1–3 has **VEL → AMP +50 %** on matrix row 1,
-  so it plays louder the harder you press. **The higher the number, the stranger**: presets 1–8 have a row or two of
-  modulation, then more rows from random sources to random destinations, deeper as the number grows, and from
-  17 on the oscillators more and more often act on each other (RING, PM, FEED); 25–32 are the wild ones. RANDOMIZE draws as strangely
-  as the preset it is on.
+* Each slot has **32 presets**. Slots 1–3's are **named sounds that sound like their names**: DEEP BASS plays two
+  octaves down with saws and a square through a low-pass filter, BELL ARP has the arpeggiator on and a bell that
+  decays fast to a low sustain and rings on after you let go, the church and jazz organs ignore velocity, the pads
+  swell in slowly.
+
+  ![](docs/img/named_deep_bass.png)
+
+  | Slot 1: traditional | Slot 2: classic synth | Slot 3: weird and wonderful |
+  | --- | --- | --- |
+  | GRAND PIANO, ELECTRIC PIANO, CHURCH ORGAN, JAZZ ORGAN, NYLON GUITAR, ACOUSTIC GUITAR, CONCERT HARP, FLUTE, CLARINET, OBOE, TRUMPET, FRENCH HORN, BRASS SECTION, STRING ENSEMBLE, SOLO CELLO, PIZZICATO, CHOIR AAHS, MUSIC BOX, VIBRAPHONE, MARIMBA, CELESTA, HARPSICHORD, ACCORDION, HARMONICA, FINGER BASS, UPRIGHT BASS, PAN FLUTE, TENOR SAX, KALIMBA, TUBULAR BELLS, STEEL DRUMS, SITAR | HOOVER BASS, TRANCE SUPERSAW, ACID BASS, REESE BASS, WOBBLE BASS, FAT LADDER BASS, SYNC LEAD, PWM PAD, POLY BRASS, CHIPTUNE ARP, STRING MACHINE, FM BELL, BELL ARP, FM BASS, SYNTH PLUCK, GATED PAD, HOUSE ORGAN, RAVE STAB, SUB BASS, DEEP BASS, LASER ZAP, PORTAMENTO LEAD, JUMP BRASS, SWEEP PAD, TAPE FLUTE, BERLIN SEQUENCE, SPACE ARP, SYN TOM, SINE WHISTLE, UNISON LEAD, ACID SEQUENCE, FUNK CLAV | MANDELBROT CHOIR, JULIA DRIFT, BURNING SHIP, STRANGE ORBIT, CHAOS ENGINE, CANTOR STAIRCASE, RING MOD ROBOT, METAL RAIN, GLASS INSECTS, BROKEN RADIO, BITCRUSH GLITCH, TIDAL PAD, WARP DRIVE, FEEDBACK LOOP, FRACTAL SEQUENCE, WHALE SONG, ALIEN TALK, BOWED METAL, BLANCMANGE, WEIERSTRASS WIND, ROSSLER BELLS, GRANULAR DUST, DRUNK ARP, SPECTRAL SHIMMER, GRAVITY WELL, CLOCKWORK, DEEP SPACE, MUTANT BASS, BEE SWARM, HAUNTED MUSICBOX, FRACTAL STORM, INFINITE ZOOM |
+
+  The ones named ARP have the arpeggiator on (hold a chord), and so do METAL RAIN, GLASS INSECTS and GRANULAR DUST,
+  whose grains are arpeggios; the ones named SEQUENCE, and CLOCKWORK, have the sequencer on (press PLAY). Slot 3's
+  have four to nine matrix rows each, from all three LFOs, ENV2, ENV3, RAND, KEY, PRESS (aftertouch) and the mod
+  wheel, so try them with the wheel and pressing harder. Slot 4's are the 16 kits' patterns (twice) with drawn
+  sounds. Save over any of them. Every sound of slots 1–3 has **VEL → AMP** on matrix row 1 (+50 % unless the
+  sound wants less), so it plays louder the harder you press.
 * **SAVE** opens the SAVE page: K1 the preset to write, K2 the cursor, K3 the letter, K4 space/delete (16 letters).
   SAVE there writes and goes back to HOME; any other button leaves. A **long SAVE** saves over the slot's own preset at once.
 * **SysEx out**: on the SAVE page turn K1 past preset 32 to **SX SND** (this sound, under the name on the page),
@@ -376,11 +413,14 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   (SAVE lit, nothing stored until you save); presets from SX SLOT or SX ALL go back into their own places, stored.
   A preset only goes into its own kind of slot (a DRUMS one into slot 4).
 * **RANDOMIZE** (a long SEL on a SEL, HOME2, HOME3 or EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
-  recorded steps alone. A second long SEL within 3 s undoes it.
+  recorded steps alone. A second long SEL within 3 s undoes it. It draws as strangely as the preset's place: on
+  presets 1–8 a row or two of modulation, then more rows from random sources to random destinations, deeper as the
+  number grows, and from 17 on oscillators acting on each other (RING, PM, FEED); 25–32 wild.
 * **New sounds, same names**: ENV + GLO, then PLAY. Every preset of every slot gets a new random sound under the
-  name it had, **your saved ones too** (back them up first).
-* **New presets**: hold SAVE while powering on, then press SAVE. Every preset of every slot is drawn again with new
-  names, **your saved ones too**.
+  name it had, **your saved ones too** (back them up first). Their ARP and SEQ are drawn too, always with **4, 8, 16
+  or 32 steps**, never a number between.
+* **Factory presets back**: hold SAVE while powering on, then press SAVE. Slots 1–3 get the named sounds again and
+  the drums new drawn sounds, **your saved ones too**.
 * **Backup**: SX ALL (or the librarian's Save library) keeps every preset in one .syx file; every preset and setting
   to a file and back over USB with fm1-base's `tools/fm1_backup.py`.
 
@@ -402,14 +442,26 @@ then go to http://localhost:8000, press **Connect FM-1** and allow MIDI with Sys
   mouse, and the oscillators' tuning, the 16 matrix rows, the 32 steps and the drums' 8 × 32 grid and per-drum values
   are tables. Cards marked EVERY SLOT are the globals. With **live** on, each change is heard as you make it; with
   **follow** on, the page reads the slot back every 1.5 s, so knobs turned on the FM-1 show too. **Get sound**,
-  **Send sound**, **Store** (into a preset on the FM-1), and **Save .syx** / **Open .syx** for a single sound.
+  **Send sound**, **Store** with **INTO n** (the preset on the FM-1 to store into), and **Save .syx** / **Open .syx**
+  for a single sound.
+* **Picking presets**: the **SLOT** buttons pick the slot to edit and **PRESET** lists its 32 presets by name;
+  picking one sends a Program Change (GLO5 PROGRAM on 128 or SLOT) and the FM-1 loads it. It works the other way too:
+  turn PRESET (or ALGO) on the FM-1 and the editor follows, as it does a Program Change from anywhere else.
+* **Randomize** draws a new sound for the slot on the FM-1 (as a long SEL) and **Undo** takes it back within 3 s.
+* **Playing from the computer**: a bar along the bottom of the page has **PLAY** (the slot's sequence: it turns into
+  **STOP** while that runs), **PLAY ALL** (every slot's sequence from step 1 together, as GLO + PLAY), **STOP ALL**, **LATCH** and **KEY
+  LOCK** (lit when on, as on the FM-1), **OCT − / OCT +** and **VEL**, over a three-octave keyboard to click or drag
+  along. The computer keyboard plays too: Z S X D C V G B H N J M is the lower octave, Q 2 W 3 E R 5 T 6 Y 7 U I 9 O
+  0 P the upper. On slot 4 the keyboard becomes **eight drum pads** (KICK .. FRACTAL).
 * **Librarian**: all 128 names; **Get all from FM-1** reads every preset; drag presets to swap them (within the same
-  kind of slot), save the library as one .syx file or open one, send back the changed presets or all of them, or
-  open one in the editor (double-click).
+  kind of slot), save the library as one .syx file or open one, send back the changed presets (**Send changed**) or
+  all of them (**Send all**), or open one in the editor (double-click or **Edit selected**). Keep a library file of
+  your own sounds before a firmware update that remakes the factory presets.
 
 | | | |
 | --- | --- | --- |
 | ![](docs/img/web_editor.png) | ![](docs/img/web_drums.png) | ![](docs/img/web_library.png) |
+| BELL ARP in the editor, with the transport and keyboard | A DRUMS kit, with the pads | The librarian (from the host harness, which keeps preset 17 INIT) |
 
 ![](docs/img/save_sysex.png)
 
@@ -434,7 +486,7 @@ wants to write their own tools.
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
 The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX6,
-OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, LFO3 SETTINGS, MATRIX, GLO1–GLO5 (39; DRUMS
+OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, LFO3 SETTINGS, MATRIX, GLO1–GLO6 (40; DRUMS
 skips the ones it doesn't have).
 
 ## Troubleshooting
@@ -502,7 +554,8 @@ firmware.
 | --- | --- |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, and the fm1-base contract (a unity build) |
 | `app/params.[ch]` | The parameter registry: every value by stable ID, its range, format and modulation |
-| `app/presets.[ch]` | The stored preset, banks, INIT, the factory names and the random draw |
+| `app/presets.[ch]` | The stored preset, banks, INIT, the random draw and its names |
+| `app/factory.c` | Slots 1–3's 96 named factory sounds, each a recipe of changes from INIT |
 | `app/dsp/fractal.[ch]` | The functions (fractals, shapes, ETCHSKETCH, the STRING and CHAOS pictures) and the window model |
 | `app/dsp/synth.[ch]` | Voices with four oscillators (tables, strings, the Rössler attractor) and the drums, mip-mapped tables, envelopes, filters, LFOs, clock, ARP/SEQ, the drums' sequencer, matrix, chorus, delay |
 | `app/dsp/music.[ch]` | Scales, quantising, the arpeggiator's orders, the sequencer's degrees and gates |

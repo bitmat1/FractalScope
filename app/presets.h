@@ -14,7 +14,10 @@
 #define PRE_NAME 18                      /* room for a name in the stored preset (padded with 0) */
 #define PRE_NAME_MAX 16                  /* a name's characters at most: uppercase A-Z 0-9 space - ! ? . ' & + */
 #define PRE_MAGIC 0x31505246u            /* "FRP1" (little-endian, as stored) */
-#define PRE_VERSION 11u                  /* 11 (Appendix O): as 10, LFO3 a window, kept in val[] at its IDs (312-316,
+#define PRE_VERSION 12u                  /* 12 (Appendix S): as 11, the LFOs' SYNC RATEs (P_LDIV, P_L2DIV, P_L3DIV) on
+                                            SYN_LDIV's 15 steps, 32 BAR .. 1/64: an older preset's are moved 3 on
+                                            (pre_ldiv: pre_v11, pre_v10, pre_from_frb3, pre_from_v4).
+                                            11 (Appendix O): as 10, LFO3 a window, kept in val[] at its IDs (312-316,
                                             321-324: pre_view_put), its PHASE at 325; a version-10 preset's LFO3
                                             SHAPE becomes its FUNCTION (pre_v10).
                                             10 (Appendix N, FRB4): room for 326 values (ENV3 in v1's IDs 6, 12, 13,
@@ -102,6 +105,7 @@ int pre_v5(preset_t *p);                 /* a version-5 preset made version 11 i
 int pre_v6(preset_t *p);                 /* a version-6 preset made version 11 in place (1), or not one (0) */
 int pre_v7(preset_t *p);                 /* a version-7 preset made version 11 in place (1), or not one (0) */
 int pre_v8(preset_t *p);                 /* a version-8 preset made version 11 in place (1), or not one (0) */
+int pre_v11(preset_t *p);                /* (Appendix S) a version-11 preset made version 12 in place (1), or not one */
 int pre_v10(preset_t *p);                /* (Appendix O) a version-10 preset made version 11 in place (1), or not one */
 #define DF_OLD_GROOVE 1                  /* a DRUMS track's FUNCTION before Appendix K: GROOVE (the SEQ window's) */
 #define DF_OLD_EUCLID 2

@@ -195,11 +195,14 @@ typedef struct {
     sk_keep_t sk[NSLOTS][SET_NSK];       /* (Appendix J) each slot's last drawing on each window (an older object
                                           * ends before it: none kept) */
     uint8_t col[NSLOTS][2];              /* (Appendix K) each slot's COLOUR1 and COLOUR2 (older: its theme's) */
+    uint8_t scope[4];                    /* (Appendix S) GLO6 SCOPE: CHANNELS, LISSAJOUS, TIME, GAIN (older: none,
+                                            all 0) */
 } fz_settings_t;
 #define SET_HEAD ((uint32_t)__builtin_offsetof(fz_settings_t, g))
 #define SET_SK ((uint32_t)__builtin_offsetof(fz_settings_t, sk))
 #define SET_COL ((uint32_t)__builtin_offsetof(fz_settings_t, col))
-#define SET_SIZE ((uint32_t)(SET_COL + 2u * NSLOTS))   /* (the bytes written: none of the padding after col) */
+#define SET_SCO ((uint32_t)__builtin_offsetof(fz_settings_t, scope))   /* (Appendix K's objects end here) */
+#define SET_SIZE ((uint32_t)(SET_SCO + 4u))   /* (the bytes written: none of the padding after scope) */
 #define SET_GEN 4u                       /* 4 (Appendix M.5): FX6's SIZE and TONE at IDs 231 and 232 (reset).
                                             3 (Appendix M): GLO5 SYNC's IDs hold CLOCK, CC and PROGRAM (before:
                                             Appendix F's layer levels, reset to their defaults as an older object loads).
@@ -220,6 +223,15 @@ typedef struct {
 
 static uint8_t theme_x[NSLOTS];          /* slots 2..'s colours (section 8.1) */
 static uint8_t slot_col[NSLOTS][2];      /* (Appendix K) COL32 indexes: COLOUR1, COLOUR2 (the settings store them) */
+/* (Appendix S) GLO6 SCOPE's settings (the settings store them): CHANNELS L+R or L/R (each its own half and colour),
+ * LISSAJOUS (L across, R a quarter of the note's period later up), TIME (AUTO: 2 cycles of a held note, else 1 ms a
+ * division; cycles; ms a division) and GAIN (AUTO: the recent peak fills it; or fixed) */
+enum { SC_CHAN, SC_XY, SC_TIME, SC_GAIN };
+static uint8_t sc_set[4];
+static const uint8_t SC_N[4] = {2, 2, 6, 5};
+static const char *const SC_LIST[4][6] = {{"L+R", "L/R"}, {"OFF", "ON"},
+                                          {"AUTO", "1 CYCLE", "4 CYCLES", "0.5 MS", "1 MS", "2 MS"},
+                                          {"AUTO", "0 DB", "+6 DB", "+12 DB", "+24 DB"}};
 static uint8_t banks_made;               /* the first run wrote the 16 banks */
 static uint8_t migrated;                 /* slot 1 holds the FRC1 sound, not saved as a preset yet */
 static uint8_t first_run;                /* no banks: app_ui_init makes them */
@@ -327,8 +339,11 @@ static void settings_load(void)
                 __builtin_memcpy(sk_keep[i], u.s.sk[i], sizeof u.s.sk[i]);
         if (u.s.gen < 2u)                /* (GLO1's SCALE and ROOT: slot 1's, once its preset is loaded) */
             gscale_from = 1;
-        else if (u.s.size >= SET_SIZE && u.s.nparam == SET_NG)
+        else if (u.s.size >= SET_SCO && u.s.nparam == SET_NG)
             __builtin_memcpy(slot_col, u.s.col, sizeof slot_col);
+        if (u.s.size >= SET_SIZE && u.s.nparam == SET_NG)   /* (Appendix S) */
+            for (i = 0; i < 4; i++)
+                sc_set[i] = (uint8_t)(u.s.scope[i] < SC_N[i] ? u.s.scope[i] : 0);
     } else if (n > (int)V1_HEAD && u.v.magic == V1_MAGIC && n == (int)u.v.size && u.v.nparam >= 1 &&
                u.v.nparam <= NPARAM && u.v.size >= V1_HEAD + 2u * u.v.nparam) {
         static const uint8_t V1V[4] = {V_OSC, V_LFO, V_ARP, V_SEQ};
@@ -375,6 +390,7 @@ static int settings_save(void)
     for (i = 0; i < NSLOTS; i++)
         __builtin_memcpy(st.sk[i], sk_keep[i], sizeof st.sk[i]);
     __builtin_memcpy(st.col, slot_col, sizeof slot_col);
+    __builtin_memcpy(st.scope, sc_set, sizeof st.scope);
     for (i = 0; i < SET_NG; i++)
         st.g[i] = (int16_t)(REG[i].scope == SC_GLOBAL ? glob[i] : 0);
     return plat_store_save(OBJ_SETTINGS, &st, st.size);
@@ -420,10 +436,11 @@ static void pre_init_eng(preset_t *p, int e)   /* INIT for engine e */
     pre_seal(p);
 }
 
-/* The factory set (Appendix H): every preset of every slot drawn, from a seed (each remake a new one). Slots 1-3:
- * the FRACTAL engine's random draw, OSC1 a STRING in most of slot 2's and a CHAOS in most of slot 3's; DRUMS: the 16
- * kits' patterns (twice), each with its sounds drawn. Each a name of two words. */
-#define FAC_GEN 2                        /* banks_made: the factory set's generation (2: Appendix H's) */
+/* The factory set: slots 1-3 (Appendix R) 96 named sounds, each made by its recipe (factory.c); DRUMS (Appendix H):
+ * the 16 kits' patterns (twice), each with its sounds drawn, from a seed (each remake a new one). ENV + GLO, then
+ * PLAY (Appendix N.5) draws slots 1-3 at random instead: the FRACTAL engine's draw, OSC1 a STRING in most of slot 2's
+ * and a CHAOS in most of slot 3's, under the names they had */
+#define FAC_GEN 3                        /* banks_made: the factory set's generation (2: Appendix H's; 3: R's named) */
 static uint32_t fac_seed = 0x2F6B1D35u;  /* the set's draws (a new one each power-on and remake; the harness: this) */
 
 /* DRUMS' factory kits (presets 1..16; 17..32 INIT). Each track: its steps ('.' off, 'x' a hit, 'X' an accent), or
@@ -551,7 +568,11 @@ static void drm_factory(preset_t *p, int n)   /* DRUMS' preset n (0..31) as its 
     pre_seal(p);
 }
 
-static void slot_factory(preset_t *p, int g, int n)   /* slot g's preset n (0..31) in the factory set */
+static void fac_named(preset_t *p, int g, int n);   /* (factory.c) slot g's preset n as its recipe makes it */
+
+/* slot g's preset n (0..31) in the factory set: slots 1-3 (Appendix R) the named sounds (factory.c), or (drawn: ENV +
+ * GLO, then PLAY) a random draw */
+static void slot_factory(preset_t *p, int g, int n, int drawn)
 {
     uint32_t rng = f_hash(fac_seed ^ ((uint32_t)g * 0x9E3779B9u) ^ ((uint32_t)(n + 1) * 0x85EBCA6Bu));
     if (!rng)
@@ -574,6 +595,10 @@ static void slot_factory(preset_t *p, int g, int n)   /* slot g's preset n (0..3
             return;
         }
 #endif
+        if (!drawn) {                    /* (Appendix R) the named sound */
+            fac_named(p, g, n);
+            return;
+        }
         pre_randomize(p, &rng, 0, n % NPRESETS * 100 / (NPRESETS - 1));   /* (Appendix N.7: 1-8 plain .. 25-32 wild) */
         if (g == 1 && rng_range(&rng, 0, 99) < 60)
             pre_random_func(p, PW_OSC, FR_STRING, &rng);
@@ -622,7 +647,8 @@ static int bank_read(int g, int b)
     }
     for (i = 0; i < PRE_PER_BANK; i++) {
         if (ok)
-            pre_v10(&BK->p[i]);          /* (Appendix O: LFO3 a window; not a version-10 preset: nothing) */
+            pre_v10(&BK->p[i]) || pre_v11(&BK->p[i]);   /* (Appendix O: LFO3 a window; S: the LFOs' SYNC RATEs;
+                                                           neither: nothing) */
         if (!ok || !pre_ok(&BK->p[i]) || pre_engine(&BK->p[i]) != eng(g))
             pre_init_eng(&BK->p[i], eng(g));
     }
@@ -683,7 +709,7 @@ static void slot_banks_make(int g, uint32_t mask, int keep_names)
 #endif
             for (i = 0; i < PRE_PER_BANK; i++) {
                 int n = b * PRE_PER_BANK + i;
-                slot_factory(&BK->p[i], g, n);
+                slot_factory(&BK->p[i], g, n, keep_names);
                 if (keep_names) {        /* (Appendix N.5) new sounds under the names they had */
                     char nm[PRE_NAME + 1];
                     __builtin_memcpy(nm, pre_names[g * NPRESETS + n], PRE_NAME);
@@ -841,6 +867,7 @@ static void rec_publish(const slot_t *sl)   /* the steps into the sequencer (sin
 static int iround(float x) { return (int)(x + (x < 0.0f ? -0.5f : 0.5f)); }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+#include "factory.c"                     /* (Appendix R) the named factory presets: needs clampi */
 
 /* DRUMS' pattern (section 8.6): 8 tracks x 32 steps of 2 bits (0 off, 1 hit, 2 accent), the 64 bytes of rec[] */
 static int drum_get(const slot_t *sl, int tr, int i)
@@ -1528,7 +1555,7 @@ enum { PG_HOME, PG_MIX1, PG_MIX2,                                               
        PG_ENV1, PG_ENV2, PG_ENV3, PG_LFO1, PG_LFO1_SET, PG_LFO2, PG_LFO2_SET,
        PG_LFO3, PG_LFO3_SET,             /* (Appendix N: ENV3, LFO3; N.6: ENV4 and LFO4 gone; O: LFO3 a window) */
        PG_MTX,                                                                           /* (EDIT) */
-       PG_GLO1, PG_GLO2, PG_GLO3, PG_GLO4, PG_GLO5, NPAGE };
+       PG_GLO1, PG_GLO2, PG_GLO3, PG_GLO4, PG_GLO5, PG_GLO6, NPAGE };   /* (Appendix S: GLO6 SCOPE) */
 /* a control: >= 0 a registry value; < 0 one of these */
 enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its name is the page's soon[] */
        C_ZOOM = -3, C_X = -4, C_Y = -5, C_FUNC = -6, C_MORPH = -7, C_DETAIL = -8, C_EDGE = -9, C_MORPH2 = -10,
@@ -1540,7 +1567,9 @@ enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its 
        C_OSC = -24, C_OMODE = -25,       /* MIX2 (Appendix G): the oscillator it edits; that one's MODE */
        C_SLEV0 = -26, C_SLEV3 = -29,     /* GLO2 SLOTS (Appendix H): slot 1's .. slot 4's LEVEL (its HOME's) */
        C_GSLOT = -30, C_COL1 = -31, C_COL2 = -32,     /* GLO3 (Appendix K): the slot coloured; its two colours */
-       C_DK3 = -33, C_DK4 = -34 };       /* DRUMS SEQ DRUM (Appendix K): ZOOM or HITS; X or ROTATE (page_ctl) */
+       C_DK3 = -33, C_DK4 = -34,         /* DRUMS SEQ DRUM (Appendix K): ZOOM or HITS; X or ROTATE (page_ctl) */
+       C_SC0 = -35, C_SC3 = -38 };       /* GLO6 SCOPE (Appendix S): sc_set[C_SC0 - c] */
+#define IS_SCO(c) ((c) <= C_SC0 && (c) >= C_SC3)
 #define IS_WIN(c) ((c) <= C_ZOOM && (c) >= C_MORPH2)
 #define IS_SV(c) ((c) <= C_SV_SLOT && (c) >= C_SV_SPC)
 #define IS_MTX(c) ((c) <= C_MROW && (c) >= C_MDEP)
@@ -1606,6 +1635,8 @@ static const page_t PG[NPAGE] = {
     [PG_GLO4] = {"GLO4", "MIDI", B_GLO, -1, {P_MCH1, P_MCH2, P_MCH3, P_MCHD}, {0}},
     /* Appendix M: MIDI clock, CC, Program Change, and the tempo again (SEQ taps it here and on GLO1) */
     [PG_GLO5] = {"GLO5", "SYNC", B_GLO, -1, {P_MCLK, P_MCC, P_MPC, P_TEMPO}, {0}},
+    /* Appendix S: the oscilloscope's own settings, over a larger scope */
+    [PG_GLO6] = {"GLO6", "SCOPE", B_GLO, -1, {C_SC0, C_SC0 - 1, C_SC0 - 2, C_SC3}, {0}},
 };
 /* DRUMS' own pages (section 8.6): the kit (each track's values: TRACK picks it, as the last pad played does), the
  * sequencer's grid over the GROOVE window, its settings, and REC (a step of the track) */
@@ -1623,7 +1654,7 @@ static const page_t *pgp(int p);         /* page p as the edited slot's engine h
 static const struct { uint8_t button, first, n; } GROUP[] = {
     {B_HOME, PG_HOME, 3}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 3}, {B_SEQ, PG_SEQ, 2}, {B_REC, PG_REC, 1},
     {B_FX, PG_FX1, 6}, {B_SEL, PG_EDIT1, 8}, {B_ENV, PG_ENV1, 3}, {B_LFO, PG_LFO1, 6}, {B_EDIT, PG_MTX, 1},
-    {B_GLO, PG_GLO1, 5},
+    {B_GLO, PG_GLO1, 6},
 };
 #define NGROUP ((int)(sizeof GROUP / sizeof GROUP[0]))
 static const char *const BTN_NAME[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
@@ -1684,6 +1715,7 @@ static struct {
     uint8_t sv_slot, sv_cur;             /* the SAVE page: the preset written to (1..64), the cursor (0..17) */
     char sv_name[PRE_NAME + 1];          /* ... and the name, padded with spaces */
     uint32_t rnd_at;                     /* RANDOMIZE's time (0: no undo) */
+    uint32_t drnd_at;                    /* (Appendix S) the drum sequence's random draw's time (0: no undo) */
     uint8_t mini[64 * 40];               /* a 2-D function's overview, for the minimap */
     int16_t mini_func, mini_morph, mini_morph2;
     uint8_t mrow;                        /* the MATRIX page's row (0..15) */
@@ -1712,7 +1744,8 @@ static struct {
     int16_t ext_shown;                   /* the followed tempo as the header last showed it */
     float ext_applied;                   /* ... as the slots last took it (FX2's SYNC time) */
 } fu;
-static int16_t scope_buf[SCOPE_N];       /* the tap: (L + R) / 2 at 16 bits, written by the render */
+static int16_t scope_l[SCOPE_N], scope_r[SCOPE_N];   /* the tap: L and R at 16 bits (Appendix S; before: (L + R) /
+                                                       2), written by the render */
 static volatile uint32_t scope_w;        /* samples written to it so far (the render's only; the screen reads) */
 static volatile int8_t midi_ch[NSLOTS] = {0, 1, 2, 9};   /* GLO4 MIDI: each slot's channel, 0-based, -1 off (the main
                                                          * loop's; the render reads) */
@@ -1956,6 +1989,10 @@ static const char *ctl_name(int i)
     case C_GSLOT: return "SLOT";
     case C_COL1: return "COLOUR1";
     case C_COL2: return "COLOUR2";
+    case C_SC0: return "CHANNELS";
+    case C_SC0 - 1: return "LISSAJOUS";
+    case C_SC0 - 2: return "TIME";
+    case C_SC3: return "GAIN";
     case C_SLEV0: return "SLOT 1";
     case C_SLEV0 - 1: return "SLOT 2";
     case C_SLEV0 - 2: return "SLOT 3";
@@ -2103,6 +2140,12 @@ static void ctl_value(int i, char *o)
     case C_COL1:
     case C_COL2:
         t_cat(o, COL32[slot_col[fu.gslot][c == C_COL2] % NCOL].name);
+        break;
+    case C_SC0:
+    case C_SC0 - 1:
+    case C_SC0 - 2:
+    case C_SC3:
+        t_cat(o, SC_LIST[C_SC0 - c][sc_set[C_SC0 - c] % SC_N[C_SC0 - c]]);
         break;
     case C_SLEV0:
     case C_SLEV0 - 1:
@@ -2614,6 +2657,15 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
         fu.redraw |= RD_ALL;
         return;
     }
+    if (IS_SCO(c)) {                     /* GLO6 SCOPE (Appendix S): a list each, not wrapping */
+        int k = C_SC0 - c, x = clampi(sc_set[k] + d, 0, SC_N[k] - 1);
+        if (x != sc_set[k]) {
+            sc_set[k] = (uint8_t)x;
+            settings_touch();
+            fu.redraw |= RD_ALL;
+        }
+        return;
+    }
     if (c == C_COL1 || c == C_COL2) {
         uint8_t *k = &slot_col[fu.gslot][c == C_COL2];
         *k = (uint8_t)(((*k + d) % NCOL + NCOL) % NCOL);
@@ -2876,7 +2928,7 @@ static void slot_loaded(int si)          /* a slot's working copy replaced: into
     }
     slot_apply(&slot[si]);
     synth_event(si, EV_ARP_CLEAR, 0, 0);
-    fu.rnd_at = 0;
+    fu.rnd_at = fu.drnd_at = 0;
     fu.redraw |= RD_ALL;
 }
 
@@ -2953,6 +3005,111 @@ static void randomize(void)              /* long SEL on the SEL and EDIT pages (
     slot_loaded(ed_slot);
     fu.rnd_at = now ? now : 1;
     app_say("RANDOMIZED", "HOLD SEL: UNDO");
+    fu.msg_until = now + UNDO_MS;
+}
+
+/* (Appendix S) EUCLID's HITS (P_DDENS0) for h of n steps, as drum_hits shares them out with the sequence's DENSITY;
+ * -1: that DENSITY can't give h */
+static int drum_euclid_for(const slot_t *sl, int h, int n)
+{
+    int x = (h * 100 + n / 2) / n - (pv(sl, P_SDENS) - 50), k = clampi(x + pv(sl, P_SDENS) - 50, 0, 100);
+    return x >= 0 && x <= 100 && (k * n + 50) / 100 == h ? x : -1;
+}
+
+/* (Appendix S) a long SEQ on DRUMS' SEQ pages: a new drum sequence, the same STEPS, RATE, DENSITY and SWING. KICK and
+ * SNARE always play steadily, as EUCLID or RECORD: the kick on every beat (4 steps) or on 1 and 3 with a push, the
+ * snare on the backbeat (with a ghost note now and then). Each other track is blank (RECORD, no steps) or EUCLID or a
+ * fractal with random settings; the hats are seldom blank. Another long SEQ within 3 s: undone */
+static void drum_seq_random(void)
+{
+    static const uint8_t BLANK[SYN_TRACKS] = {0, 0, 50, 15, 55, 60, 50, 50};   /* % blank, by track */
+    uint32_t now = plat_ms(), *r = &rng_state;
+    int n = drum_steps(ES), tr, i, v;
+    if (fu.drnd_at && now - fu.drnd_at < UNDO_MS && undo_slot == ed_slot) {
+        pre_to_slot(&pre_undo, ES);
+        ES->dirty = undo_dirty;
+        slot_loaded(ed_slot);
+        app_say("DRUM SEQUENCE", "UNDONE");
+        return;
+    }
+    slot_to_pre(ES, &pre_undo);
+    undo_dirty = ES->dirty;
+    undo_slot = ed_slot;
+    fu.rnd_at = 0;
+#ifndef PLAT_HOST
+    rng_state ^= plat_ticks24();
+#endif
+    if (!rng_state)
+        rng_state = 0x2545F491u;
+    for (tr = 0; tr < SYN_TRACKS; tr++) {
+        for (i = 0; i < SYN_MAX_STEPS; i++)
+            drum_put(ES, tr, i, 0);
+        pset(ES, P_DROT0 + tr, 0);
+        pset(ES, P_DFUNC0 + tr, DF_RECORD);
+    }
+    /* KICK: EUCLID on the beats (if DENSITY lets it), or RECORD: the beats, 1 and 3 with a push, or the beats and
+     * the last 16th */
+    v = rng_range(r, 0, 3);
+    if (v == 0 && n >= 4 && (i = drum_euclid_for(ES, n / 4, n)) >= 0) {
+        pset(ES, P_DFUNC0, DF_EUCLID);
+        pset(ES, P_DDENS0, i);
+    } else {
+        for (i = 0; i < n; i++) {
+            int b = i % 16;
+            if (b % 4 == 0 && (v != 2 || b % 8 == 0))
+                drum_put(ES, 0, i, i == 0 ? 2 : 1);
+            else if ((v == 2 && b == 10) || (v == 3 && b == 14))
+                drum_put(ES, 0, i, 1);
+        }
+        if (n < 4)
+            drum_put(ES, 0, 0, 2);
+    }
+    /* SNARE: EUCLID an eighth of the steps, 4 on (the backbeat), or RECORD: the backbeat, a ghost now and then */
+    v = rng_range(r, 0, 2);
+    if (v == 0 && n >= 8 && (i = drum_euclid_for(ES, n / 8, n)) >= 0) {
+        pset(ES, P_DFUNC0 + 1, DF_EUCLID);
+        pset(ES, P_DDENS0 + 1, i);
+        pset(ES, P_DROT0 + 1, 4);
+    } else {
+        for (i = 0; i < n; i++) {
+            int b = i % 16;
+            if (b == 4 || b == 12)
+                drum_put(ES, 1, i, 2);
+            else if (v == 2 && (b == 7 || b == 15) && rng_range(r, 0, 1))
+                drum_put(ES, 1, i, 1);
+        }
+        if (n < 8)
+            drum_put(ES, 1, n / 2, 2);
+    }
+    for (tr = 2; tr < SYN_TRACKS; tr++) {   /* the others */
+        int k = rng_range(r, 0, 99);
+        if (k < BLANK[tr])
+            continue;                    /* (RECORD, no steps) */
+        if (rng_range(r, 0, 1)) {        /* EUCLID: 1 in 8 .. 3 in 4 of the steps, anywhere */
+            int h = clampi(n * rng_range(r, 12, 75) / 100, 1, n), x = drum_euclid_for(ES, h, n);
+            pset(ES, P_DFUNC0 + tr, DF_EUCLID);
+            pset(ES, P_DDENS0 + tr, x >= 0 ? x : clampi(h * 100 / n, 0, 100));
+            pset(ES, P_DROT0 + tr, rng_range(r, 0, n - 1));
+        } else {                         /* a fractal, a random window */
+            pset(ES, P_DFUNC0 + tr, DF_FRAC0 + rng_range(r, 0, DF_N - DF_FRAC0 - 1));
+            pset(ES, P_DDENS0 + tr, rng_range(r, 0, 100));
+            pset(ES, P_DX0 + tr, rng_range(r, 0, 127));
+        }
+    }
+    drum_publish(ES);
+    for (v = 0, tr = 2; tr < SYN_TRACKS; tr++)   /* (none of them heard: the closed hat on the offbeats) */
+        for (i = 0; i < n; i++)
+            v |= syn_drum[tr][i];
+    if (!v && n >= 4) {
+        for (i = 2; i < n; i += 4)
+            drum_put(ES, 3, i, 1);
+        pset(ES, P_DFUNC0 + 3, DF_RECORD);
+    }
+    for (tr = 0; tr < SYN_TRACKS; tr++)
+        param_changed(P_DFUNC0 + tr);
+    drum_changed();
+    fu.drnd_at = now ? now : 1;
+    app_say("DRUM SEQUENCE", "HOLD SEQ: UNDO");
     fu.msg_until = now + UNDO_MS;
 }
 
@@ -3419,7 +3576,7 @@ static int frx_take(int s, int n)         /* the preset in pre_tmp, for slot s: 
         return SXE_FRAME;
     if (p->version > PRE_VERSION)
         return SXE_VERSION;
-    pre_v10(p);                          /* (a version-10 preset: LFO3 made a window) */
+    pre_v10(p) || pre_v11(p);            /* (a version-10 preset: LFO3 made a window; 11: S's SYNC RATEs) */
     if (!pre_ok(p))
         return p->version == PRE_VERSION ? SXE_FRAME : SXE_VERSION;
     if (pre_engine(p) != eng(s))
@@ -3894,6 +4051,9 @@ static void long_press(int b)
             app_say("SCALE + KEY LOCK", on ? "ON" : "OFF");
         }
         break;
+    case B_SEQ:                          /* (Appendix S: only on DRUMS' SEQ pages, has_long) */
+        drum_seq_random();
+        break;
     case B_SEL:                          /* (only on the SEL, EDIT and window pages: has_long) */
         if (win_page(p))
             edit_window();
@@ -3931,8 +4091,10 @@ static int has_long(int b)
 {
     if (b == B_PLAY)                     /* (Appendix L) acts at the press, and held: every sequence from step 1 */
         return 1;
-    return !acts_on_press(b) && b != B_SEQ && b != B_ENV && b != B_LFO &&   /* (Appendix H: SEQ has no long press;
-                                                                          N.5: nor ENV and LFO, always on) */
+    if (b == B_SEQ)                      /* (Appendix S) on DRUMS' SEQ pages: a new drum sequence */
+        return eng(ed_slot) == ENG_DRUMS && (fu.page == PG_SEQ || fu.page == PG_SEQ_SET);
+    return !acts_on_press(b) && b != B_ENV && b != B_LFO &&   /* (Appendix H: SEQ had no long press; N.5: nor ENV
+                                                                 and LFO, always on) */
            (b != B_SEL || is_opage(fu.page) || is_edit(fu.page) || win_page(fu.page));
 }
 
@@ -4571,54 +4733,98 @@ static void draw_off_tag(void)           /* "ARP OFF: HOLD ARP", where the page'
     cv_text(5, MAIN_H - 17, &FONT_S, t, C_WHITE);
 }
 
-/* The scope (section 6.8): the tap's last SCOPE_N samples. With a note sounding in the edited slot, 2 of its periods
+/* The scope (section 6.8): the tap's last SCOPE_N samples, copied at 8 bits scaled to their peak (the second half
+ * draws the first's copy). TIME (Appendix S, GLO6) AUTO: with a note sounding in the edited slot, 2 of its periods
  * from a rising zero crossing (the steepest in the last period that leaves room for them), so a held note stands
- * still; otherwise 8 ms (1 ms a division), free running. A min/max line per column, scaled to the recent peak. */
+ * still; otherwise 8 ms (1 ms a division), free running. 1 or 4 CYCLES as AUTO's 2; 0.5, 1 or 2 ms a division,
+ * still triggered by a note. A min/max line per column, scaled to the recent peak (GAIN AUTO) or fixed. CHANNELS
+ * L+R: one trace of (L + R) / 2; L/R: L above in green, R below in amber. LISSAJOUS: L across, R up a quarter of the
+ * note's period later (90 degrees: a sine draws a circle, mono a diagonal no longer) */
+#define SC_TRACE2 RGB(255, 196, 96)      /* (Appendix S) R's trace and halo */
+#define SC_GLOW2 RGB(110, 76, 26)
 static void draw_scope(int32_t top, int32_t h)
 {
-    static int16_t b[SCOPE_N];           /* (static: the second half draws the first's copy, main_halves) */
+    static int8_t b[2][SCOPE_N];         /* L and R, oldest first, 127 the copy's peak */
+    static float bfs, span;              /* the copy's peak (full scale 1); the samples drawn */
     static uint32_t start;
-    static float span;
+    static int32_t dly, cyc;             /* LISSAJOUS: R's samples later than L's; the periods drawn (0: none) */
+    static const float SC_MS[6] = {0.0f, 0.0f, 0.0f, 0.5f, 1.0f, 2.0f};   /* TIME's ms a division */
+    static const float SC_G[5] = {1.0f, 1.0f, 2.0f, 4.0f, 16.0f};         /* GAIN's */
     volatile syn_status_t *st = &syn_st[ed_slot];
-    const int32_t mid = top + h / 2, amp = h / 2 - 2;
+    const int xy = sc_set[SC_XY], two = sc_set[SC_CHAN] == 1 && !xy, tm = sc_set[SC_TIME] % 6;
+    const int32_t x0 = SC_X0, x1 = SC_X1, wd = x1 - x0, bot = top + h - 1, mid = top + h / 2;
     uint32_t w = scope_w, i, sounding = st->notes[0] | st->notes[1] | st->notes[2] | st->notes[3];
-    float pk = 0.0f, g;
-    int note = st->last_note, x, moved = 0;
+    int note = st->last_note, x, moved = 0, t;
+    float pk = 0.0f, disp;
     if (!cv_pass2) {
-        for (i = 0; i < SCOPE_N; i++)    /* oldest first */
-            b[i] = scope_buf[(w + i) & (SCOPE_N - 1u)];
-        start = SCOPE_N - 353u;          /* (8 ms: 1 ms a division) */
-        span = 352.8f;
+        int32_t m = 64;                  /* (the copy's peak: at least 1/512 of full scale) */
+        float q, per = note >= 0 ? SYN_SR / (440.0f * f_exp2((float)(note - 69) * (1.0f / 12.0f))) : 0.0f, sp;
+        for (i = 0; i < SCOPE_N; i++) {
+            int32_t a = scope_l[i], c = scope_r[i];
+            a = a < 0 ? -a : a;
+            c = c < 0 ? -c : c;
+            m = a > m ? a : m;
+            m = c > m ? c : m;
+        }
+        q = 127.0f / (float)m;
+        for (i = 0; i < SCOPE_N; i++) {  /* (oldest first; the render may write on meanwhile: clamped) */
+            uint32_t j = (w + i) & (SCOPE_N - 1u);
+            b[0][i] = (int8_t)clampi(iround((float)scope_l[j] * q), -127, 127);
+            b[1][i] = (int8_t)clampi(iround((float)scope_r[j] * q), -127, 127);
+        }
+        bfs = (float)m * (1.0f / 32768.0f);
+        cyc = 0;
+        if (tm >= 3) {
+            sp = SYN_SR * SC_MS[tm] * 0.008f;
+        } else if (sounding && per >= 8.0f) {
+            cyc = tm == 1 ? 1 : tm == 2 ? 4 : 2;
+            while (cyc > 1 && per * (float)cyc > (float)(SCOPE_N - 8u))
+                cyc--;
+            sp = per * (float)cyc;
+        } else {
+            sp = 352.8f;                 /* (8 ms: 1 ms a division) */
+        }
+        if (sp > (float)(SCOPE_N - 8u))
+            sp = (float)(SCOPE_N - 8u);
+        start = SCOPE_N - 1u - (uint32_t)sp;
+        span = sp;
         fu.scope_trig = 0;
-    }
-    if (!cv_pass2 && sounding && note >= 0) {
-        float per = SYN_SR / (440.0f * f_exp2((float)(note - 69) * (1.0f / 12.0f)));
-        float sp = per * 2.0f > (float)(SCOPE_N - 8u) ? per : per * 2.0f;
-        if (per >= 8.0f && sp <= (float)(SCOPE_N - 8u)) {
+        if (sounding && note >= 0 && per >= 8.0f) {
             int32_t last = (int32_t)(SCOPE_N - 4u) - (int32_t)sp, first = last - (int32_t)per, k, best = -1, slope = 0;
-            for (k = last; k >= first && k >= 1; k--)
-                if (b[k - 1] < 0 && b[k] >= 0 && b[k + 3] - b[k - 1] > slope) {
-                    slope = b[k + 3] - b[k - 1];
+            for (k = last; k >= first && k >= 1; k--) {
+                int32_t a = b[0][k - 1] + (two || xy ? b[0][k - 1] : b[1][k - 1]);
+                int32_t c = b[0][k] + (two || xy ? b[0][k] : b[1][k]);
+                int32_t e = b[0][k + 3] + (two || xy ? b[0][k + 3] : b[1][k + 3]);
+                if (a < 0 && c >= 0 && e - a > slope) {
+                    slope = e - a;
                     best = k;
                 }
+            }
             if (best >= 0) {
                 start = (uint32_t)best;
-                span = sp;
                 fu.scope_trig = 1;
             }
         }
+        if (!fu.scope_trig)
+            cyc = 0;
+        dly = xy ? (int32_t)((per >= 8.0f ? per : SYN_SR / 440.0f) * 0.25f + 0.5f) : 0;
+        if ((int32_t)start < dly)
+            start = (uint32_t)dly;
     }
     for (i = start; i < start + (uint32_t)span && i < SCOPE_N; i++) {
-        float a = (float)(b[i] < 0 ? -b[i] : b[i]) * (1.0f / 32768.0f);
-        pk = a > pk ? a : pk;
+        int32_t a = two || xy ? (b[0][i] < 0 ? -b[0][i] : b[0][i]) : (b[0][i] + b[1][i]) / 2;
+        int32_t c = two || xy ? (b[1][i] < 0 ? -b[1][i] : b[1][i]) : 0;
+        a = a < 0 ? -a : a;
+        a = c > a ? c : a;
+        pk = (float)a > pk ? (float)a : pk;
     }
+    pk *= bfs * (1.0f / 127.0f);
     if (!cv_pass2)
         fu.scope_pk = pk > fu.scope_pk ? pk : fu.scope_pk * 0.95f + pk * 0.05f;
-    g = (float)amp / ((fu.scope_pk > 1.0f / 64.0f ? fu.scope_pk : 1.0f / 64.0f) * 32768.0f);
+    disp = sc_set[SC_GAIN] ? 1.0f / SC_G[sc_set[SC_GAIN] % 5] : (fu.scope_pk > 1.0f / 64.0f ? fu.scope_pk : 1.0f / 64.0f);
     /* (Appendix J) drawn as an oscilloscope: a dark green screen with a graticule (8 x 4 divisions, the centre axes
      * ticked in fifths), the last trace as a faint afterglow, a phosphor trace with a halo, and its readouts */
     {
-        const int32_t x0 = SC_X0, x1 = SC_X1, wd = x1 - x0, bot = top + h - 1;
         static int16_t ghost[240];       /* (the trace before: pass 2 draws pass 1's copy) */
         int16_t ya[240], yb[240];
         int32_t d;
@@ -4640,57 +4846,107 @@ static void draw_scope(int32_t top, int32_t h)
             cv_rect(x0 + d * wd / 40, mid - (d % 5 ? 1 : 2), 1, d % 5 ? 3 : 5, SC_AXIS);
         for (d = 0; d <= 20; d++)
             cv_rect(x0 + wd / 2 - (d % 5 ? 1 : 2), top + d * (h - 1) / 20, d % 5 ? 3 : 5, 1, SC_AXIS);
-        for (x = x0; x < x1; x++) {      /* the afterglow: the last trace, faint */
-            int32_t gy = ghost[x];
-            if (gy > top && gy < bot)
-                cv_rect(x, gy, 1, 2, SC_GHOST);
-        }
-        for (x = x0; x < x1; x++) {
-            uint32_t a = start + (uint32_t)((float)(x - x0) * span / (float)wd);
-            uint32_t e = start + (uint32_t)((float)(x - x0 + 1) * span / (float)wd);
-            int32_t lo = 32767, hi = -32768, y0, y1;
-            if (e >= SCOPE_N)
-                e = SCOPE_N - 1u;
-            for (i = a; i <= e; i++) {   /* (to the next column's first sample: the line joins) */
-                lo = b[i] < lo ? b[i] : lo;
-                hi = b[i] > hi ? b[i] : hi;
+        if (xy) {                        /* (Appendix S) LISSAJOUS: a line from sample to sample, its halo first */
+            const int32_t amp = h / 2 - 4, cx = x0 + wd / 2;
+            const float g = (float)amp * bfs / (127.0f * disp);
+            int pass;
+            for (pass = 0; pass < 2; pass++) {
+                int32_t px = 0, py = 0;
+                for (i = start; i < start + (uint32_t)span && i < SCOPE_N; i++) {
+                    int32_t lx = clampi(cx + (int32_t)((float)b[0][i] * g), x0 + 1, x1 - 2);
+                    int32_t ly = clampi(mid - (int32_t)((float)b[1][i - (uint32_t)dly] * g), top + 1, bot - 1);
+                    if (i > start) {
+                        if (pass)
+                            cv_line(px, py, lx, ly, SC_TRACE);
+                        else {
+                            cv_line(px - 1, py, lx - 1, ly, SC_GLOW);
+                            cv_line(px + 1, py, lx + 1, ly, SC_GLOW);
+                            cv_line(px, py - 1, lx, ly - 1, SC_GLOW);
+                            cv_line(px, py + 1, lx, ly + 1, SC_GLOW);
+                        }
+                    }
+                    px = lx;
+                    py = ly;
+                }
             }
-            y0 = clampi(mid - (int32_t)((float)hi * g), top + 1, bot - 1);
-            y1 = clampi(mid - (int32_t)((float)lo * g), top + 1, bot - 1);
-            ya[x] = (int16_t)y0;
-            yb[x] = (int16_t)y1;
-            cv_rect(x - 1, y0 - 1, 3, y1 - y0 + 3, SC_GLOW);   /* the halo */
+            if (!cv_pass2)
+                fu.scope_diff = 0;
         }
-        for (x = x0; x < x1; x++) {      /* the trace */
-            int32_t y0 = ya[x], y1 = yb[x];
-            cv_rect(x, y0, 1, y1 - y0 + 1, SC_TRACE);
-            if (!cv_pass2) {
-                moved += (y0 + y1) / 2 - fu.scope_y[x] < 0 ? fu.scope_y[x] - (y0 + y1) / 2 : (y0 + y1) / 2 - fu.scope_y[x];
-                fu.scope_y[x] = (int16_t)((y0 + y1) / 2);
+        for (t = 0; !xy && t < 1 + two; t++) {
+            const int32_t tmid = two ? top + h / 4 + t * (h / 2) : mid, tamp = two ? h / 4 - 2 : h / 2 - 2;
+            const int32_t ttop = two ? top + t * (h / 2) : top, tbot = two ? ttop + h / 2 - 1 : bot;
+            const float g = (float)tamp * bfs / (127.0f * disp);
+            if (two && t)                /* the halves' line */
+                for (x = x0; x < x1; x += 3)
+                    cv_pset(x, ttop, SC_AXIS);
+            if (!t)
+                for (x = x0; x < x1; x++) {   /* the afterglow: the last trace, faint */
+                    int32_t gy = ghost[x];
+                    if (gy > ttop && gy < tbot)
+                        cv_rect(x, gy, 1, 2, SC_GHOST);
+                }
+            for (x = x0; x < x1; x++) {
+                uint32_t a = start + (uint32_t)((float)(x - x0) * span / (float)wd);
+                uint32_t e = start + (uint32_t)((float)(x - x0 + 1) * span / (float)wd);
+                int32_t lo = 32767, hi = -32768, y0, y1;
+                if (e >= SCOPE_N)
+                    e = SCOPE_N - 1u;
+                for (i = a; i <= e; i++) {   /* (to the next column's first sample: the line joins) */
+                    int32_t v = two ? b[t][i] : (b[0][i] + b[1][i]) / 2;
+                    lo = v < lo ? v : lo;
+                    hi = v > hi ? v : hi;
+                }
+                y0 = clampi(tmid - (int32_t)((float)hi * g), ttop + 1, tbot - 1);
+                y1 = clampi(tmid - (int32_t)((float)lo * g), ttop + 1, tbot - 1);
+                ya[x] = (int16_t)y0;
+                yb[x] = (int16_t)y1;
+                cv_rect(x - 1, y0 - 1, 3, y1 - y0 + 3, t ? SC_GLOW2 : SC_GLOW);   /* the halo */
             }
+            for (x = x0; x < x1; x++) {  /* the trace */
+                int32_t y0 = ya[x], y1 = yb[x];
+                cv_rect(x, y0, 1, y1 - y0 + 1, t ? SC_TRACE2 : SC_TRACE);
+                if (!cv_pass2 && !t) {
+                    moved += (y0 + y1) / 2 - fu.scope_y[x] < 0 ? fu.scope_y[x] - (y0 + y1) / 2 : (y0 + y1) / 2 - fu.scope_y[x];
+                    fu.scope_y[x] = (int16_t)((y0 + y1) / 2);
+                }
+            }
+            if (!cv_pass2 && !t)
+                fu.scope_diff = (int16_t)(moved * 10 / wd);
         }
-        if (!cv_pass2)
-            fu.scope_diff = (int16_t)(moved * 10 / wd);
-        {                                /* the readouts: channel, time base, trigger, the peak */
-            char t[24], u[12];
+        {                                /* the readouts: channels, time base, trigger, the peak */
+            char s[24], u[12];
             float db = 20.0f * f_log2(fu.scope_pk > 1e-4f ? fu.scope_pk : 1e-4f) * 0.30103f;
-            cv_text(x0 + 3, top + 1, &FONT_XS, "CH1 L+R", SC_TEXT);
-            t[0] = 0;
-            if (fu.scope_trig) {
-                note_text(note, u);
-                t_cat(t, u);
-                t_cat(t, " 2 CYCLES");
+            if (xy) {
+                cv_text(x0 + 3, top + 1, &FONT_XS, "X L  Y R +90 DEG", SC_TEXT);
+            } else if (two) {
+                cv_text(x0 + 3, top + 1, &FONT_XS, "CH1 L", SC_TRACE);
+                cv_text(x0 + 3, top + h / 2 + 1, &FONT_XS, "CH2 R", SC_TRACE2);
             } else {
-                t_cat(t, "1 MS/DIV");
+                cv_text(x0 + 3, top + 1, &FONT_XS, "CH1 L+R", SC_TEXT);
             }
-            cv_text(x1 - 3 - text_w(&FONT_XS, t), top + 1, &FONT_XS, t, SC_TEXT);
+            s[0] = 0;
+            if (cyc) {
+                note_text(note, u);
+                t_cat(s, u);
+                t_cat(s, " ");
+                t_int(u, cyc);
+                t_cat(s, u);
+                t_cat(s, cyc == 1 ? " CYCLE" : " CYCLES");
+            } else {
+                if (tm >= 3)
+                    t_fix(s, SC_MS[tm], tm == 3 ? 1 : 0, 0);
+                else
+                    t_cat(s, "1");
+                t_cat(s, " MS/DIV");
+            }
+            cv_text(x1 - 3 - text_w(&FONT_XS, s), top + 1, &FONT_XS, s, SC_TEXT);
             cv_text(x0 + 3, bot - 12, &FONT_XS, fu.scope_trig ? "TRIG RISE" : "AUTO", fu.scope_trig ? SC_TRACE : SC_TEXT);
-            t[0] = 0;
-            t_cat(t, "PK ");
+            s[0] = 0;
+            t_cat(s, "PK ");
             t_int(u, (int32_t)(db - 0.5f));
-            t_cat(t, u);
-            t_cat(t, " DB");
-            cv_text(x1 - 3 - text_w(&FONT_XS, t), bot - 12, &FONT_XS, t, SC_TEXT);
+            t_cat(s, u);
+            t_cat(s, " DB");
+            cv_text(x1 - 3 - text_w(&FONT_XS, s), bot - 12, &FONT_XS, s, SC_TEXT);
         }
     }
 }
@@ -5267,18 +5523,20 @@ static void draw_top(void)
             cv_rect(xr - 7 + i, 6 + i, 1, 10 - 2 * i, C_WHITE);
         xr -= 11;
     }
-    t[0] = 0;
-    if (eng(ed_slot) != ENG_DRUMS) {     /* (Appendix K: the drums have no scale) */
+    tempo_text(u);
+    w = text_w(&FONT_XS, u);
+    cv_text(xr - w, 6, &FONT_XS, u, C_WHITE);
+    xr -= w + 8;
+    /* (Appendix S) the key, bold and white, while KEY LOCK is on; off: not shown (the drums have no scale) */
+    if (eng(ed_slot) != ENG_DRUMS && pv(ES, P_KLOCK)) {
+        t[0] = 0;
         t_cat(t, NOTE_NAME[pv(ES, P_ROOT)]);
         t_cat(t, " ");
         t_cat(t, SCALE_NAME[pv(ES, P_SCALE)]);
-        t_cat(t, "  ");
+        w = text_w(&FONT_B, t);
+        cv_text(xr - w, 3, &FONT_B, t, C_WHITE);
+        xr -= w + 8;
     }
-    tempo_text(u);
-    t_cat(t, u);
-    w = text_w(&FONT_XS, t);
-    cv_text(xr - w, 6, &FONT_XS, t, pv(ES, P_SCALE_ON) || eng(ed_slot) == ENG_DRUMS ? C_WHITE : C_GRAY);
-    xr -= w + 8;
     /* the left: slot, preset number and name, "*" if edited (PRESET turning: the preset it will load, dim) */
     {
         int n = fu.pre_pending ? fu.pre_target : ES->preset, dirty = ES->dirty && !fu.pre_pending;
@@ -5560,7 +5818,7 @@ static void draw_main_area(void)
         if (fu.remake) {                 /* SAVE held at power-on */
             text_centre(20, &FONT_M, "REMAKE PRESETS", C_HI);
             text_centre(52, &FONT_B, "ALL 32 OF EVERY SLOT", C_WHITE);
-            text_centre(74, &FONT_S, "NEW SOUNDS: SAVED ONES GO TOO", C_GRAY);
+            text_centre(74, &FONT_S, "THE FACTORY SET: SAVED ONES GO", C_GRAY);   /* (Appendix R) */
             text_centre(108, &FONT_B, "PRESS SAVE TO REMAKE", C_AMB);
             text_centre(130, &FONT_S, "ANY OTHER BUTTON: KEEP THEM", C_GRAY);
             break;
@@ -5589,6 +5847,7 @@ static void draw_main_area(void)
     case PG_GLO3: draw_glo3(); break;
     case PG_GLO4: draw_midi(); break;
     case PG_GLO5: draw_sync(); break;
+    case PG_GLO6: draw_scope(4, MAIN_H - 8); break;   /* (Appendix S) the scope, larger */
     case PG_EDIT1:
     case PG_EDIT2:
     case PG_EDIT3:
@@ -5886,10 +6145,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     rnd_t0 = t0;
     midi_in();
     synth_render(lr, n, (float)master_q12 * (1.0f / 4096.0f) * 8300000.0f);
-    {                                    /* the scope's tap (section 6.8): (L + R) / 2, 24 bits to 16 */
+    {                                    /* the scope's tap (section 6.8): L and R, 24 bits to 16 */
         uint32_t i, w = scope_w;
-        for (i = 0; i < n; i++)
-            scope_buf[(w + i) & (SCOPE_N - 1u)] = (int16_t)((lr[2u * i] >> 9) + (lr[2u * i + 1u] >> 9));
+        for (i = 0; i < n; i++) {
+            int32_t l = lr[2u * i] >> 8, r = lr[2u * i + 1u] >> 8;
+            scope_l[(w + i) & (SCOPE_N - 1u)] = (int16_t)(l > 32767 ? 32767 : l < -32767 ? -32767 : l);
+            scope_r[(w + i) & (SCOPE_N - 1u)] = (int16_t)(r > 32767 ? 32767 : r < -32767 ? -32767 : r);
+        }
         scope_w = w + n;
     }
     if (sv_mute || sv_gain < 1.0f) {     /* (M.7) the screensaver's mute: a 10 ms ramp, after the scope's tap */
@@ -5937,7 +6199,7 @@ static void load_all(void)               /* the settings, the names and the slot
         for (b = 0; b < NBANKS; b++)     /* the missing banks' names now, as first_run_make will write them */
             if (bank_miss[s] >> b & 1u)
                 for (i = 0; i < PRE_PER_BANK; i++) {
-                    slot_factory(&pre_tmp, s, b * PRE_PER_BANK + i);
+                    slot_factory(&pre_tmp, s, b * PRE_PER_BANK + i, 0);
                     __builtin_memcpy(pre_names[s * NPRESETS + b * PRE_PER_BANK + i], pre_tmp.name, PRE_NAME);
                 }
     }
@@ -5946,7 +6208,7 @@ static void load_all(void)               /* the settings, the names and the slot
         if (s == 0 && migrated)
             continue;
         if (bank_miss[s] >> ((n - 1) / PRE_PER_BANK) & 1u) {   /* (its bank made later: the factory's now) */
-            slot_factory(&pre_tmp, s, n - 1);
+            slot_factory(&pre_tmp, s, n - 1, 0);
             pre_to_slot(&pre_tmp, &slot[s]);
             slot[s].preset = (uint8_t)n;
             slot[s].dirty = 0;
@@ -6014,8 +6276,8 @@ static void first_run_make(void)         /* the missing banks (Appendix F): abou
     settings_save();
 }
 
-/* SAVE held at power-on, then SAVE (Appendix H): every preset of every slot made again, a new random set (the
- * saved ones go too). The slots that weren't edited load their new sound */
+/* SAVE held at power-on, then SAVE (Appendix H): every preset of every slot made again (Appendix R: slots 1-3 the
+ * named sounds, the drums a new draw; the saved ones go too). The slots that weren't edited load their new sound */
 static void factory_remake(void)
 {
     int s;
@@ -6024,7 +6286,7 @@ static void factory_remake(void)
 #else
     fac_seed = f_hash(fac_seed);
 #endif
-    making_screen("NEW SOUNDS IN EVERY SLOT");
+    making_screen("THE FACTORY SET IN EVERY SLOT");
     for (s = 0; s < NSLOTS; s++)
         slot_banks_make(s, (1u << NBANKS) - 1u, 0);
     banks_made = FAC_GEN;
@@ -6503,7 +6765,8 @@ static void saver_frame(uint32_t now)    /* the picture: a Julia set breathing w
         uint32_t i, w = scope_w;
         float pk = 0.0f, th, r;
         for (i = 0; i < 512u; i++) {     /* the level: the tap's peak over 12 ms */
-            float a = (float)scope_buf[(w - 1u - i) & (SCOPE_N - 1u)] * (1.0f / 16384.0f);
+            uint32_t j = (w - 1u - i) & (SCOPE_N - 1u);
+            float a = (float)(scope_l[j] + scope_r[j]) * (1.0f / 32768.0f);
             a = a < 0.0f ? -a : a;
             pk = a > pk ? a : pk;
         }
@@ -6719,7 +6982,8 @@ void app_frame(void)
         }
     }
     if ((is_lfo(v) || fu.page == PG_MTX || fu.page == PG_HOME || fu.page == PG_FX5 ||
-         fu.page == PG_GLO2 || fu.page == PG_GLO4 || fu.page == PG_GLO5 || fu.page == PG_MIX1 || fu.page == PG_MIX2 ||
+         fu.page == PG_GLO2 || fu.page == PG_GLO4 || fu.page == PG_GLO5 || fu.page == PG_GLO6 || fu.page == PG_MIX1 ||
+         fu.page == PG_MIX2 ||
          (fu.page >= PG_EDIT1 && fu.page <= PG_EDIT4 && eng(ed_slot) == ENG_DRUMS)) &&
         now - fu.last_anim >= 33u) {
         fu.last_anim = now;              /* the LFO's dot, the matrix's amounts, the scope, the string, the orbit, the
@@ -6816,7 +7080,9 @@ static uint32_t mark_slide, mark_refin, mark_full;
 
 int app_expect(const char *what, int *got)
 {
-    if (!strcmp(what, "page"))
+    if (!strncmp(what, "scset_", 6))     /* (Appendix S) scset_K: GLO6 SCOPE's setting K (CHANNELS .. GAIN) */
+        *got = sc_set[atoi(what + 6) & 3];
+    else if (!strcmp(what, "page"))
         *got = fu.page;
     else if (!strcmp(what, "dirty"))
         *got = ES->dirty;
@@ -6940,6 +7206,8 @@ int app_expect(const char *what, int *got)
         *got = syn_st[ed_slot].arp_held;
     else if (!strcmp(what, "scope_trig"))   /* the last trace stood on a note's period */
         *got = fu.scope_trig;
+    else if (!strcmp(what, "keylock_shown"))   /* (Appendix S) the header shows the key (KEY LOCK on, not DRUMS) */
+        *got = eng(ed_slot) != ENG_DRUMS && pv(ES, P_KLOCK);
     else if (!strcmp(what, "scope_diff"))   /* its movement since the frame before, tenths of a row */
         *got = fu.scope_diff;
     else if (!strcmp(what, "scope_pk"))     /* its scale: the recent peak, thousandths of full scale */
@@ -6965,8 +7233,61 @@ int app_expect(const char *what, int *got)
         *got = banks_made;
     else if (!strcmp(what, "name_init"))
         *got = name_is(ES->name, "INIT");
+    else if (!strcmp(what, "ldiv_v11")) {   /* (Appendix S) a version-11 preset's LFO SYNC RATEs 4, 10, 0 made
+                                               version 12: LFO1 x 10000 + LFO2 x 100 + LFO3 (1/4, 1/16T, 4 BAR) */
+        slot_to_pre(ES, &pre_tmp);
+        pre_tmp.val[P_LDIV] = 4;
+        pre_tmp.val[P_L2DIV] = 10;
+        pre_tmp.val[P_L3DIV] = 0;
+        pre_tmp.version = 11u;
+        pre_tmp.crc = pre_crc(&pre_tmp);
+        *got = pre_v11(&pre_tmp) && pre_ok(&pre_tmp)
+                   ? pre_tmp.val[P_LDIV] * 10000 + pre_tmp.val[P_L2DIV] * 100 + pre_tmp.val[P_L3DIV] : -1;
+    }
+    else if (!strcmp(what, "dseq_bad")) {   /* (Appendix S) of 200 draws of the DRUMS slot's sequence, those whose KICK
+                                               misses a step of 1 and 3 or whose SNARE misses the backbeat, or where
+                                               no other track plays; the slot as it was after */
+        int k, bad = 0, n = drum_steps(ES), i, tr;
+        preset_t keep;
+        slot_to_pre(ES, &keep);
+        for (k = 0; k < 200; k++) {
+            int others = 0;
+            fu.drnd_at = 0;
+            drum_seq_random();
+            for (i = 0; i < n; i += 8)
+                bad += !syn_drum[0][i] || !syn_drum[1][(i + 4) % n];
+            for (tr = 2; tr < SYN_TRACKS; tr++)
+                for (i = 0; i < n; i++)
+                    others += syn_drum[tr][i] != 0;
+            bad += !others;
+        }
+        pre_to_slot(&keep, ES);
+        slot_loaded(ed_slot);
+        *got = bad;
+    }
+    else if (!strcmp(what, "fac_bad")) {   /* (Appendix R) the recipes' tokens that don't read, all 96 made */
+        int g, n;
+        fac_bad = 0;
+        for (g = 0; g < 3; g++)
+            for (n = 0; n < NPRESETS; n++)
+                fac_named(&pre_tmp, g, n);
+        *got = fac_bad;
+    }
+    else if (!strcmp(what, "rnd_steps_bad")) {   /* (Appendix R) of 1000 random draws, ARP or SEQ STEPS not 4, 8,
+                                                     16 or 32 */
+        uint32_t r = 12345u;
+        int i, a, q;
+        *got = 0;
+        for (i = 0; i < 1000; i++) {
+            pre_init_eng(&pre_tmp, ENG_FRACTAL);
+            pre_randomize(&pre_tmp, &r, 0, i % 101);
+            a = pre_tmp.val[P_ASTEPS];
+            q = pre_tmp.val[P_SSTEPS];
+            *got += !(a == 4 || a == 8 || a == 16 || a == 32) || !(q == 4 || q == 8 || q == 16 || q == 32);
+        }
+    }
     else if (!strcmp(what, "name_fac1")) {   /* the name is slot 1's first factory preset's */
-        slot_factory(&pre_tmp, 0, 0);
+        slot_factory(&pre_tmp, 0, 0, 0);
         *got = name_is(ES->name, pre_tmp.name);
     }
     else if (!strcmp(what, "name_len"))

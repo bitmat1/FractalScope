@@ -1,8 +1,8 @@
 # Appendix G (docs/PLAN-V2.md): STRING, one of every oscillator's functions (a Karplus-Strong string the voice plucks:
-# EDIT1 K2 POSITION, K3 DRIVE, K4 PLUCK; EDIT2 K1 DECAY, K2 DAMP, K3 EDGE), here in slot 2, whose factory sounds lead
-# with it. Recordings for host/string_check.py: pitch C2..C7, DECAY the same at C3 and C6, FEED from OSC2 holds it,
-# POSITION in the middle takes out the even harmonics, PLUCK changes the tone, four oscillators together; then the
-# strum (ARP STRUM): each ARP step strokes every held note, each SEQ note its chord.
+# EDIT1 K2 POSITION, K3 DRIVE, K4 PLUCK; EDIT2 K1 DECAY, K2 DAMP, K3 EDGE), here in slot 2 (Appendix R: its strings in
+# slot 1's named sounds). Recordings for host/string_check.py: pitch C2..C7, DECAY the same at C3 and C6, FEED from
+# OSC2 holds it, POSITION in the middle takes out the even harmonics, PLUCK changes the tone, four oscillators
+# together; then the strum (ARP STRUM): each ARP step strokes every held note, each SEQ note its chord.
 frames 10
 enc ALGO 1
 expect slot 1

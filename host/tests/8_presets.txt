@@ -1,8 +1,8 @@
-# Presets (docs/PLAN-V2.md section 5 and Appendix H): the first run draws each slot's 32 presets and names them (the
-# harness keeps preset 17 INIT); PRESET browses and loads after 300 ms; the unsaved warning; the SAVE page names and
-# writes a preset; RANDOMIZE (long SEL) and its UNDO.
+# Presets (docs/PLAN-V2.md section 5, Appendices H and R): the first run makes each slot's 32 presets (slots 1-3 the
+# named sounds, the drums drawn; the harness keeps preset 17 INIT); PRESET browses and loads after 300 ms; the
+# unsaved warning; the SAVE page names and writes a preset; RANDOMIZE (long SEL) and its UNDO.
 frames 10
-expect banks_made 2
+expect banks_made 3
 expect preset 1
 expect name_fac1 1
 expect dirty 0
@@ -125,7 +125,7 @@ expect preset 17
 expect rows 0
 expect name_init 1
 # v1's sound: into slot 1, dirty, on preset 17; saving it ends the migration. (v1's settings are from before the
-# banks: the factory set is drawn anew, as Appendix H's first run does, so preset 24 is a drawn one again)
+# banks: the factory set is made anew, as Appendix H's first run does, so preset 24 is a factory one again)
 v1store
 reboot
 frames 5

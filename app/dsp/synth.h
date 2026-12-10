@@ -40,6 +40,8 @@ typedef int16_t syn_tab_t;
 #define SYN_CHUNK 32                   /* control rate: modulation, clock and envelopes' coefficients */
 #define SYN_MAX_STEPS 32
 #define SYN_NDIV 11
+#define SYN_NLDIV 15                     /* (Appendix S) the LFOs' SYNC divisions: 32 BAR .. 1/64 */
+#define SYN_LDIV_OLD 3                   /* SYN_LDIV_NAME[i + 3] is SYN_DIV_NAME[i] (presets before version 12) */
 
 enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR, EV_PRESS,
        EV_REC_SKIP, EV_SEQ_ALL,          /* EV_REC_SKIP a: a step the sequencer passes once in silence (just recorded);
@@ -109,6 +111,8 @@ enum { MD_NONE,
 
 extern const char *const SYN_DIV_NAME[SYN_NDIV];
 extern const float SYN_DIV_BEATS[SYN_NDIV];
+extern const char *const SYN_LDIV_NAME[SYN_NLDIV];
+extern const float SYN_LDIV_BEATS[SYN_NLDIV];
 extern const char *const SYN_LFO_DEST_NAME[LFO_NDEST];
 extern const char *const SYN_ARP_MODE_NAME[ARP_NMODE];
 extern const char *const SYN_KEYS_NAME[KEYS_NMODE];

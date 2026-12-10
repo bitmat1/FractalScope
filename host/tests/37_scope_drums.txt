@@ -1,0 +1,97 @@
+# Appendix S: GLO6 SCOPE (CHANNELS L+R or L/R, LISSAJOUS, TIME, GAIN; kept in the settings), the header's key (bold
+# and white with KEY LOCK on, else not shown), the LFOs' SYNC RATEs 32 BAR .. 1/64 (a version-11 preset's moved 3
+# on), and a long SEQ on DRUMS' SEQ pages: a new drum sequence (KICK and SNARE steady, the others blank, EUCLID or a
+# fractal), undone by another within 3 s.
+frames 10
+expect ldiv_v11 71303
+expect p15 7
+# the LFO1 SETTINGS page: SYNC on, RATE from 1/4 down to 32 BAR and up to 1/64
+press LFO
+press LFO
+frames 3
+enc K2 1
+frames 3
+enc K1 -20
+frames 3
+expect p15 0
+shot lfo_32bar
+enc K1 30
+frames 3
+expect p15 14
+enc K2 -1
+# GLO6 SCOPE, the sixth GLO page, with INIT's sine
+enc PRESET 16
+frames 40
+press SEL
+frames 3
+enc K1 8
+frames 40
+press GLO
+press GLO
+press GLO
+press GLO
+press GLO
+press GLO
+frames 3
+expect page 39
+key 12 down 100
+frames 60
+expect scope_trig 1
+shot scope_lr
+enc K1 1
+frames 30
+expect scset_0 1
+shot scope_split
+enc K2 1
+frames 30
+expect scset_1 1
+shot scope_xy
+enc K2 -1
+enc K1 -1
+enc K3 5
+enc K4 2
+frames 30
+expect scset_2 5
+expect scset_3 2
+shot scope_2ms
+key 12 up
+frames 200
+reboot
+frames 20
+expect scset_2 5
+expect scset_3 2
+# the header's key: not shown with KEY LOCK off; long GLO turns SCALE and KEY LOCK on
+press HOME
+frames 5
+expect keylock_shown 0
+shot head_nolock
+long GLO
+frames 5
+expect keylock_shown 1
+shot head_lock
+long GLO
+frames 5
+expect keylock_shown 0
+# DRUMS: long SEQ on the SEQ page, a new sequence; again within 3 s: undone
+enc ALGO 3
+expect engine 3
+press SEQ
+frames 5
+expect dcount_3 8
+long SEQ
+frames 5
+expect dirty 1
+expect drum_0_0 2
+atleast drum_1_4 1
+atleast drum_1_12 1
+shot drums_random
+long SEQ
+frames 5
+expect dcount_3 8
+expect dseq_bad 0
+# not on another page: a long SEQ elsewhere draws nothing
+press HOME
+frames 3
+long SEQ
+frames 5
+expect dcount_3 8

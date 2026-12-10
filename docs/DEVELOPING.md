@@ -40,6 +40,7 @@ the flash store and the audio DMA; the app fills in a small contract (`app_init`
 | `app/app.c`, `app/app.h` | Everything above the sound: settings, pages, input, drawing, the fractal jobs, MIDI, the intro. A **unity build**: fm1-base's `device/unity.c` includes `app.h`, the platform, then `app.c`, which includes `params.c` and `presets.c` |
 | `app/params.[ch]` | The **parameter registry**: every value by a stable ID, its range, default, format, random range, modulation class and scope (preset, global, window) |
 | `app/presets.[ch]` | The stored preset (956 bytes since Appendix N, FRB4), banks of 4, INIT, names, the random draw, the older layouts' conversions |
+| `app/factory.c` | Slots 1-3's named factory sounds (Appendix R): one recipe string each, `NAME\|KEY=VALUE ...` over INIT; to change a sound, edit its tokens (the keys are listed at the top of the file) and run `36_named`, whose `fac_bad` check fails on any token that doesn't read |
 | `app/dsp/fractal.[ch]` | The 17 functions and the window model (`fr_view_t`, 20 bytes) |
 | `app/dsp/synth.[ch]` | The audio engine: voices with four oscillators, the drums, envelopes, filters, LFOs (and the Lorenz CHAOS LFO), clock, ARP and SEQ playback, the matrix, DIST, COMP, chorus, delay |
 | `app/dsp/music.[ch]` | Scales, quantising, ARP orders, SEQ degrees |

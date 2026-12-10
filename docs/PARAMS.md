@@ -15,7 +15,7 @@
 | 12 | DECAY | ENV3 | 0..127 | 85 | preset |  |
 | 13 | SUSTAIN | ENV3 | 0..100 | 60 | preset |  |
 | 14 | SYNC | LFO1 | 0..1 | 0 | preset | OFF, ON |
-| 15 | RATE | LFO1 | 0..10 | 4 | preset |  |
+| 15 | RATE | LFO1 | 0..14 | 7 | preset |  |
 | 16 | RELEASE | ENV3 | 0..127 | 82 | preset |  |
 | 17 | RATE | ARP | 2..10 | 8 | preset |  |
 | 18 | OCTAVES | ARP | 1..4 | 2 | preset |  |
@@ -107,7 +107,7 @@
 | 104 | PHASE | LFO1 | 0..71 | 0 | preset |  |
 | 105 | RATE | LFO2 | 0..200 | 109 | preset |  |
 | 106 | SYNC | LFO2 | 0..1 | 0 | preset | OFF, ON |
-| 107 | RATE | LFO2 | 0..10 | 2 | preset |  |
+| 107 | RATE | LFO2 | 0..14 | 5 | preset |  |
 | 108 | RETRIG | LFO2 | 0..2 | 0 | preset | FREE, NOTE, FIRST |
 | 109 | PHASE | LFO2 | 0..71 | 0 | preset |  |
 | 110 | DEPTH1 | MATRIX | -100..100 | 0 | matrix row |  |
@@ -319,7 +319,7 @@
 | 316 | MORPH | LFO3 | 0..1000 | 0 | window |  |
 | 317 | RATE | LFO3 | 0..200 | 121 | preset |  |
 | 318 | SYNC | LFO3 | 0..1 | 0 | preset | OFF, ON |
-| 319 | RATE | LFO3 | 0..10 | 4 | preset |  |
+| 319 | RATE | LFO3 | 0..14 | 7 | preset |  |
 | 320 | RETRIG | LFO3 | 0..2 | 0 | preset | FREE, NOTE, FIRST |
 | 321 | MORPH2 | LFO3 | 0..1000 | 0 | window |  |
 | 322 | EDGE | LFO3 | 0..2 | 0 | window | FOLD, CLIP, WRAP |

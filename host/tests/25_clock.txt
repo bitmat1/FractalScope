@@ -93,6 +93,7 @@ press GLO
 press GLO
 press GLO
 press GLO
+press GLO
 expect page 38
 enc K1 -2 slow
 expect p226 0
