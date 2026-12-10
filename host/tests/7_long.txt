@@ -63,19 +63,14 @@ expect dim_EDIT 1
 long EDIT
 expect p40 0
 expect dim_EDIT 0
+# (Appendix N.5) ENV and LFO have no long press: their envelopes and LFOs are always on (used when a row reads
+# them), and they light dim while a row does (none on INIT)
 long ENV
-expect p41 0
+expect p41 1
 expect dim_ENV 0
 press LFO
 long LFO
-expect p42 0
-press HOME
-expect dim_LFO 1
-press LFO
-press LFO
-press LFO
-long LFO
-expect p43 0
+expect p42 1
 press HOME
 expect dim_LFO 0
 # long GLO (Appendix J): SCALE and KEY LOCK together (SCALE on and KEY LOCK off: both on first), then both off

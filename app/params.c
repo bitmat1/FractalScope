@@ -11,6 +11,7 @@ static const char *const OFF_ON[] = {"OFF", "ON"};
 static const char *const FTYPE_NAME[] = {"LOW", "HIGH", "BAND", "NOTCH", "PEAK", "LOW24"};
 static const char *const CTYPE_NAME[] = {"CHORUS", "FLANGER"};
 static const char *const RETRIG_NAME[] = {"FREE", "NOTE", "FIRST"};
+static const char *const LSHAPE_NAME[LS_N] = {"SINE", "TRIANGLE", "SAW", "RAMP", "SQUARE", "S&H", "CHAOS"};   /* LS_* */
 static const char *const SSRC_NAME[] = {"WINDOW", "RECORD"};   /* P_SSRC: shown as the SEQ window's FUNCTION */
 #define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
@@ -37,18 +38,20 @@ const param_t REG[NPARAM] = {
     R(P_REL, "RELEASE", "ENV1", 0, 127, 82, 20, 100, 8, F_TIME, MOD_V, SC_PRESET, 0),
     R(P_CUT, "CUTOFF", "FX1", 0, 127, 100, 55, 127, 8, F_CUT, MOD_V, SC_PRESET, 0),
     R(P_RES, "RESO", "FX1", 0, 100, 20, 0, 70, 8, F_PCT, MOD_V, SC_PRESET, 0),
-    R(P_FENV, "FLT ENV", "V1", 0, 100, 30, 0, 60, 8, F_PCT, MOD_NONE, SC_PRESET, 0), /* v1's: now a matrix row */
+    /* (Appendix N) ENV3 in v1's FLT ENV (its random range drawn, as FLT ENV's was: the factory draw unchanged), LFO
+     * DEPTH, LFO DEST and ARP MODE (none drawn, as before) */
+    R(P_E3A, "ATTACK", "ENV3", 0, 127, 24, 0, 60, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
     R(P_DRIVE, "DRIVE", "FX1", 0, 100, 10, 0, 40, 8, F_PCT, MOD_V, SC_PRESET, 0),
     R(P_DTIME, "TIME", "FX2", 0, 202, 60, 0, 100, 8, F_MS, MOD_S, SC_PRESET, 0),   /* 10 .. 737 ms */
     R(P_DFB, "REPEAT", "FX2", 0, 95, 35, 0, 70, 8, F_PCT, MOD_S, SC_PRESET, 0),
     R(P_DMIX, "MIX", "FX2", 0, 100, 20, 0, 35, 8, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_LRATE, "RATE", "LFO1", 0, 127, 64, 20, 100, 8, F_LFOHZ, MOD_S, SC_PRESET, 0),
-    R(P_LDEPTH, "DEPTH", "V1", 0, 100, 25, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),   /* v1's: now a matrix row */
-    R(P_LDEST, "DEST", "V1", 0, LFO_NDEST - 1, LFO_FILTER, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_LFO_DEST_NAME),
+    R(P_LRATE, "RATE", "LFO1", 0, LRATE_HI, 121, 85, 150, 8, F_LRATE, MOD_S, SC_PRESET, 0),   /* (Appendix N) */
+    R(P_E3D, "DECAY", "ENV3", 0, 127, 85, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
+    R(P_E3S, "SUSTAIN", "ENV3", 0, 100, 60, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
     R(P_LSYNC, "SYNC", "LFO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_LDIV, "RATE", "LFO1", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
     /* v1's ARP mode: read only when a v1 sound loads (it becomes ARP_ON and LATCH) */
-    R(P_AMODE, "ARP MODE", "V1", 0, ARP_NMODE - 1, ARP_OFF, NR, 1, F_LIST, MOD_NONE, SC_PRESET, SYN_ARP_MODE_NAME),
+    R(P_E3R, "RELEASE", "ENV3", 0, 127, 82, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
     R(P_ADIV, "RATE", "ARP", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
     R(P_AOCT, "OCTAVES", "ARP", 1, 4, 2, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* v2 phase 5: unused (TRIGGER) */
     R(P_AGATE, "GATE", "ARP", 5, 100, 60, 20, 90, 4, F_PCT, MOD_S, SC_PRESET, 0),
@@ -116,7 +119,7 @@ const param_t REG[NPARAM] = {
     R(P_E2R, "RELEASE", "ENV2", 0, 127, 82, 20, 100, 8, F_TIME, MOD_V, SC_PRESET, 0),
     R(P_LRETRIG, "RETRIG", "LFO1", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
     R(P_LPHASE, "PHASE", "LFO1", 0, 71, 0, NR, 4, F_DEG, MOD_S, SC_PRESET, 0),
-    R(P_L2RATE, "RATE", "LFO2", 0, 127, 50, 20, 100, 8, F_LFOHZ, MOD_S, SC_PRESET, 0),
+    R(P_L2RATE, "RATE", "LFO2", 0, LRATE_HI, 109, 85, 150, 8, F_LRATE, MOD_S, SC_PRESET, 0),
     R(P_L2SYNC, "SYNC", "LFO2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
     R(P_L2DIV, "RATE", "LFO2", 0, SYN_NDIV - 1, 2, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
     R(P_L2RETRIG, "RETRIG", "LFO2", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
@@ -321,6 +324,22 @@ const param_t REG[NPARAM] = {
     R(P_MCH1, "SLOT 1", "GLO4", 0, 16, 1, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
     R(P_MCH2, "SLOT 2", "GLO4", 0, 16, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
     R(P_MCH3, "SLOT 3", "GLO4", 0, 16, 3, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
+    /* Appendix N: ENV4, LFO3, LFO4 (never drawn: the factory draw unchanged). N.6: ENV4 and LFO4 "OLD" (gone: the
+     * CPU), free for a later use */
+    R(P_E4A, "ATTACK", "OLD", 0, 127, 24, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
+    R(P_E4D, "DECAY", "OLD", 0, 127, 85, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
+    R(P_E4S, "SUSTAIN", "OLD", 0, 100, 60, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
+    R(P_E4R, "RELEASE", "OLD", 0, 127, 82, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
+    R(P_L3SHAPE, "SHAPE", "LFO3", 0, LS_N - 1, LS_SINE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, LSHAPE_NAME),
+    R(P_L3RATE, "RATE", "LFO3", 0, LRATE_HI, 121, NR, 8, F_LRATE, MOD_NONE, SC_PRESET, 0),
+    R(P_L3SYNC, "SYNC", "LFO3", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_L3DIV, "RATE", "LFO3", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_NONE, SC_PRESET, 0),
+    R(P_L3RETRIG, "RETRIG", "LFO3", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
+    R(P_L4SHAPE, "SHAPE", "OLD", 0, LS_N - 1, LS_TRI, NR, 1, F_LIST, MOD_NONE, SC_PRESET, LSHAPE_NAME),
+    R(P_L4RATE, "RATE", "OLD", 0, LRATE_HI, 100, NR, 8, F_LRATE, MOD_NONE, SC_PRESET, 0),
+    R(P_L4SYNC, "SYNC", "OLD", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
+    R(P_L4DIV, "RATE", "OLD", 0, SYN_NDIV - 1, 2, NR, 1, F_DIV, MOD_NONE, SC_PRESET, 0),
+    R(P_L4RETRIG, "RETRIG", "OLD", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
 };
 #undef R
 #undef NR
@@ -328,7 +347,15 @@ const param_t REG[NPARAM] = {
 /* ------------------------------------------------------- engine units */
 static float time_of(int p) { return 0.001f * f_exp2((float)p / 10.5f); }   /* 1 ms .. 4.4 s */
 static float cut_of(int p) { return 20.0f * f_exp2((float)p / 12.7f); }     /* 20 Hz .. 20 kHz */
-static float lfohz_of(int p) { return 0.05f * f_exp2((float)p / 14.6f); }   /* 0.05 .. 21 Hz */
+static float lfohz_of(int p) { return 0.05f * f_exp2((float)p / 14.6f); }   /* 0.05 .. 21 Hz (the chorus; the LFOs'
+                                                                                  before Appendix N) */
+static float lrate_hz(int p) { return 0.001f * f_exp2((float)p * (16.609640f / (float)LRATE_HI)); }
+static int lrate_from_old(int p)         /* an LFO RATE of the old scale (0..127, lfohz_of) on the new one */
+{
+    float v = f_log2(lfohz_of(p) * 1000.0f) * ((float)LRATE_HI / 16.609640f);
+    int r = (int)(v + 0.5f);
+    return r < 0 ? 0 : r > LRATE_HI ? LRATE_HI : r;
+}
 static float dms_of(int p) { return 10.0f + 3.6f * (float)p; }              /* 10 .. 737 ms (0..202) */
 static float ring_of(int p) { return 0.1f * f_exp2((float)p / 16.6f); }     /* STRING's DECAY: 0.1 .. 20 s */
 /* STRING's STRUM: 0 off, 1..100 -> 2 .. 60 ms from one string to the next (seconds) */
@@ -451,6 +478,17 @@ void par_fmt(int id, int v, char *o)
         t_fix(o, lfohz_of(v), lfohz_of(v) < 10.0f ? 2 : 1, 0);
         t_cat(o, " HZ");
         break;
+    case F_LRATE: {                      /* (Appendix N) under 0.1 Hz its period: 10 .. 1000 S */
+        float hz = lrate_hz(v);
+        if (hz < 0.0995f) {
+            t_int(o, (int32_t)(1.0f / hz + 0.5f));
+            t_cat(o, " S");
+        } else {
+            t_fix(o, hz, hz < 9.995f ? 2 : hz < 99.5f ? 1 : 0, 0);
+            t_cat(o, " HZ");
+        }
+        break;
+    }
     case F_DIV:
         t_cat(o, SYN_DIV_NAME[v]);
         break;
@@ -559,6 +597,8 @@ int par_registry_ok(void)
         if (d->rlo <= d->rhi && (d->rlo < d->lo || d->rhi > d->hi))
             return 0;
         if (d->fmt == F_LIST && !d->list)
+            return 0;
+        if (d->scope == SC_GLOBAL && i >= SET_NG)   /* (Appendix N: the settings keep SET_NG values) */
             return 0;
     }
     return 1;

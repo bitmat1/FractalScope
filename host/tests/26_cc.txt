@@ -48,7 +48,7 @@ press GLO
 press GLO
 press GLO
 press GLO
-expect page 35
+expect page 37
 enc K2 -1 slow
 expect p227 0
 midi cc 74 10 1
@@ -106,7 +106,7 @@ expect preset 6
 expect midi_pc 6
 # tap tempo: four SEQ presses 0.5 s apart on GLO1
 press GLO
-expect page 31
+expect page 33
 press SEQ
 frames 28
 press SEQ
@@ -115,13 +115,13 @@ press SEQ
 frames 28
 press SEQ
 expect p29 120
-expect page 31
+expect page 33
 # on GLO5 too, faster: 0.4 s apart
 press GLO
 press GLO
 press GLO
 press GLO
-expect page 35
+expect page 37
 frames 130
 press SEQ
 frames 22

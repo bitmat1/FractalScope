@@ -1,0 +1,123 @@
+# Appendix N.5 (docs/PLAN-V2.md): the MATRIX's SOURCE in the owner's order, the LFOs and envelopes always on (no long
+# press: used when a row reads them), ENV + GLO then PLAY randomizing every preset (names kept), and a basic shape's
+# window zoomed out to 8 cycles (ARP, LFO, SEQ; not the oscillators).
+enc PRESET -16
+frames 25
+frames 5
+expect preset 17
+# SOURCE: OFF, VEL, KEY, PRESS, ENV1-3, LFO1-3, WHEEL, RAND, then ARP, SEQ1, SEQ2 (N.6: no ENV4, LFO4)
+press EDIT
+expect page 32
+expect row_src 0
+enc K2 1 slow
+expect row_src 8
+enc K2 1 slow
+expect row_src 9
+enc K2 1 slow
+expect row_src 10
+enc K2 1 slow
+expect row_src 1
+enc K2 1 slow
+expect row_src 2
+enc K2 1 slow
+expect row_src 15
+enc K2 1 slow
+expect row_src 3
+enc K2 1 slow
+expect row_src 4
+enc K2 1 slow
+expect row_src 13
+enc K2 1 slow
+expect row_src 12
+enc K2 1 slow
+expect row_src 11
+enc K2 1 slow
+expect row_src 5
+enc K2 2 slow
+expect row_src 7
+enc K2 1 slow
+expect row_src 0
+enc K2 -1 slow
+expect row_src 7
+# ENV2 on a row: worked out, ENV lit dim; no row: not (and ENV and LFO dark)
+enc K2 -9 slow
+expect row_src 2
+expect dim_ENV 1
+expect dim_LFO 0
+enc K2 2 slow
+expect row_src 3
+expect dim_ENV 0
+expect dim_LFO 1
+# a long ENV or LFO: no on/off any more, only the press (at the release)
+hold LFO
+frames 70
+release LFO
+frames 2
+expect page 27
+expect p41 1
+hold ENV
+frames 70
+release ENV
+frames 2
+expect page 24
+expect p40 1
+# ENV + GLO: the question; another button: no
+hold ENV
+frames 2
+press GLO
+frames 2
+release ENV
+frames 2
+expect rndall 1
+expect page 24
+frames 4
+shot rnd_ask
+press HOME
+frames 2
+expect rndall 0
+expect rnd_changed 0
+# a key: no, and it plays nothing
+hold GLO
+frames 2
+press ENV
+frames 2
+release GLO
+expect rndall 1
+key 9 down 100
+frames 3
+expect rndall 0
+expect voices 0
+key 9 up
+frames 2
+# PLAY: every preset of every slot new, its name kept (the harness keeps preset 17 INIT and the drums' first kit)
+hold ENV
+frames 2
+press GLO
+frames 2
+release ENV
+expect rndall 1
+press PLAY
+frames 4
+expect rndall 0
+expect rnd_named 128
+atleast rnd_changed 120
+expect seq_0 0
+expect dirty 0
+# ARP's window: SQUARE, zoomed out to 8 cycles
+press ARP
+expect page 4
+enc K4 7 slow
+expect vfunc_3 11
+frames 30
+expect vzoom_3 0
+enc K1 -100 slow
+expect vzoom_3 -48
+frames 30
+shot arp_square_8
+# an oscillator's ZOOM stays at 0 or more (more cycles would only be octaves up)
+press SEL
+expect page 16
+enc K1 11 slow
+expect vfunc_0 11
+enc K2 -100 slow
+expect vzoom_0 0

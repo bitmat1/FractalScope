@@ -39,7 +39,7 @@ the flash store and the audio DMA; the app fills in a small contract (`app_init`
 | --- | --- |
 | `app/app.c`, `app/app.h` | Everything above the sound: settings, pages, input, drawing, the fractal jobs, MIDI, the intro. A **unity build**: fm1-base's `device/unity.c` includes `app.h`, the platform, then `app.c`, which includes `params.c` and `presets.c` |
 | `app/params.[ch]` | The **parameter registry**: every value by a stable ID, its range, default, format, random range, modulation class and scope (preset, global, window) |
-| `app/presets.[ch]` | The stored preset (912 bytes), banks of 4, INIT, names, the random draw |
+| `app/presets.[ch]` | The stored preset (956 bytes since Appendix N, FRB4), banks of 4, INIT, names, the random draw, the older layouts' conversions |
 | `app/dsp/fractal.[ch]` | The 17 functions and the window model (`fr_view_t`, 20 bytes) |
 | `app/dsp/synth.[ch]` | The audio engine: voices with four oscillators, the drums, envelopes, filters, LFOs (and the Lorenz CHAOS LFO), clock, ARP and SEQ playback, the matrix, DIST, COMP, chorus, delay |
 | `app/dsp/music.[ch]` | Scales, quantising, ARP orders, SEQ degrees |
@@ -93,11 +93,14 @@ controls: a registry ID, or a negative `C_*` code for special controls (window v
 A preset stores its values **by registry ID**, and the settings object stores the globals by ID. So:
 
 - **Never renumber or reorder** the `P_*` enum in `params.h`. New IDs go at the end.
-- A preset has room for **312 values** (`PRE_MAXVALS`), and `NPARAM` is 312 now: **the registry is full.** Changing
-  `PRE_MAXVALS` changes the preset layout (912 bytes, 4 to a bank, 3,656 of 3,840 bytes), so don't.
-- To add a value, **reuse a retired ID**. Since Appendix M.5 (FX6 REVERB took 230–232) **no `OLD` ID is left**: the
-  next value needs a `V1` ID (6, 12, 13, 16: check the FRC1 load path, `settings_load`'s v1 sound, first) or a new
-  preset layout. Before you reuse one, grep for it: the conversions of old presets (`pre_from_v4`) read old
+- A preset has room for **326 values** (`PRE_MAXVALS`), and `NPARAM` is 326 now: **the registry is full again.**
+  Appendix N's layout (FRB4: 956 bytes, 4 to a bank, 3,832 of 3,840 bytes, 16 rows of 3 bytes) leaves **8 bytes a
+  bank**: one more value would need 8 bytes, so a further value needs a retired ID or yet another layout (fewer
+  presets a bank, packed values). No `OLD` or `V1` ID is left: ENV3 took v1's 6, 12, 13 and 16 (`P_E3A` ..).
+- The settings keep `SET_NG` (312) values: every **global** must have an ID below it (`par_registry_ok` checks), so
+  the settings' layout stayed as it was.
+- An older bank converts as it loads: FRB2 (`pre_from_v4`), FRB3 (`pre_from_frb3`, which runs its version's steps
+  `pre_v5` .. `pre_v8` and `pre_n_ids`). Before you reuse an ID, grep for it: the conversions of old presets (`pre_from_v4`) read old
   values by ID straight from the stored bytes. Give the reused ID a clear `#define` name (see `P_XTYPE` .. `P_KMIX`,
   `P_MCHD`) and make sure old stored values in it are reset:
   - a **preset** value: raise `PRE_VERSION` and reset the ID as an older preset loads (see `pre_v5`);
@@ -112,7 +115,7 @@ read `glob[]` (a global); add a host test; add any new on-screen words to `words
 
 **A new page.** Add a `PG_*` value to the enum (the pages are numbered by position, so every test's `expect page N`
 after it moves: update them), its `PG[]` entry, its button group's count in `GROUP[]`, a draw function in
-`draw_main_area()`, and its place in the README's page list. The ring is currently 36 pages.
+`draw_main_area()`, and its place in the README's page list. The ring is currently 38 pages.
 
 **A new oscillator function.** Functions are stored in presets by their number in the `FR_*` enum, so inserting
 one renumbers every function after it in every saved preset. Either add it at the end (before `FR_NFUNC`; it is then

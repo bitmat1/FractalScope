@@ -1,11 +1,11 @@
 # Before phase 7: the second oscillator (EDIT3, EDIT4, MIX1, MIX2: Appendix G), the basic shapes, the ARP's order
 # modes, the SEL key from a window's page, RANDOMIZE leaving the ARP and SEQ alone, 16-letter names, matrix rows in
 # the factory presets, and SAVE held at power-on remaking every preset of every slot (Appendix H).
-# the factory presets: names of 16 letters at most, a row or two
+# the factory presets: names of 16 letters at most; VEL -> AMP and a row or two, more from preset 12 (Appendix N.7)
 atmost names_max 16
 atleast names_max 5
-atmost rows_max 2
-atleast rows_max 1
+atmost rows_max 6
+atleast rows_max 3
 # start on INIT (preset 17): OSC2 a SAW, not heard (MIX 0)
 enc PRESET -16
 frames 25
@@ -96,8 +96,8 @@ enc K4 -2
 expect p128 0
 # the footer's indicator: LFO1 -> OSC2:LEVEL +50 %, the MIX1 page while a note sounds (the MATRIX: EDIT after MIX2)
 press EDIT
-expect page 30
-enc K2 3
+expect page 32
+enc K2 7
 expect row_src 3
 enc K3 -200
 enc K3 1 slow
@@ -214,7 +214,7 @@ press SAVE
 frames 10
 expect remake 0
 atmost names_max 16
-atmost rows_max 2
+atmost rows_max 6
 expect saves_2 2
 expect saves_5 2
 expect saves_10 2

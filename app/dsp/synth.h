@@ -33,6 +33,10 @@ typedef int16_t syn_tab_t;
 #define SYN_MIP_TAG SYN_MIP_SIZE       /* then the tag: uint16, turns x 65536 */
 #define SYN_MIP_ALLOC (SYN_MIP_SIZE + 2)   /* a table buffer's values (even: 4-byte aligned buffers) */
 #define SYN_LFO_N 256
+/* (Appendix N.6) the simple LFOs (LFO3) and the extra envelopes (ENV3): one each (N.4 had two: LFO4, ENV4 gone, the
+ * CPU meter past 100 %) */
+#define SYN_LX 1
+#define SYN_EX 1
 #define SYN_CHUNK 32                   /* control rate: modulation, clock and envelopes' coefficients */
 #define SYN_MAX_STEPS 32
 #define SYN_NDIV 11
@@ -57,6 +61,8 @@ enum { XT_FUZZ, XT_FOLD, XT_CRUSH, XT_N };   /* DIST's TYPE (Appendix H) */
  * its inverse on R (a speaker wired across L and R hears L - R) */
 enum { SPK_STEREO, SPK_MONO, SPK_MONO_INV, SPK_N };
 enum { RT_FREE, RT_NOTE, RT_FIRST };
+/* LFO3's and LFO4's SHAPE (Appendix N): stored, never renumber */
+enum { LS_SINE, LS_TRI, LS_SAW, LS_RAMP, LS_SQUARE, LS_SH, LS_CHAOS, LS_N };
 /* an oscillator's MODE (Appendix G): MIX into the voice, or act on the oscillator before it (OSC n on OSC n-1, its
  * LEVEL the depth): RING it, bend its phase (PM), or FEED into it (a table: its frequency; STRING: into the loop;
  * CHAOS: forcing the orbit). OSC1's is always MIX */
@@ -78,7 +84,10 @@ extern const char *const SYN_DFUNC_NAME[DF_N];
 extern const char *const SYN_CSYS_NAME[4];        /* (phase 7c's CHAOS SYSTEM: old presets' values only) */
 /* the matrix's sources (docs/PLAN-V2.md section 7.2; the same numbers as presets.h MS_*) */
 enum { SM_OFF, SM_ENV1, SM_ENV2, SM_LFO1, SM_LFO2, SM_ARP, SM_SEQ1, SM_SEQ2, SM_VEL, SM_KEY, SM_PRESS, SM_RAND,
-       SM_WHEEL, SYN_NSRC };             /* (Appendix M: SM_WHEEL, the mod wheel) */
+       SM_WHEEL,                         /* (Appendix M: the mod wheel) */
+       SM_LFO3, SM_LFO4, SM_ENV3, SM_ENV4,   /* (Appendix N: LFO3 and LFO4 basic shapes, ENV3 and ENV4 per voice;
+                                                N.6: LFO4 and ENV4 gone, their numbers always 0) */
+       SYN_NSRC };
 /* the destinations the render works out (the main loop does the rest: lists, steps, the windows). V: each voice,
  * every chunk; S: each slot, every chunk (a per-voice source: the slot's newest voice) */
 enum { MD_NONE,
@@ -93,7 +102,8 @@ enum { MD_NONE,
        MD_DLEV0 = MD_DTONE0 + SYN_TRACKS, MD_DLAST = MD_DLEV0 + SYN_TRACKS - 1,
        MD_DEPTH0,                                                                /* a row's depth: + its row */
        MD_N = MD_DEPTH0 + 8 };
-#define SYN_ROWS 8
+#define SYN_ROWS 16                     /* (Appendix N: 8 before) */
+#define SYN_DROWS 8                     /* the rows whose depth is a destination (MD_DEPTH0 ..): the first 8 */
 
 extern const char *const SYN_DIV_NAME[SYN_NDIV];
 extern const float SYN_DIV_BEATS[SYN_NDIV];
@@ -153,6 +163,12 @@ typedef struct {                       /* one slot's sound: written by the main 
     int32_t lfo_cha[2];                /* (Appendix J) the LFO's window is CHAOS: a Lorenz attractor, not the table */
     float lfo_rho[2], lfo_shape[2], lfo_seed[2];   /* its rho (25..55: MORPH), x to z (0..1: MORPH2), SEED (X) */
     float lfo_drive[2];                /* DRIVE (Y): its gain, 1..5, clipped to -1..1 after */
+    /* (Appendix N) LFO3 and LFO4: basic shapes (params.h LS_*), no window; ENV3 and ENV4, per voice like ENV2 */
+    float lx_hz[SYN_LX];               /* free rate, Hz */
+    int32_t lx_shape[SYN_LX], lx_sync[SYN_LX], lx_div[SYN_LX], lx_retrig[SYN_LX];
+    int32_t lx_on[SYN_LX];             /* (Appendix N.7) a matrix row reads it (else off) */
+    float ex_atk[SYN_EX], ex_dec[SYN_EX], ex_sus[SYN_EX], ex_rel[SYN_EX];   /* seconds, seconds, 0..1, seconds */
+    int32_t ex_on[SYN_EX];             /* a matrix row reads it (else not worked out: the CPU) */
     int32_t arp_mode, arp_div, arp_order, arp_steps;   /* arp_order: AM_* */
     float arp_gate;                    /* 0.05..1 of a step */
     int32_t seq_steps, seq_div, seq_keys;
@@ -195,6 +211,7 @@ typedef struct {                       /* the generated parts' patterns (main lo
 typedef struct {                       /* one slot, render -> screen */
     int32_t arp_step, seq_step;        /* -1: not stepping */
     float lfo_phase[2], lfo_val[2];
+    float lx_phase[SYN_LX], lx_val[SYN_LX];   /* (Appendix N) LFO3's */
     int32_t seq_playing, arp_held, transpose;
     uint8_t held[SYN_HELD];            /* the ARP's pool, low to high (arp_held of them) */
     int32_t arp_note;                  /* the note the ARP played last (-1: none) */

@@ -41,7 +41,7 @@ expect zoom 47
 # come back after a reboot
 expect banks_made 2
 expect preset 17
-expect store_6 3656
+expect store_6 3832
 expect saves_6 1
 press GLO
 enc K3 5

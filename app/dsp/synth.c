@@ -130,6 +130,9 @@ typedef struct {                       /* a slot's engine state (the render's ow
     float bend;                        /* semitones */
     float lfo_ph[2];                   /* 0..1 */
     float lz[2][3];                    /* (Appendix J) a CHAOS LFO's Lorenz state: x, y, z */
+    float lx_ph[SYN_LX], lx_sh[SYN_LX];   /* (Appendix N) LFO3's phase (0..1), S&H's value held */
+    float lxz[SYN_LX][3];              /* its CHAOS's Lorenz state */
+    uint32_t lx_n;                     /* S&H's draws */
     float press;                       /* the keys' pressure, 0..1 (the matrix's PRESS) */
     float wheel;                       /* (Appendix M) the mod wheel, 0..1 (the matrix's WHEEL) */
     int32_t sus;                       /* (Appendix M) the sustain pedal is down */
@@ -156,6 +159,15 @@ typedef struct {                       /* a slot's engine state (the render's ow
     float dvel, drnd;                  /* DRUMS: the last hit's velocity 0..1 and a random value (VEL, RAND) */
 } slot_state_t;
 static slot_state_t ss[NSLOTS];
+
+static void lx_restart(int s, int k)   /* (Appendix N) LFO3 (0) from its start */
+{
+    slot_state_t *t = &ss[s];
+    t->lx_ph[k] = 0.0f;
+    t->lxz[k][0] = 1.0f + 4.0f * (float)k;
+    t->lxz[k][1] = 1.0f;
+    t->lxz[k][2] = 20.0f;
+}
 
 static void lfo_restart(int s, int k)  /* LFO k back to its PHASE; a CHAOS one to its SEED's starting point */
 {
@@ -215,6 +227,8 @@ typedef struct {                       /* one oscillator of one voice (Appendix 
 
 typedef struct {
     float env, env2, vel, ic1, ic2, ic3, ic4;
+    float ex[SYN_EX];                  /* (Appendix N) ENV3 */
+    uint8_t xst[SYN_EX];               /* its stage */
     float pitch;                       /* the note's pitch now, in semitones (gliding to note) */
     float rnd;                         /* the matrix's RAND: drawn at the note-on, -1..1 */
     uint32_t nctr;                     /* NOISE's draws */
@@ -271,6 +285,8 @@ static void voice_release(voice_t *v)
         return;
     v->stage = ST_REL;
     v->stage2 = ST_REL;
+    for (int k = 0; k < SYN_EX; k++)
+        v->xst[k] = ST_REL;
     note_bit(v->slot, v->note, 0);
     if (syn_midi_out && v->echo)
         syn_midi_out(v->slot, 0, v->note, 0);
@@ -872,6 +888,8 @@ static void voice_on(int s, int note, int vel, int src, int32_t gate_samples, in
     }
     if (v->stage == ST_IDLE) {         /* a fresh voice starts from silence and a clean filter */
         v->env = v->env2 = 0.0f;
+        for (int k = 0; k < SYN_EX; k++)
+            v->ex[k] = 0.0f;
         v->ic1 = v->ic2 = v->ic3 = v->ic4 = 0.0f;
         for (int k = 0; k < SYN_OSC; k++) {
             v->o[k].ph = 0.0f;
@@ -882,13 +900,18 @@ static void voice_on(int s, int note, int vel, int src, int32_t gate_samples, in
         slot_state_t *t = &ss[s];
         v->pitch = syn_par[s].glide > 0.0f && t->glide_from >= 0.0f ? t->glide_from : (float)note;
         t->glide_from = (float)note;
-        for (int k = 0; k < 2; k++)    /* LFO retrigger on every note */
+        for (int k = 0; k < 2; k++) {  /* LFO retrigger on every note */
             if (syn_par[s].lfo_retrig[k] == RT_NOTE)
                 lfo_restart(s, k);
+            if (k < SYN_LX && syn_par[s].lx_retrig[k] == RT_NOTE)
+                lx_restart(s, k);
+        }
     }
     v->rnd = (float)(int32_t)f_hash(age_ctr * 0x9E3779B9u + (uint32_t)note) * (1.0f / 2147483648.0f);
     v->stage = ST_ATK;
     v->stage2 = ST_ATK;
+    for (int k = 0; k < SYN_EX; k++)
+        v->xst[k] = ST_ATK;
     v->slot = (uint8_t)s;
     v->note = (uint8_t)note;
     v->src = (uint8_t)src;
@@ -1425,9 +1448,12 @@ static void handle(uint32_t e)
         t->sus_mask[(a >> 5) & 3] &= ~(1u << (a & 31));   /* (played again: its key holds it) */
         if (t->keys_down == 0) {       /* the first key: LFOs set to FIRST restart; a latched chord is replaced */
             int k;
-            for (k = 0; k < 2; k++)
+            for (k = 0; k < 2; k++) {
                 if (p->lfo_retrig[k] == RT_FIRST)
                     lfo_restart(s, k);
+                if (k < SYN_LX && p->lx_retrig[k] == RT_FIRST)
+                    lx_restart(s, k);
+            }
             if (p->latch && p->arp_mode == ARP_OFF)
                 release_src_note(s, SRC_KEY, -1);
         }
@@ -1592,6 +1618,21 @@ void synth_defaults(syn_params_t *p)
         p->lfo_retrig[i] = RT_FREE;
         p->lfo_on[i] = 1;
     }
+    for (i = 0; i < SYN_LX; i++) {
+        p->lx_hz[i] = 1.0f;
+        p->lx_shape[i] = 0;
+        p->lx_sync[i] = 0;
+        p->lx_div[i] = 4;
+        p->lx_retrig[i] = RT_FREE;
+        p->lx_on[i] = 1;
+    }
+    for (i = 0; i < SYN_EX; i++) {
+        p->ex_atk[i] = 0.005f;
+        p->ex_dec[i] = 0.4f;
+        p->ex_sus[i] = 0.6f;
+        p->ex_rel[i] = 0.3f;
+        p->ex_on[i] = 0;
+    }
     p->arp_mode = ARP_OFF;
     p->arp_div = 8;
     p->arp_order = AM_FRACTAL;
@@ -1730,6 +1771,8 @@ typedef struct {                       /* a slot's values for one block, and for
     float atk, dec, rel, e2a, e2d, e2r;   /* the envelopes' times (a voice with modulated times: its own coefs) */
     float atk_inc, sus, e2_inc, e2_sus;
     float dcm, rcm, e2dm, e2rm;        /* the same falls over a whole chunk (the envelopes move per chunk) */
+    float ex_inc[SYN_EX], ex_dm[SYN_EX], ex_rm[SYN_EX], ex_sus[SYN_EX];   /* (Appendix N) ENV3's (never modulated) */
+    int ex_on[SYN_EX];
     float cut, reso, keytrack, gcoef;
     int ftype, flt_on, env2_on, vmod, tmod;
     float deff[SYN_ROWS];              /* each row's depth this chunk */
@@ -1768,6 +1811,13 @@ static void slot_block(int s, slot_run_t *r)   /* the slot's values for this blo
     r->rcm = fall_coef_n(p->rel, SYN_CHUNK);
     r->e2dm = fall_coef_n(p->e2dec, SYN_CHUNK);
     r->e2rm = fall_coef_n(p->e2rel, SYN_CHUNK);
+    for (i = 0; i < SYN_EX; i++) {     /* (Appendix N) ENV3 */
+        r->ex_on[i] = p->ex_on[i] && p->mtx_on;
+        r->ex_inc[i] = att_inc(p->ex_atk[i]);
+        r->ex_dm[i] = fall_coef_n(p->ex_dec[i], SYN_CHUNK);
+        r->ex_rm[i] = fall_coef_n(p->ex_rel[i], SYN_CHUNK);
+        r->ex_sus[i] = f_clamp(p->ex_sus[i], 0.0f, 1.0f);
+    }
     r->cut = p->cutoff;
     r->reso = p->reso;
     r->keytrack = p->keytrack;
@@ -1878,6 +1928,54 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
         st->lfo_phase[k] = ph;
         st->lfo_val[k] = v;
     }
+    src[SM_LFO4] = 0.0f;               /* (Appendix N.6: gone) */
+    for (k = 0; k < SYN_LX; k++) {     /* (Appendix N) LFO3: a basic shape, -1..1, then moved on */
+        float ph = t->lx_ph[k], v, lr, nph;
+        if (!p->lx_on[k]) {            /* (Appendix N.7) no row reads it: off */
+            src[SM_LFO3 + k] = st->lx_val[k] = 0.0f;
+            continue;
+        }
+        switch (p->lx_shape[k]) {
+        case LS_SINE: v = f_sin_turn(ph); break;
+        case LS_TRI: v = ph < 0.5f ? 4.0f * ph - 1.0f : 3.0f - 4.0f * ph; break;
+        case LS_SAW: v = 2.0f * ph - 1.0f; break;
+        case LS_RAMP: v = 1.0f - 2.0f * ph; break;
+        case LS_SQUARE: v = ph < 0.5f ? 1.0f : -1.0f; break;
+        case LS_SH: v = t->lx_sh[k]; break;
+        default: v = f_clamp(t->lxz[k][0] * 0.05f, -1.0f, 1.0f); break;   /* CHAOS: Lorenz's x */
+        }
+        src[SM_LFO3 + k] = v;
+        st->lx_phase[k] = ph;
+        st->lx_val[k] = v;
+        lr = p->lx_sync[k] ? f_clamp(syn_clk.bpm, 30.0f, 300.0f) / 60.0f /
+                                 SYN_DIV_BEATS[p->lx_div[k] < 0 ? 0 : p->lx_div[k] % SYN_NDIV]
+                           : p->lx_hz[k];
+        lr = f_clamp(lr, 0.0f, 200.0f);
+        nph = ph + lr * (float)m / SYN_SR;
+        if (nph >= 1.0f) {             /* a new cycle: S&H draws its next value */
+            nph -= f_floor(nph);
+            t->lx_n++;
+            t->lx_sh[k] = (float)(int32_t)f_hash(t->lx_n * 0x9E3779B9u + (uint32_t)(s * 2 + k)) * (1.0f / 2147483648.0f);
+        }
+        t->lx_ph[k] = nph;
+        if (p->lx_shape[k] == LS_CHAOS) {   /* about one turn of a lobe a cycle (as LFO1's CHAOS; rho 28) */
+            float *z = t->lxz[k], dt = lr * (float)m * (0.75f / SYN_SR);
+            int nst = 1 + (int)(dt * 250.0f), j;
+            if (z[0] == 0.0f && z[1] == 0.0f && z[2] == 0.0f)
+                lx_restart(s, k);
+            if (nst > 16)
+                nst = 16;
+            dt /= (float)nst;
+            for (j = 0; j < nst; j++) {
+                float dx = 10.0f * (z[1] - z[0]), dy = z[0] * (28.0f - z[2]) - z[1], dz = z[0] * z[1] - (8.0f / 3.0f) * z[2];
+                z[0] += dx * dt;
+                z[1] += dy * dt;
+                z[2] += dz * dt;
+            }
+            if (!(z[0] == z[0]) || f_abs(z[0]) > 100.0f || f_abs(z[2]) > 150.0f)
+                lx_restart(s, k);
+        }
+    }
     src[SM_OFF] = 0.0f;
     src[SM_ARP] = pt->arp_v[t->arp_step > 0 && t->arp_step < SYN_MAX_STEPS ? t->arp_step : 0];
     k = t->seq_step > 0 && t->seq_step < SYN_MAX_STEPS ? t->seq_step : 0;
@@ -1890,11 +1988,14 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
         const voice_t *v = &vc[nv];
         src[SM_ENV1] = v->env;
         src[SM_ENV2] = p->env2_on ? v->env2 : 0.0f;
+        src[SM_ENV3] = r->ex_on[0] ? v->ex[0] : 0.0f;
+        src[SM_ENV4] = 0.0f;           /* (Appendix N.6: gone) */
         src[SM_VEL] = v->vel;
         src[SM_KEY] = ((float)v->note - 60.0f) * (1.0f / 48.0f);
         src[SM_RAND] = v->rnd;
     } else {
         src[SM_ENV1] = src[SM_ENV2] = src[SM_VEL] = src[SM_KEY] = src[SM_RAND] = 0.0f;
+        src[SM_ENV3] = src[SM_ENV4] = 0.0f;
     }
     if (r->drm) {                      /* DRUMS: the last hit's */
         src[SM_VEL] = t->dvel;
@@ -1908,7 +2009,7 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
     if (p->mtx_on) {
         for (i = 0; i < SYN_ROWS; i++) {
             int d = p->row[i].dst;
-            if (d >= MD_DEPTH0 && d < MD_DEPTH0 + SYN_ROWS && p->row[i].src != SM_OFF)
+            if (d >= MD_DEPTH0 && d < MD_DEPTH0 + SYN_DROWS && p->row[i].src != SM_OFF)
                 r->deff[d - MD_DEPTH0] += src[p->row[i].src] * p->row[i].depth * p->row[i].unit;
         }
         for (i = 0; i < SYN_ROWS; i++) {
@@ -1930,10 +2031,11 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
         rate = p->lfo_sync[k] ? f_clamp(syn_clk.bpm, 30.0f, 300.0f) / 60.0f /
                                     SYN_DIV_BEATS[p->lfo_div[k] < 0 ? 0 : p->lfo_div[k] % SYN_NDIV]
                               : p->lfo_hz[k];
-        rate *= f_exp2(sm[k ? MD_L2RATE : MD_L1RATE]);
+        rate = f_clamp(rate * f_exp2(sm[k ? MD_L2RATE : MD_L1RATE]), 0.0f, 200.0f);   /* (Appendix N: to 100 Hz,
+                                                                                         and the matrix's push) */
         t->lfo_ph[k] += rate * (float)m / SYN_SR;
         t->lfo_ph[k] -= f_floor(t->lfo_ph[k]);
-        if (p->lfo_cha[k]) {           /* CHAOS: the attractor on, about one turn of a lobe per LFO cycle (Euler, in
+        if (p->lfo_cha[k] && p->lfo_on[k]) {   /* CHAOS: the attractor on (Appendix N.7: while a row reads it), about one turn of a lobe per LFO cycle (Euler, in
                                           steps of at most 0.004) */
             float *z = t->lz[k], dt = rate * (float)m * (0.75f / SYN_SR), r = p->lfo_rho[k];
             int nst = 1 + (int)(dt * 250.0f), j;
@@ -1955,6 +2057,16 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
     /* the S destinations' values */
     t->agate = f_clamp(p->arp_gate + sm[MD_AGATE], 0.05f, 1.0f);
     t->sgate = f_clamp(p->seq_gate + sm[MD_SGATE], 0.05f, 1.0f);
+    {                                  /* (Appendix N.6) a slot silent past its tails (synth_render: slot_out isn't
+                                          run): its effects' values aren't needed (the CPU) */
+        int live = t->quiet < 2u * t->dly_n + SYN_CHO_N + SYN_CHUNK;
+        for (k = 0; k < SYN_VOICES && !live; k++)
+            live = vc[k].stage != ST_IDLE && vc[k].slot == s;
+        for (k = 0; k < SYN_TRACKS && !live && r->drm; k++)
+            live = dv[k].on;
+        if (!live)
+            return;
+    }
     dr = f_clamp(p->drive + sm[MD_DRIVE], 0.0f, 1.0f);
     r->drv_on = dr > 0.004f;
     r->drive = 1.0f + 7.0f * dr * dr;
@@ -2044,6 +2156,7 @@ static inline float vsrc(const voice_t *v, const slot_run_t *r, int s)   /* a so
     switch (s) {
     case SM_ENV1: return v->env;
     case SM_ENV2: return r->env2_on ? v->env2 : 0.0f;
+    case SM_ENV3: return r->ex_on[0] ? v->ex[0] : 0.0f;
     case SM_VEL: return v->vel;
     case SM_KEY: return ((float)v->note - 60.0f) * (1.0f / 48.0f);
     case SM_RAND: return v->rnd;
@@ -2148,7 +2261,20 @@ PLAT_RAM_CODE __attribute__((noinline)) static float tab_chunk(const osc_lv_t *l
     const float fa = (float)l->l0, w1 = l->wl * (1.0f / SYN_TQ), w0 = (1.0f / SYN_TQ) - w1;
     uint32_t i, j;
     float x, fr, s0, s1;
-    if (!l->p0 && w1 == 0.0f) {          /* one level */
+    if (!l->p0 && l->wl > 0.875f) {      /* (Appendix N.6) the darker level all but alone: it alone (the CPU) */
+        const float fb = (float)l->l1;
+        for (i = 0; i < m; i++) {
+            ph += inc;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            x = ph * fb;
+            j = (uint32_t)x;
+            fr = x - (float)j;
+            j &= mb;
+            s1 = (float)b[j];
+            out[i] = (s1 + ((float)b[(j + 1u) & mb] - s1) * fr) * (1.0f / SYN_TQ);
+        }
+    } else if (!l->p0 && l->wl < 0.125f) {   /* one level (the brighter all but alone: clean) */
         for (i = 0; i < m; i++) {
             ph += inc;
             if (ph >= 1.0f)
@@ -2158,7 +2284,7 @@ PLAT_RAM_CODE __attribute__((noinline)) static float tab_chunk(const osc_lv_t *l
             fr = x - (float)j;
             j &= ma;
             s0 = (float)a[j];
-            out[i] = (s0 + ((float)a[(j + 1u) & ma] - s0) * fr) * w0;
+            out[i] = (s0 + ((float)a[(j + 1u) & ma] - s0) * fr) * (1.0f / SYN_TQ);
         }
     } else if (!l->p0) {                 /* two levels, crossfaded */
         for (i = 0; i < m; i++) {
@@ -2179,9 +2305,14 @@ PLAT_RAM_CODE __attribute__((noinline)) static float tab_chunk(const osc_lv_t *l
             s1 += ((float)b[(j + 1u) & mb] - s1) * fr;
             out[i] = s0 * w0 + s1 * w1;
         }
-    } else {                             /* fading from the last table: both read, gliding across the shift */
-        const syn_tab_t *pa = l->p0, *pb = l->p1;
-        float w = o->fw0, ws = o->fwstep, sh = o->fshift, po, pn, q0, q1;
+    } else {                             /* fading from the last table, gliding across the shift: one level of each
+                                            (Appendix N.6: half the reads of both pairs; the CPU), the nearer of the
+                                            pair, so never past Nyquist (the brighter is clean while wl <= 0.8) */
+        const int dark = l->wl >= 0.5f;
+        const syn_tab_t *na = dark ? b : a, *oa = dark ? l->p1 : l->p0;
+        const uint32_t mk = dark ? mb : ma;
+        const float fl = dark ? fa * 0.5f : fa;
+        float w = o->fw0, ws = o->fwstep, sh = o->fshift, po, pn;
         for (i = 0; i < m; i++) {
             ph += inc;
             if (ph >= 1.0f)
@@ -2190,33 +2321,19 @@ PLAT_RAM_CODE __attribute__((noinline)) static float tab_chunk(const osc_lv_t *l
             pn = ph - (1.0f - w) * sh;
             po += po < 0.0f ? 1.0f : po >= 1.0f ? -1.0f : 0.0f;   /* (|w x shift| < 1) */
             pn += pn < 0.0f ? 1.0f : pn >= 1.0f ? -1.0f : 0.0f;
-            x = pn * fa;
+            x = pn * fl;                 /* the new table at pn */
             j = (uint32_t)x;
             fr = x - (float)j;
-            j &= ma;
-            s0 = (float)a[j];
-            s0 += ((float)a[(j + 1u) & ma] - s0) * fr;
-            x *= 0.5f;
+            j &= mk;
+            s0 = (float)na[j];
+            s0 += ((float)na[(j + 1u) & mk] - s0) * fr;
+            x = po * fl;                 /* the old at po */
             j = (uint32_t)x;
             fr = x - (float)j;
-            j &= mb;
-            s1 = (float)b[j];
-            s1 += ((float)b[(j + 1u) & mb] - s1) * fr;
-            s0 = s0 * w0 + s1 * w1;      /* the new table at pn */
-            x = po * fa;
-            j = (uint32_t)x;
-            fr = x - (float)j;
-            j &= ma;
-            q0 = (float)pa[j];
-            q0 += ((float)pa[(j + 1u) & ma] - q0) * fr;
-            x *= 0.5f;
-            j = (uint32_t)x;
-            fr = x - (float)j;
-            j &= mb;
-            q1 = (float)pb[j];
-            q1 += ((float)pb[(j + 1u) & mb] - q1) * fr;
-            q0 = q0 * w0 + q1 * w1;      /* the old at po */
-            out[i] = q0 + (s0 - q0) * w;
+            j &= mk;
+            s1 = (float)oa[j];
+            s1 += ((float)oa[(j + 1u) & mk] - s1) * fr;
+            out[i] = (s1 + (s0 - s1) * w) * (1.0f / SYN_TQ);
             w += ws;
         }
     }
@@ -2371,6 +2488,16 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
     pan = (k & 1u) ? 0.25f : -0.25f;
     if (r->env2_on)                    /* ENV2: a source only, read per chunk */
         v->env2 = env_next(&v->stage2, v->env2, e2inc, e2dm, e2rm, e2s, m);
+    for (j = 0; j < SYN_EX; j++)       /* (Appendix N) ENV3: a source only, as ENV2 */
+        if (r->ex_on[j]) {
+            float dm = r->ex_dm[j], rm = r->ex_rm[j];
+            if (m != SYN_CHUNK) {
+                float e = (float)m * (1.0f / (float)SYN_CHUNK);
+                dm = f_exp2(f_log2(dm) * e);
+                rm = f_exp2(f_log2(rm) * e);
+            }
+            v->ex[j] = env_next(&v->xst[j], v->ex[j], r->ex_inc[j], dm, rm, r->ex_sus[j], m);
+        }
     {                                  /* ENV1 (ramped across the chunk), the filter (its type chosen once), out */
         float e = v->env, e1 = env_next(&v->stage, e, ainc, dcm, rcm, sus, m), es = (e1 - e) / (float)m;
         float ic1 = v->ic1, ic2 = v->ic2, ic3 = v->ic3, ic4 = v->ic4, gl = gain * (1.0f - pan), gr = gain * (1.0f + pan);

@@ -87,8 +87,23 @@ enum {                                   /* the registry IDs: never renumber */
     /* Appendix J: GLO4 MIDI, the channel each FRACTAL slot listens on (0 off, 1..16; globals). (These three IDs
      * were Appendix I's OUT TEST, never released; the settings' generation resets them: SET_GEN) */
     P_MCH1, P_MCH2, P_MCH3,
+    /* Appendix N: ENV4, and LFO3 and LFO4 (basic shapes, no window). ENV3 is in v1's four retired IDs (P_E3A ..) */
+    P_E4A, P_E4D, P_E4S, P_E4R,          /* ENV4: ATTACK, DECAY, SUSTAIN, RELEASE */
+    P_L3SHAPE, P_L3RATE, P_L3SYNC, P_L3DIV, P_L3RETRIG,   /* LFO3: SHAPE (LS_*), RATE (as LFO1's), SYNC, its
+                                                             division, RETRIG */
+    P_L4SHAPE, P_L4RATE, P_L4SYNC, P_L4DIV, P_L4RETRIG,   /* LFO4 */
     NPARAM
 };
+/* Appendix N: ENV3 in v1's FLT ENV, LFO DEPTH, LFO DEST and ARP MODE IDs (6, 12, 13, 16). v1's sound (settings_load)
+ * and version-1 presets read v1's values there before they are reset (pre_v1_rows); older presets' are reset as they
+ * load (pre_n_ids, PRE_VERSION 10) */
+#define P_E3A P_FENV
+#define P_E3D P_LDEPTH
+#define P_E3S P_LDEST
+#define P_E3R P_AMODE
+#define SET_NG 312                       /* (Appendix N) the settings' g[]: the IDs before Appendix N (every global is
+                                            one of them: par_registry_ok) */
+
 /* Appendix K: GLO1's SCALE and ROOT, shared by slots 1-3 (globals; the slots' own are not read: pv), in v1's VOICES
  * and phase 7b's SPREAD; each DRUMS track's X (its fractal's place), in phase 7b's DECAY .. SIZE. Appendix F's
  * conversion reads those from an old preset's bytes, never from the registry */
@@ -130,6 +145,8 @@ enum { WF_ZOOM, WF_X, WF_Y, WF_DETAIL, WF_MORPH, WF_MORPH2, WF_EDGE, WF_FUNC, NW
 extern const uint8_t PW_OSCN[4];         /* its window: PW_OSC, PW_OSC2, PW_OSC3, PW_OSC4 */
 extern const int16_t P_OLEV[4], P_OPIT[4], P_ODET[4], P_OMOD[4];
 
+#define LRATE_HI 200                     /* (Appendix N) an LFO's RATE: 0..200 for 0.001 .. 100 Hz, 5 decades */
+
 /* how a value is shown */
 enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, F_PAN, F_DEG, F_SPCT, F_SEMI, F_CENT,
        F_RING,                           /* F_RING: phase 7b STRING's DECAY, 0.1 .. 20 s (old presets' values) */
@@ -137,7 +154,8 @@ enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, 
        F_PERMIL,                         /* tenths of a percent: 12.3% */
        F_TURNS,                          /* CHAOS's SYNC: OFF, else every N turns */
        F_CATK, F_CREL,                   /* COMP's ATTACK, 0.1 .. 50 ms, and RELEASE, 20 ms .. 1 s (Appendix H) */
-       F_TENTHS };                       /* tenths of a second: 2.5 S (Appendix M.5) */
+       F_TENTHS,                         /* tenths of a second: 2.5 S (Appendix M.5) */
+       F_LRATE };                        /* an LFO's RATE: 0.001 .. 100 Hz, slow ones as their period (Appendix N) */
 /* a DRUMS track's value (P_DTUNE0 .. P_DLAST): its kind's first, and its track */
 #define P_IS_DRUM(id) (((id) >= P_DTUNE0 && (id) <= P_DLAST) || ((id) >= P_DSWP0 && (id) <= P_DLAST2))
 #define P_DTRACK(id) (((id) >= P_DSWP0 ? (id) - P_DSWP0 : (id) - P_DTUNE0) % 8)

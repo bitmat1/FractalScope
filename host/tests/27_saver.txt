@@ -1,7 +1,7 @@
 # Appendix M.6 and M.7 (docs/PLAN-V2.md): the screensaver. OCT- and OCT+ together start it (the octave as it was);
 # it plays a few sparse notes on strange sounds drawn for it, the fractal reacting. It starts muted: PLAY turns the
-# sound on (PLAY lit green) and off again; any other key ends it on the page it was on, with its notes off and the
-# slots' own sounds back as they were. 10 minutes of quiet start it, but not while a sequence plays.
+# sound on (PLAY lit green) and off again; any other key ends it on the page it was on, with its notes off, the
+# slots' own sounds back as they were and every sequence stopped. 10 minutes of quiet start it, but not while a sequence plays.
 enc PRESET -16
 frames 25
 frames 5
@@ -47,6 +47,24 @@ frames 10
 expect saver 1
 expect saver_mute 1
 expect out_gain 0
+# presses quicker than a frame, seen at a read inside it (the picture is worked out a few rows at a time, the buttons
+# read between): PLAY on and off, then HOME ends it
+blip PLAY 3
+expect saver 1
+expect saver_mute 0
+blip PLAY 4
+expect saver_mute 1
+blip HOME 3
+expect saver 0
+expect page 10
+frames 30
+hold OCT-
+frames 2
+press OCT+
+frames 2
+release OCT-
+expect saver 1
+frames 60
 # a key ends it, does not play, and the page and the sound come back
 key 5 down 100
 frames 2
@@ -63,7 +81,7 @@ expect p3 82
 expect p230 0
 expect dirty 0
 expect out_gain 100
-# an edited slot stays edited; a playing sequence is paused for it and plays again after
+# an edited slot stays edited; a playing sequence stops for it and stays stopped after
 enc K1 1 slow
 expect dirty 1
 press PLAY
@@ -80,11 +98,36 @@ expect seq_0 0
 press HOME
 frames 4
 expect saver 0
-expect seq_0 1
-expect dirty 1
-press PLAY
-frames 4
 expect seq_0 0
+expect dirty 1
+# time passing within a frame (as on the FM-1): a key ends it, muted or not, and it does not start again at once
+msdrift 1
+hold OCT-
+frames 2
+press OCT+
+frames 2
+release OCT-
+expect saver 1
+expect saver_mute 1
+frames 30
+key 9 down 100
+frames 2
+key 9 up
+frames 30
+expect saver 0
+hold OCT-
+frames 2
+press OCT+
+frames 2
+release OCT-
+expect saver 1
+press PLAY
+frames 10
+expect saver_mute 0
+press SEL
+frames 30
+expect saver 0
+msdrift 0
 # 10 minutes of quiet
 frames 36300
 expect saver 1

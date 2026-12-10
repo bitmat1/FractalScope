@@ -1,0 +1,69 @@
+# Appendix N.7 (docs/PLAN-V2.md): LFO1-3 run only while a matrix row reads them; every drawn FRACTAL sound has row 1
+# VEL -> AMP +50 % (velocity sensitive); the factory presets grow stranger with their number (more rows, deeper,
+# random sources on random destinations); RANDOMIZE as strange as its preset's place; the screensaver's sounds a
+# matrix full of deep random rows with slow LFOs and envelopes.
+enc PRESET -16
+frames 25
+frames 5
+expect preset 17
+# INIT: no rows, so no LFO runs; a row on LFO1 turns it on, OFF again turns it off
+expect rows 0
+expect lfo_on_0 0
+expect lfo_on_1 0
+expect lfo_on_2 0
+press EDIT
+enc K2 7 slow
+expect row_src 3
+frames 2
+expect lfo_on_0 1
+expect lfo_on_1 0
+enc K2 2 slow
+expect row_src 13
+frames 2
+expect lfo_on_0 0
+expect lfo_on_2 1
+enc K2 -9 slow
+expect row_src 0
+frames 2
+expect lfo_on_2 0
+# preset 1: row 1 VEL -> AMP 50 %, plain (2-3 rows) (the first turn: UNSAVED, TURN AGAIN)
+enc PRESET -1
+frames 2
+enc PRESET -16
+frames 25
+expect preset 1
+expect rsrc_0 8
+expect rdst_0 50
+expect rdep_0 50
+atmost rows 3
+# preset 32: the strangest (8-10 rows)
+enc PRESET -1
+frames 25
+expect preset 32
+expect rsrc_0 8
+expect rdst_0 50
+atleast rows 8
+shot weird_32
+# RANDOMIZE there: as strange
+press SEL
+hold SEL
+frames 70
+release SEL
+frames 5
+expect rsrc_0 8
+atleast rows 8
+# the screensaver: 10 rows or more, slow LFOs
+press HOME
+hold OCT-
+frames 2
+press OCT+
+frames 2
+release OCT-
+expect saver 1
+atleast rows 10
+atmost p11 95
+atleast p11 30
+frames 200
+press HOME
+frames 4
+expect saver 0

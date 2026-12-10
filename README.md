@@ -22,7 +22,7 @@ programmed, drawn from a fractal window or spread evenly (Euclidean).
 
 Every slot has 32 presets, a filter, distortion, compressor, delay and chorus, two envelopes, two LFOs whose shapes
 are fractal windows (or a Lorenz attractor that never repeats), a fractal arpeggiator and sequencer that keep every
-note in key, and an 8-row modulation matrix. It starts with a zoom into the Mandelbrot set that you can take over and
+note in key, three LFOs, three envelopes and a 16-row modulation matrix. It starts with a zoom into the Mandelbrot set that you can take over and
 fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 
 **Contents:** [Installing](#installing) · [Playing](#playing) · [The screen and the knobs](#the-screen-and-the-knobs)
@@ -93,10 +93,11 @@ in the middle. It stays until you press a button or a key, which starts the synt
 * **Screensaver**: **OCT- and OCT+ together**, or 10 minutes with nothing touched while nothing plays (no sequence,
   ARP, note or LATCH). It plays a very sparse tune (notes from each slot's SEQ window, in GLO1's scale; a drum now
   and then) on strange sounds drawn for it: long swells and tails, oscillators in RING, PM and FEED, CHAOS and STRING,
-  deep modulation, delay and a big reverb. A Julia set drifts and breathes with the sound. It starts **muted**:
+  a matrix full of deep rows from random sources to random destinations driven by very slow LFOs and envelopes,
+  delay and a big reverb. A Julia set drifts and breathes with the sound. It starts **muted**:
   **PLAY** turns the sound on and off again (PLAY lit green while it is on). **Any other key**, button or knob ends
-  it: the page it was on comes back, the slots' own sounds come back as they were (edited or not), and a sequence
-  that was playing plays again. That press does nothing else.
+  it: the page it was on comes back, the slots' own sounds come back as they were (edited or not), and every
+  sequence is stopped. That press does nothing else.
 
 ## The screen and the knobs
 
@@ -118,13 +119,17 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
 | FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP, FX6 REVERB | FX1–FX3: that effect on/off (elsewhere: those three) |
 | SEL | the oscillators' pages, OSC1 FUNCTION, OSC1 SETTINGS … OSC4 SETTINGS (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
-| ENV | ENV1 AMP, ENV2 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | ENV2 on/off |
-| LFO | LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS: RATE, SYNC, RETRIG, PHASE | that LFO on/off |
-| EDIT | MATRIX: ROW, SOURCE, DEST, DEPTH | matrix on/off |
+| ENV | ENV1 AMP, ENV2 MOD, ENV3 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | (none: on while a matrix row uses it) |
+| LFO | LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS: RATE, SYNC, RETRIG, PHASE; LFO3: SHAPE, RATE, SYNC, RETRIG | (none: on while a matrix row uses it) |
+| EDIT | MATRIX (16 rows, 8 shown: ROW scrolls): ROW, SOURCE, DEST, DEPTH | matrix on/off |
 | GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel; GLO5 SYNC: CLOCK, CC, PROGRAM, TEMPO | SCALE and KEY LOCK on/off |
 
-Buttons whose function is on in the edited slot are dimly lit. SAVE is lit while the slot has unsaved edits, REC
-while recording is armed.
+Buttons whose function is on in the edited slot are dimly lit (ENV and LFO: while a matrix row uses ENV2, ENV3 or an
+LFO). SAVE is lit while the slot has unsaved edits, REC while recording is armed.
+
+**ENV + GLO** together asks *are you sure you want to randomize all presets?*: **PLAY** says yes, any other button or
+key no. Yes draws a new sound for every preset of every slot, each keeping its name, and every slot loads its new
+sound (edits you haven't saved go).
 
 **HOME1, HOME2 and HOME3** show an oscilloscope of the sound (both channels mixed), on a green screen with a graticule of 8 × 4
 divisions. While the edited slot plays a note it triggers on a rising zero crossing and shows two cycles of it, so a
@@ -217,8 +222,15 @@ starts on it, **DRIVE** pushes it into the EDGE. The window draws two turns of t
 
 Every slot has these (DRUMS has its own sequencer and no ARP).
 
-* **LFO1 and LFO2**: each LFO's window is read as its cycle at RATE (Hz, or synced to the tempo), free or restarted
-  by each note or the first. A dot rides the curve. Route them in the MATRIX.
+* **The LFOs and envelopes switch themselves**: an LFO, ENV2 or ENV3 runs while a MATRIX row uses it and is off
+  otherwise, so an unused one costs nothing (ENV1 always shapes the level).
+* **LFO1 and LFO2**: each LFO's window is read as its cycle at RATE, free or restarted by each note or the first.
+  RATE goes from **0.001 Hz to 100 Hz**: below 0.1 Hz it shows the cycle's length instead (10 S up to 1000 S, about
+  17 minutes), and from about 20 Hz up an LFO starts to buzz in the sound. SYNC sets it to the tempo instead. A dot rides the curve. Route them in the MATRIX.
+* **LFO3**: a simpler LFO with no window. **SHAPE** is SINE, TRIANGLE, SAW, RAMP (a falling saw), SQUARE, S&H (a
+  new random value each cycle) or CHAOS (a Lorenz attractor, as the CHAOS LFO). RATE has the same 0.001–100 Hz range,
+  SYNC sets it to the tempo, RETRIG restarts it with each note or the first. Its page says when no matrix row uses
+  it.
 * **CHAOS LFO**: the last function in an LFO's FUNCTION list (one step back from the first) is **CHAOS**, a Lorenz
   attractor. It never repeats: it circles one lobe, then jumps to the other at moments you can't predict, so it makes
   modulation that wanders like a hand on a knob. RATE sets how fast it goes round (about one turn of a lobe per cycle),
@@ -226,7 +238,9 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   where it starts when the LFO restarts (RETRIG), **DRIVE** (Y) its gain, clipped. The page draws its value over the
   last 4 seconds.
 * **ARP** plays the notes you hold. In MODE FRACTAL the ARP window's value picks the nearest held note at each step,
-  so the curve *is* the pattern; FRAC CHG plays only when the choice changes; UP, DOWN, UP-DOWN, CONVERGE, DIVERGE and
+  so the curve *is* the pattern (a basic shape, SQUARE say, can zoom **out to 8 cycles**, ZOOM 2^-3.00, so a step
+  pattern repeats inside the window; the same goes for the LFO and SEQ windows); FRAC CHG plays only when the choice
+  changes; UP, DOWN, UP-DOWN, CONVERGE, DIVERGE and
   RANDOM are the usual orders. **LATCH** (a long HOME while you hold the notes) keeps them after you let go; a long
   HOME with no keys held turns it off and silences the slot at once.
 * **SEQ**: the sequencer window, read at each step, picks a **scale degree** over RANGE octaves, so every note is in
@@ -253,10 +267,16 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 * **FX6 REVERB**: one reverb shared by every slot. **SEND** is the edited slot's (0: none; taken after its LEVEL and
   PAN; the matrix and CC 91 can move it), **SIZE** (0.3–6 s, how long the tail takes to fall 60 dB) and **TONE**
   (dark to bright) are the reverb's own, for every slot. Its page draws the tail and the four slots' sends.
-* **ENV1** shapes the level, **ENV2** is free for the matrix.
-* **MATRIX** (EDIT's page): 8 rows, each SOURCE → DEST × DEPTH. Sources: ENV1, ENV2, LFO1, LFO2, ARP, SEQ1, SEQ2, VEL, KEY,
-  PRESS (key pressure), RAND. Destinations: almost every value, the windows' ZOOM, X, Y, MORPH and DETAIL among them,
-  per voice where it matters.
+* **ENV1** shapes the level; **ENV2** and **ENV3** are free for the matrix (each voice its own). They are only worked
+  out while a matrix row uses them, so they cost nothing otherwise; their pages say when none does.
+* **MATRIX** (EDIT's page): **16 rows**, each SOURCE → DEST × DEPTH. The page shows 8 at a time: turn ROW (K1) past
+  the last one shown and it scrolls (the bar at the right edge shows where you are). SOURCE (K2) turns through OFF,
+  VEL, KEY, PRESS (key pressure), ENV1–ENV3, LFO1–LFO3, WHEEL, RAND, then ARP, SEQ1 and SEQ2. Destinations: almost every value, the windows' ZOOM, X,
+  Y, MORPH and DETAIL among them, per voice where it matters, and rows 1–8's depths (M1–M8).
+
+| LFO3 (SQUARE) | ENV3 | The matrix, rows 6–13 of 16 |
+| --- | --- | --- |
+| ![](docs/img/lfo3_page.png) | ![](docs/img/env3_page.png) | ![](docs/img/matrix_16.png) |
 
 ## DRUMS (slot 4)
 
@@ -273,8 +293,10 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 * **The kit**: KICK, SNARE, CLAP, C-HAT, O-HAT (the closed hat cuts the open one), TOM, PERC and FRACTAL (a tone read
   from the slot's fractal window). **The black keys** (F#3 to A#4) play the eight drums and pick the drum the pages
   and the white keys edit; they light while a drum sounds, the picked one half lit. **The white keys** are the picked
-  drum's steps 1–16 (OCT+ for 17–32): each press turns a step on or off, and they light with the pattern (half lit a
-  hit, lit an accent or the playhead). The FX pages act on the whole kit.
+  drum's steps 1–16: each press turns a step on or off, and they light with the pattern (half lit a
+  hit, lit an accent or the playhead). **With more than 16 steps**, the top **F#** shows steps 17–32 on the white
+  keys, and the top **C#** or **D#** shows steps 1–16 again (OCT+ and OCT- do the same). The key for the half shown
+  is half lit, and a bar above the grid marks it. The FX pages act on the whole kit.
 * **Each drum's sound**: TUNE, DECAY and TONE (KIT); LEVEL, PAN and DRIVE (MIX); **SWEEP**, how far its pitch falls
   (the kick and tom; the snare's, perc's and FRACTAL's tones; the clap's and hats' filter), up to four times more or
   less, or a rise; **BEND**, how quickly it falls; **SNAP**, a click at the hit; **NOISE**, the noise in it (and some
@@ -332,13 +354,19 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 * Each slot has **32 presets**, all drawn at random and named on the first run: one to four oscillators, the
   effects now and then. Slot 2's mostly lead with STRING, slot 3's with CHAOS; slot 4's are the 16 kits' patterns
-  (twice) with drawn sounds. Save over any of them.
+  (twice) with drawn sounds. Save over any of them. Every sound of slots 1–3 has **VEL → AMP +50 %** on matrix row 1,
+  so it plays louder the harder you press. **The higher the number, the stranger**: presets 1–8 have a row or two of
+  modulation, then more rows from random sources to random destinations, deeper as the number grows, and from
+  17 on the oscillators more and more often act on each other (RING, PM, FEED); 25–32 are the wild ones. RANDOMIZE draws as strangely
+  as the preset it is on.
 * **SAVE** opens the SAVE page: K1 the preset to write, K2 the cursor, K3 the letter, K4 space/delete (16 letters).
   SAVE there writes; any other button leaves. A **long SAVE** saves over the slot's own preset at once.
 * **RANDOMIZE** (a long SEL on a SEL, HOME2, HOME3 or EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
   recorded steps alone. A second long SEL within 3 s undoes it.
-* **New presets**: hold SAVE while powering on, then press SAVE. Every preset of every slot is drawn again, **your
-  saved ones too** (back them up first).
+* **New sounds, same names**: ENV + GLO, then PLAY. Every preset of every slot gets a new random sound under the
+  name it had, **your saved ones too** (back them up first).
+* **New presets**: hold SAVE while powering on, then press SAVE. Every preset of every slot is drawn again with new
+  names, **your saved ones too**.
 * **Backup**: every preset and setting to a file and back over USB with fm1-base's `tools/fm1_backup.py`.
 
 ## Reference numbers
@@ -359,7 +387,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
 The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX6,
-OSC1 FUNCTION … OSC4 SETTINGS, ENV1, ENV2, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, MATRIX, GLO1–GLO5 (36; DRUMS
+OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, MATRIX, GLO1–GLO5 (38; DRUMS
 skips the ones it doesn't have).
 
 ## Troubleshooting

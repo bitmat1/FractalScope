@@ -1,4 +1,4 @@
-# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 36 pages since Appendix M.5, HOME's three since Appendix K). SELECT steps through the pages and
+# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 38 pages since Appendix N.6, HOME's three since Appendix K). SELECT steps through the pages and
 # wraps; each page button jumps into its group and steps through it; K1-K4 edit the four footer values; turns
 # accelerate.
 # start on INIT (preset 17: the harness keeps it INIT; on the FM-1 the factory set is all drawn)
@@ -147,15 +147,23 @@ enc SELECT 1 slow
 expect page 35
 frames 4
 shot ring_36
+enc SELECT 1 slow
+expect page 36
+frames 4
+shot ring_37
+enc SELECT 1 slow
+expect page 37
+frames 4
+shot ring_38
 # wrap at both ends; several detents step several pages
 enc SELECT 1
 expect page 0
 enc SELECT -1
-expect page 35
-enc SELECT -35
+expect page 37
+enc SELECT -37
 expect page 0
-enc SELECT 41
-expect page 5
+enc SELECT 45
+expect page 7
 # the groups: a button goes to its first page, then through the group, and wraps
 press FX
 expect page 10
@@ -172,25 +180,25 @@ expect page 15
 press FX
 expect page 10
 press LFO
-expect page 26
-press LFO
 expect page 27
 press LFO
 expect page 28
 press LFO
 expect page 29
 press LFO
-expect page 26
+expect page 30
+press LFO
+expect page 31
+press LFO
+expect page 27
 press ENV
 expect page 24
 press ENV
 expect page 25
 press ENV
+expect page 26
+press ENV
 expect page 24
-press GLO
-expect page 31
-press GLO
-expect page 32
 press GLO
 expect page 33
 press GLO
@@ -198,7 +206,11 @@ expect page 34
 press GLO
 expect page 35
 press GLO
-expect page 31
+expect page 36
+press GLO
+expect page 37
+press GLO
+expect page 33
 press ARP
 expect page 4
 press ARP
@@ -232,9 +244,9 @@ press SEL
 expect page 16
 # EDIT: the MATRIX alone (Appendix K); HOME: HOME1 MAIN, HOME2 LEVELS, HOME3 TUNING, and round
 press EDIT
-expect page 30
+expect page 32
 press EDIT
-expect page 30
+expect page 32
 press HOME
 expect page 0
 press HOME
@@ -254,7 +266,7 @@ expect page 9
 press EDIT
 press EDIT
 press EDIT
-expect page 30
+expect page 32
 # the page's button is lit
 expect lit_EDIT 1
 expect lit_HOME 0

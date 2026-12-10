@@ -54,7 +54,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
   synth.c; a slot started while another runs joins at the step it would have reached), and a **long PLAY** restarts
   the playing sequences, the edited slot's and every running ARP from step 1 together (`EV_SEQ_ALL`). **PLAY** starts the edited slot's sequence (no long SEQ);
   voices are fixed at 8; **every preset is drawn at random** (`FAC_GEN 2`: the first start replaces saved ones too;
-  the harness keeps preset 17 INIT and drum preset 1 the first kit). Presets are FRB3 (912 B); Appendix F's FRB2
+  the harness keeps preset 17 INIT and drum preset 1 the first kit). Presets were FRB3 (912 B; FRB4 since Appendix N); Appendix F's FRB2
   banks convert on load. **Appendix M** (after comparing FRACTAL with the other FM-1 firmwares): **P7m** is built and waits for
   the owner's report: a GLO5 SYNC page (35 pages) with MIDI clock SEND (`app_tick_fast` + `plat_midi_rt`) and FOLLOW
   (stamped ticks, `midi_stamp`), CC in and out (a fixed map, 20–23 the knobs, 102–117 the windows, sustain, mod wheel
@@ -62,9 +62,25 @@ onto a fractal function is the oscillator's waveform. It is an app for
   and a **screensaver** (OCT- + OCT+, or 10 minutes of quiet: a sparse tune and a Julia set; any key ends it).
   **P7m2** (built, waiting for the owner's report): **FX6 REVERB** (one shared Freeverb-style reverb, each slot's SEND,
   global SIZE and TONE; IDs 230–232, `PRE_VERSION 8`, `SET_GEN 4`; its lines are 16-bit floats, since int16 lines
-  hummed or died early; 36 pages; no OLD ID is left) and the **owner's twelfth request** (Appendix M.7): the
+  hummed or died early; 36 pages then; no OLD ID is left) and the **owner's twelfth request** (Appendix M.7): the
   screensaver draws strange sounds (the slots' own kept and put back), starts muted, PLAY turns the sound on and off,
-  any other key ends it. Memory: ~9 KB of pool (the build wants 8 KB spare), ~7.8 KB of RAM and ~11 KB of RAMTEXT
+  any other key ends it and every sequence stays stopped (the owner: "working perfectly"). The **thirteenth request
+  (Appendix N, P7n)**, waiting for the owner's report: the LFOs' RATE 0.001–100 Hz (0..200, `PRE_VERSION 9`, older
+  presets moved to the new scale), and the drums' white keys showing steps 17–32 with the top F# (C#/D#: 1–16).
+  Then **option A of N.3 (P7n2, Appendix N.4)**, waiting for the owner's report: **LFO3 and LFO4** (basic shapes:
+  SINE .. S&H, CHAOS; no window), **ENV3** (in v1's retired IDs 6, 12, 13, 16) and **ENV4**, and **16 matrix rows**
+  (MATRIX shows 8 and scrolls). Presets are **FRB4** (956 B, `PRE_VERSION 10`, rows packed in 3 bytes: `pre_row_get`/
+  `pre_row_put`); FRB3 banks convert on load (`pre_from_frb3`); the settings keep `SET_NG` (312) values. 40 pages (38 since N.6).
+  Then **Appendix N.5 (P7n3)**, waiting for the owner's report: the MATRIX's SOURCE in the owner's order, LFOs and
+  envelopes always on (no long ENV or LFO), **ENV + GLO then PLAY** randomizing every preset with its name kept
+  (`randomize_all`), and basic shapes zoomed out to 8 cycles in the LFO, ARP and SEQ windows (`fr_zoom_min`).
+  The owner then saw the CPU meter past 100 %: **Appendix N.6 (P7n4)**, waiting for the owner's meter, made the
+  render lighter (a table fade reads one mip level of each table, a level under 1/8 is skipped, silent slots skip
+  their effects' values) and **removed LFO4 and ENV4** (`SYN_LX`/`SYN_EX` 1, their IDs OLD; 38 pages).
+  **Appendix N.7 (P7n5)**, waiting for the owner's report: LFO1-3 run only while a row reads them; every drawn
+  FRACTAL sound has row 1 VEL -> AMP +50 %; the factory presets grow stranger with their number (`pre_randomize`'s
+  weird, `pre_wild_rows`); the screensaver's sounds get 9-14 deep random rows and very slow LFOs and envelopes.
+  The registry is full again (326), with 8 bytes a bank spare; RAM ~5.7 KB and pool ~8.7 KB left. Memory: ~8.7 KB of pool (the build wants 8 KB spare), ~5.7 KB of RAM and ~11 KB of RAMTEXT
   left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
   explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
@@ -84,7 +100,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
 | `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the factory names and the random draw (first run and RANDOMIZE). Included by `app.c`. |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
 | `app/dsp/fractal.[ch]` | The 17 functions (8 fractals, 6 shapes, ETCHSKETCH, the STRING and CHAOS pictures) and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
-| `app/dsp/synth.[ch]` | Voices with four oscillators (int16 tables, int16 string lines, the Rössler attractor; MIX/RING/PM/FEED) and the drums, mip-mapped tables (crossfaded on a swap), two ADSRs, SVF filter types, two LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, DIST, COMP, chorus, int16 delay, the SPEAKER mode. Runs in the audio interrupt; its inner loops are `PLAT_RAM_CODE` (called through `PLAT_FAR`; every helper they use always inline, or the link fails). |
+| `app/dsp/synth.[ch]` | Voices with four oscillators (int16 tables, int16 string lines, the Rössler attractor; MIX/RING/PM/FEED) and the drums, mip-mapped tables (crossfaded on a swap), three ADSRs, SVF filter types, three LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, DIST, COMP, chorus, int16 delay, the SPEAKER mode. Runs in the audio interrupt; its inner loops are `PLAT_RAM_CODE` (called through `PLAT_FAR`; every helper they use always inline, or the link fails). |
 | `app/dsp/music.[ch]` | Scales, quantising, ARP note choice, SEQ generation |
 | `app/dsp/fmath.h` | Freestanding float maths (the device has no libm): sin, exp2, log2, pow, tan, soft clip, hash |
 | `app/fm1.toml` | fm1-base build settings (`o2 = ["dsp/*.c"]`: the DSP compiles at -O2 outside the unity build) |
