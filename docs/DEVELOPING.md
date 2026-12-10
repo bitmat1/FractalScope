@@ -3,7 +3,7 @@
 This page is for anyone who wants to change FractalScope, fix it or build it themselves. The user manual is the
 [README](../README.md). [`CLAUDE.md`](../CLAUDE.md) at the top of the repository is the short brief that AI coding
 assistants read first; this page explains the same rules in more depth. [`docs/PLAN-V2.md`](PLAN-V2.md) has the
-history: the owner's requests as written (Appendices A–J), the specification, the decisions and the memory and CPU
+history: the changes appendix by appendix (Appendices A–S), the specification, the decisions and the memory and CPU
 budgets.
 
 ## What you need

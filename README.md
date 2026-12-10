@@ -1,7 +1,5 @@
 # FractalScope: a fractal synthesizer firmware for the M-VAVE FM-1
 
-*(The firmware's file and build name is FRACTALSCOPE; it greets you as FRACTAL SCOPE. Earlier versions were called FRACTAL, the name its slots 1-3 engine keeps.)*
-
 FractalScope replaces the FM-1's firmware with four instruments made of fractal mathematics and chaos, playing at once,
 one per slot. **Slots 1–3 run the same engine**: every voice has **four identical oscillators**, and each oscillator
 plays the FUNCTION you choose for it:
@@ -561,7 +559,7 @@ firmware.
 | `web/fractalscope-editor.html` | The same editor as one page, made from `web/editor/` by `python3 host/bundle_editor.py` |
 | `docs/DEVELOPING.md` | For anyone (human or AI) changing or building the code: the rules, the structure, recipes |
 | `docs/PARAMS.md` | Every parameter's stable ID, range and default |
-| `docs/PLAN-V2.md` | v2's specification, the owner's requests as written, decisions, budgets, phases and build log |
+| `docs/PLAN-V2.md` | v2's specification, the changes appendix by appendix, decisions, budgets, phases and build log |
 | `PLAN.md` | v1's research: the hardware, other FM-1 firmware projects, the fractal maths |
 
 Device notes: all DSP is float or 32-bit integer. The pi32v2 core corrupts registers when inlined 64-bit multiplies

@@ -12,7 +12,7 @@ EDIT pages, and a text colour of its own for each of the four slots). v1 (the co
 FM-1 with M-Flasher, and works. This document is everything a future developer (human or AI) needs to build v2. It
 contains:
 
-- what the owner asked for (Appendix A has the request word for word)
+- what changes from v1 (Appendix A lists it)
 - the decisions made where the request left room
 - the architecture changes
 - memory and CPU budgets
@@ -1673,98 +1673,55 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 
 ---
 
-## Appendix A: the owner's request (2026-12-05), as written
+## Appendix A: v2's changes (2026-12-05)
 
-> it all worked i flashed it to the fm1 with m-flasher and it is great, but i would like you to make some additions or
-> amendments.
-> the select encoder should only function as a menu control going forward or backward through all the control pages
-> starting with home, save, arpeggiator, sequence, record, then fx1, fx2, fx3, select, envelope1, envelope2, lfo1
-> wave, lfo1 settings, lfo2 wave, lfo2 settings, edit wave1, edit wave2 and global pages.
-> the four knobs should correspond to the values at the bottom of the current control screen.
-> The preset encoder should select between 64 presets, each of which has all the values of the various control pages
-> stored with that preset. The names of the first 32 presets should all be funny wordplays on the fractal name such as
-> mandelbrot madness, fractal fun etc. and all of the control values of those presets should start with random values
-> on first run. the next 32 user presets should all be the same as eachother and names init with the same basic sound
-> assigned.
-> Long press on a button should turn that function on or off, i.e. arp, fx pages, lfo, glo (scales)
-> FX page 1 should be filter with controls: cutoff, resonance, drive, and filter type (low, high bandpass, notch etc)
-> FX page 2 should be delay with controls: time, repeat, mix, sync (which changes time to sync)
-> FX page 3 should be another effect of your choosing, like flanger or chorus
-> Select button (matrix) should show a list of modulators e.g. env1, env2, lfo1, lfo2, arp, seq1, seq2, on the left
-> and knob1 chooses of the modulator rows being edited. knob2 selects which modulator and knob 3 changes which control
-> value the modulator effects, try and make all control values able to be modulated from all pages including this one,
-> knob4 controls the depth
-> env should have an amp envelope and a second envelope page as well for controlling values seperately via the select
-> matrix page
-> Lfo should have 4 pages for lfo1 and lfo1 settings and lfo2 and lfo2 settings. dont need depth or destination here
-> so add retrigger and phase to lfo settings pages instead.
-> edit page1 should be zoom, x, y, detail, and edit page2 should control morph, morph2?, edge, and function.
-> Global page1 controls: scale (add more), root, tempo, latch.
-> global page 2 controls: swing, voices, keylock, theme.
-> Home should show the number and name of the current preset and an oscilloscope like display of the current audio
-> output.
-> Presets encoder should change between the 64 presets,
-> Algorithm encoder selects which of the four running presets is being edited, so one can be latched running a sound
-> and another preset can be edited and played with the others making audio too.
-> Save page takes you to a page where you can edit the name and number before saving the curently edited sound to
-> that preset slot.
-> Arp page should be the same as it is, but should only play the notes that are pressed which should be distributed
-> across the y axis. and played when the graph is nearest that note.
-> record should be able to overwrite the sequence with new notes.
-> all control pages should show the current preset name at the top with an extra asterisk if it has been edited.
-> Please make a plan for how to include all these additions and add any necessary information to the repository and
-> local files so that a future ai model can read what needs to be done
+- The SELECT encoder only moves through the pages, in a ring: HOME, SAVE, ARP, SEQ, REC, FX1–FX3, SEL (the matrix),
+  ENV1, ENV2, LFO1's wave and settings, LFO2's wave and settings, EDIT1, EDIT2 and the GLO pages (section 3.1).
+- The four knobs set the four values at the bottom of each page (3.2); every page's header shows the preset's name,
+  with `*` once edited (3.3).
+- 64 presets: 32 named with fractal puns and random values on the first run, then 32 INITs (5.3); the SAVE page names
+  a sound and picks its place (5.4); PRESET picks among them, ALGO which of the four running slots is edited (4.4).
+- A long press turns a function on or off: the ARP, the FX, the LFOs, GLO's scale (4.1).
+- FX1 a filter (CUTOFF, RESONANCE, DRIVE, TYPE), FX2 a delay (TIME, REPEAT, MIX, SYNC), FX3 chorus / flanger (6.1–6.3).
+- ENV1 the amp's, ENV2 for the matrix (6.4); LFO1 and LFO2 each a wave page and a settings page with RETRIG and PHASE
+  (6.5).
+- EDIT1 ZOOM, X, Y, DETAIL; EDIT2 MORPH, MORPH2, EDGE, FUNCTION (6.6); GLO1 SCALE (more scales), ROOT, TEMPO, LATCH;
+  GLO2 SWING, VOICES, KEY LOCK, THEME (6.7).
+- HOME: the preset's number and name and an oscilloscope (6.8). The ARP plays only the held notes, spread over the
+  window's height, each when the window is nearest it (6.9). REC writes new notes over the sequence (6.10).
+- SEL, the modulation matrix: rows of source, destination and depth, with every value a destination (section 7).
 
-## Appendix B: the owner's follow-up (2026-12-05), as written
+## Appendix B: finer waveform editing (2026-12-05)
 
-> Also add a note that the resolution of waveform editing should be higher so that when you turn an encoder it
-> doesn't jump so much at changes more smoothly. Each of the waveform parameters should be able to be modulated
-> including x and y positions
+- Waveform editing in finer steps, so a turn moves the window smoothly, and every waveform value, X and Y included, a
+  matrix destination (section 6.11).
 
-## Appendix C: the owner's second follow-up (2026-12-05), as written
+## Appendix C: RANDOMIZE and a colour per slot (2026-12-05)
 
-> add to the plan that there should be a randomize function on one of the edit pages to randomize the control values
-> and each of the four algorithms should change to a different font and display colour than eachother
->
-> (clarified straight after) sorry didnt mean different fonts per algorithm, i meant different colour fonts for each
-> algorithm
+- A RANDOMIZE function on an edit page (section 6.12).
+- Each of the four slots' text in a colour of its own (section 8.8).
 
-## Appendix D: the owner's third request (2026-12-07), as written
+## Appendix D: OSC2, basic shapes, ARP modes, clearer screens (2026-12-07)
 
-> before proceeding to phase 7, please apply the following changes:
-> add another oscillator the same as the first that can be morphed and faded into the first oscillator to make more
-> complex waveforms, add two more edit osc pages for the second oscillator.
-> Make the user interface clear and visible as much as possible, limit the length of preset names generated and
-> allowed to 16 max characters so fonts can be larger where possible.
-> add indicators to the four values at the bottom to show their actual modulated values like in the sel modulation
-> matrix page.
-> to each of the oscillators add some basic waveforms as well as the fractal options like sin, saw, square, noise and
-> any more that you can think of.
-> give the arpeggiator the usual options of up, down, converge, diverge, and random as well as fractals.
-> there is a bug when pressing the edit key, from the lfo page or arp page, the oscillator waveform page is not shown
-> and it remains with the lfo waveform shown instead.
-> only add a couple of modulators to the generated presets and make the randomize function only change the sound, not
-> the sequence or the arpeggiator settings.
+- OSC2: a second oscillator like the first, morphed and faded into it, with its own two pages (EDIT3, EDIT4).
+- Clearer screens: preset names at most 16 characters, so the fonts can be larger.
+- The four values at the bottom show their modulated value, as the SEL page does.
+- Basic shapes beside the fractals: SINE, TRIANGLE, SAW, SQUARE, STAIRS and NOISE.
+- ARP modes UP, DOWN, UP-DOWN, CONVERGE, DIVERGE and RANDOM beside FRACTAL.
+- Fixed: EDIT from an LFO or ARP page showed that window instead of the oscillator's (Q8).
+- The generated presets get only a couple of matrix rows; RANDOMIZE changes the sound only, not the sequence or the
+  ARP (Q13).
 
-## Appendix E: the owner's fourth request (2026-12-07), as written
+## Appendix E: REC arm and clear, SUSTAIN steps, SEQ RECORD, four engines (2026-12-07)
 
-> there are a couple of things more to change:
-> long press of record should clear the current notes completely turning them all to rests, pressing record should arm
-> record and pressing again should turn record off and turn the rec light off too. Make a new sequence function called
-> record which shows the last recorded/ edited sequence, give the notes in the sequence length by having an option for
-> a step to be sustain continuing the last note an extra step, as well as gen, and rest.
-> When the function is changed to anything but record, it should change all steps to generated by the selected
-> function, when record is selected as the function it should play the last recorded/edited sequence.
-> change phase 7 so that instead of 4 identical engines, there should be this algorithm, a synthesized drum machine and
-> sequencer, a karpluss strong stringed instrument synthesizer and one more synthesis method that is novel and
-> interesting. Make the above edits and then outline and change the plan for phase 7
+- REC: a press arms recording (its light on), a second press stops it; a long press clears the sequence to rests
+  (section 6.10).
+- The SEQ FUNCTION RECORD plays the last recorded or edited sequence; any other FUNCTION makes every step from that
+  function. A step is GEN, REST or SUSTAIN (the last note held a step longer).
+- Phase 7 re-planned as four different engines, one per slot: this fractal engine, a Karplus–Strong string, a novel
+  one (CHAOS: strange attractors) and a synthesized drum machine and sequencer (section 8).
 
-## Appendix F: the owner's fifth request (2026-12-08), as written, and what was built
-
-> rewrite this code so the first 3 algorithm engines are all the same and each of them incorporates the string
-> algorithm and the chaotic algorithm as well as the fractal algorithm adding more menu pages as necessary, keep the
-> drum engine the same but add more paramaters for editing the sound of each drum synth. make 16 presets for each
-> algorithm, with 16 init user presets for each as well
+## Appendix F: slots 1–3 one engine, more drum controls (2026-12-08)
 
 ### F.1 The engine (slots 1–3)
 
@@ -1826,22 +1783,7 @@ The layers needed slots 2 and 3 to have oscillator tables, and the int16 lines p
 - Device build: image 245,712 B; RAM 91,008 of 98,304 (7,296 left); pool 333,528 of 344,064 (10,536 left, above the
   8 KB the build wants).
 
-
-## Appendix G: the owner's sixth request (2026-12-08), as written, and what was built
-
-> dont push it yet. the chaotic algorithm is causing xruns and sheds, but the string and fractal functions are not.
-> Please rewrite this code so that there are four identical oscillators with two menu pages for each, the functions
-> are the same with string added as another function, not as a seperate layer, add a simple chaotic function too.
-> Have two main edit pages, one mix page that shows all 4 oscillator waveforms (2 above and 2 below), in the middle
-> is the mix of all four oscillators, the second mix page has pitch, detune, mode and feed or similar. simplify and
-> make faster the code for the string and chaos functions, remove any unnecessary edit menu pages to keep it simpler
-> to edit and less cpu intensive.
-
-> i'm not sure if i explained myself clearly, i meant 4 oscillators each of which can be fractal, sine, square,
-> string or chaos as the function chosen for that oscillator, (not 4osc and chaos and string)
-
-> add another function as well as the fractals etc. called etchsketch that works like an etch a sketch for drawing a
-> wavetable waveform
+## Appendix G: four oscillators a voice, ETCHSKETCH, a lighter STRING and CHAOS (2026-12-08)
 
 ### G.1 The engine (slots 1–3)
 
@@ -1916,29 +1858,7 @@ tables of slot 1 (4 × 1,024 × 4 B) and slots 2–3, the string layer's state, 
 the EXCITE path are gone; the four oscillators' int16 tables (3 × 4 × 2 × 2,040 B + 4 × 2,040 B), their unfolded
 windows (3 × 4 × 512 × 4 B) and the string lines (16,384 B, RAM) replace them.
 
-## Appendix H: the owner's seventh request (2026-12-08), as written, and what was built
-
-> with nothing pressed, audio load is at 24%, on preset 1 slot 1, only one fractal osc, pressing 8 notes uses 88% cpu
-> and shed 14. Preset 1 slot 2, only one string osc 8 notes uses peak 72%. preset 1 slot 3, only one chaos osc, 8
-> notes uses peak is 66%.. The drums use 43% max when playing a sequence. slot3 preset 16 peaks at 88%, all 4 slots at
-> once is also about 88%.
-> suggest some methods to use less cpu, after 10 minutes of playing there were 7 xruns and shed was 47, what does shed
-> signify?
-> The drums sound very quiet when panned to the centre, as soon as i pan them left or right they become a lot louder
-> its as if the left and right signals are cancelling each other out.
-> move all the oscillator edit pages to the sel button instead and move the matrix to the edit button, so that edit
-> controls the mix of the four oscillators, the tuning page and the matrix assign page.
-> when latch is turned off all notes on that algorithm should be turned off so no sound is heard.
-> The pan on the home page doesnt pan left and right, it just makes it louder when moved away from the centre.
-> randomize all presets including saved ones and make new ones
-> add a couple more effects if they don't use much overhead like distortion or compression.
-> In the global menu have a slot page for mixing the levels from the home pages of each of the four slots and also
-> for changing the colour for the selected slot, and lose the option to change number of voices and fix it at eight
-> (or six if that would dramatically reduce cpu usage)
-> move the latch option back to the arp menu.
-> instead of holding seq to turn seq on or off, make it controlled only by the play button which starts and stops the
-> sequence.
-> fix these issues and i will test it, update the plan accordingly
+## Appendix H: CPU, the speaker, pages, DIST and COMP, presets (2026-12-08)
 
 ### H.1 CPU
 
@@ -2030,16 +1950,7 @@ Device build: image 247,888 B; RAM 83,008 of 98,304 (15,296 left); pool 326,060 
 
 ---
 
-## Appendix I: the owner's eighth request (2026-12-08), as written, and what was built
-
-> all four slots playing and drums was 78% no xruns or shed.
-> However the pan controls on the home page of each slot does not work merely making it louder in the centre when
-> panning left or right. The same thing happens on the edit2 page of the drum slot but more pronounced as the signal
-> would be the same left and right, so must be cancelling out or something. please look online for further
-> documentation on the fm1 firmware coding sites and see what the path to making it stereo is. check the output and
-> make a simple test program that can try different output paths.
-> latch is working fine, but make a long press on the home button turn latch on if any notes are pressed otherwise if
-> no notes are pressed, a long press on home turns latch off and turns all notes off.
+## Appendix I: the stereo output and GLO4 OUT TEST (2026-12-08)
 
 ### I.1 What the sources say about the output
 
@@ -2097,23 +2008,7 @@ FRACTAL slot's LATCH off, every slot's notes off and its sequence stopped ("LATC
 Device build: image 250,688 B; RAM 83,040 of 98,304 (15,264 left); pool 326,076 of 344,064 (17,988 left).
 
 ---
-## Appendix J: the owner's ninth request (2026-12-08), as written, and what was built
-
-> i figured out what the problem was, when the minijack is pushed fully in everything goes mono, if i pull the
-> minijack out a bit then it all works in stereo properly.
-> it is starting to sound great now, please remove the glo4 stereo test.
-> Add a fractal zoom intro screen that has a colourful fractal animation zooming in to the name fractal scope.
-> Make the home page with the output wave look more like an oscilloscope.
-> add a chaos function to the lfo function choices.
-> add a midi settings page to the global menu and give it the ability to receive midi notes on 3 seperate channels for
-> the 1st slots and from channel 10 for the drums.
-> make it so the sketch lfo and osc is stored when you change to a different function and is still there when going
-> back to sketch, and add randomize and reset knobs in the 2nd sketch edit page.
-> Long pressing the global button should turn on scale and keylock and long press again should turn them off. latch is
-> controlled by the home key now, so the 3rd arpeggiator menu page is unnecessary.
-> once you have made these edits it is finished please commit and push to github
-> add a comprehensive usage manual on github and any id numbers needed. Also add notes for any ai or human that wishes
-> to improve the code or compile it themselves
+## Appendix J: the intro, the oscilloscope HOME, the CHAOS LFO, GLO4 MIDI (2026-12-08)
 
 The stereo finding: a plug pushed fully home made the jack's contacts sum or cancel the channels (L − R across the
 earpieces is what the owner heard: centred sounds quiet, panned ones loud). The firmware's output was right all along
@@ -2172,39 +2067,7 @@ REC 7, FX1–FX5 8–12, EDIT1–EDIT8 13–20, ENV1–2 21–22, LFO 23–26, M
 
 Device build: image 253,816 B; RAM 86,272 of 98,304 (12,032 left); pool 326,076 of 344,064 (17,988 left).
 
-## Appendix K: the owner's tenth request (2026-12-09), as written, and what was built
-
-> 1. the zoom runs smoothly but there are occasional horizontal lines looks like parts of the screens are updated at
-> different times. would it be possible to remove the initial splashscreen that says fractal before the zoom. If the
-> user doesnt press a key but turns a knob while the fractal zoom splash screen is happening, can you make it so they
-> have control of the zoom and x, y position and some other control of the fractal zoom with the fourth knob, it would
-> then stay in the fractal animation until the user pressed a button.
-> 2. The scope is readable and steady and looks fantastic - good job
-> 3. yes the chaos function is great
-> 4. havent tested the midi yet
-> 5. sketch is great and is stored when changing function
-> 6. long press on home and global work correctly for latch/noteoff and scale key lock
-> 7. cpu meter is at 76%
-> New features to add:
-> rename the edit pages on the select key: instead of edit1 osc1, it should be osc1 function, then osc1 settings, osc2
-> function, osc2 settings and so on for the four oscillators.
-> the order of controls to be changed to function, zoom, x, y on the function page and on the next settings page the
-> order should be morph1, morph2, edge, detail.
-> Move the mix levels and mix tuning to the home button so there are three pages on that home button home1 - main,
-> home2 - levels, home3 - tuning., have all of them show the oscilloscope in the middle.
-> Make the global scale page change all 3 slots (not drums) to the same scale as selected, but have a seperate key lock
-> on each slot controlled by long press on glo button. The controls on glo3 page should be select slot number,
-> colour1, colour2, and speaker where colour1 and colour2 are the main and secondary colours for each slot, chosen
-> from 32 different colours
-> With the drums, have the black keys select and play the individual drum sounds, the white keys should display and
-> toggle on or off the notes in the drum sequence for that drum.
-> The 1st, main page, of the sequence pages should have steps, rate , density and swing which control the whole
-> sequence.
-> The first knob should also control which drum is selected on the next seq page, the function selected should only
-> apply to one particular drum pattern.
-> so 2nd page is drum, function, zoom, and x, where function can be record, euclid, or any of the fractal functions.
-> Also don't display the scale key when in drum mode.
-> thanks
+## Appendix K: a smoother intro, pages, one scale and two colours, DRUMS (2026-12-09)
 
 Already there before this request: the long GLO acted on the edited slot only (so a separate key lock per slot needed
 nothing new); GLO1's SWING was already global (the drum SEQ page shows the same value); white keys as steps half
@@ -2265,10 +2128,7 @@ function at its zoom, X spread by track, the sequence DENSITY their average; EUC
 Device build: image 253,928 B; RAM 86,336 of 98,304 (11,968 left); pool 327,396 of 344,064 (16,668 left); RAM code
 19,796 of 32,768.
 
-## Appendix L: the owner's eleventh request (2026-12-09), as written, and what was built
-
-> work out a way that the sequences and arps for all 4 slots can be synced up or at least started at the same time,
-> maybe a long press of play restarts all sequences at once from the beginning
+## Appendix L: one clock for every slot, long PLAY (2026-12-09)
 
 Before this, a slot whose sequence started while another played copied that slot's step number and time to its next
 step: in step only if both had the same RATE, and the ARPs ran on their own (each from its first key).
@@ -2296,13 +2156,8 @@ N SLOTS. A long HOME with no keys held still stops everything.
 
 ## Appendix M: MIDI clock, MIDI CC, tap tempo, a screensaver, then a reverb (2026-12-09)
 
-Not an owner's request: the owner asked for FRACTAL to be compared with the other FM-1 firmwares on
-altstrument.org (devices/m-vave-fm-1), then for the most useful and easiest new features to be written up here.
-
-> compare the features of this fractalscope software with the features available on the firmwares on this page and
-> work out which new features would be most useful and easy to implement https://altstrument.org/devices/m-vave-fm-1
-
-> Write Appendix M
+FRACTAL compared with the other FM-1 firmwares on altstrument.org (devices/m-vave-fm-1), and the most useful and
+easiest new features written up here.
 
 What the comparison found (the detail pages of Felucca, FM1 Open, Skiff, LOOM-8, Melodee, SLOOP, X0X, Tessera,
 Hortator and FMini-1, and the cards of a few more): FRACTAL's sound has no equal among them, and its matrix, MIDI
@@ -2455,15 +2310,7 @@ tempo, stamped), `midi start|stop|cont` and `midi spp N`, and `midi_rt_*` counts
 
 Every test that counts pages (35 now). New screen words in `words.tsv`.
 
-### M.6 The screensaver (P7m, the owner's addition)
-
-The owner, after reading M.1–M.5:
-
-> also add to appendix M: a screensaver that can be entered by pressing oct- and oct+ at the same time, or by 10
-> mins of no activity. the screensaver should play an extremely minimal tune using the currently selected presets
-> with low density notes on the sequencers, with the on screen fractal images reacting to the sounds until a key is
-> pressed and it stops and returns to normal operation.
-> Then build P7m (clock cc tap tempo and screensaver)
+### M.6 The screensaver (P7m)
 
 - **Entering it**:
   - **OCT- and OCT+ together**: the second one pressed while the first is held. The octave step the first press
@@ -2539,14 +2386,7 @@ K4 is empty. The slots' chains are unchanged.
   - Measured: T60 0.95, 1.88 and 3.73 s at SIZE 1, 2 and 4; TONE 0's tail centroid 610 Hz, TONE 100's 1,035 Hz; L/R
     correlation −0.44.
 
-### M.7 The screensaver, second version (P7m2, the owner's twelfth request)
-
-The owner, after P7m:
-
-> build P7m2, the reverb and make the noises in the screensaver weirder by using more extreme randomized settings
-> with longer decay and stranger sounds, make them muted to start with when the screensaver starts with a message
-> press any key - except play. play unmutes during screensaver and mutes again too, any other key returns to normal
-> operation
+### M.7 The screensaver, second version (P7m2)
 
 - **Stranger sounds**: when the screensaver starts, every slot's working sound is kept (slots 1–3 in `sv_keep`, 2,736
   B of RAM; the DRUMS' in `pre_undo`, so RANDOMIZE's undo is lost), with its edited mark. Each slot then gets a sound
@@ -2586,17 +2426,9 @@ The owner, after P7m:
   green, a recording with sound) and mutes again, a key ends it with the sound and edited mark as before, an edited
   slot stays edited, a playing sequence stops and stays stopped after, keys ending it muted or not while time moves
   within a frame (`msdrift`), and the 10-minute timer.
-- **Confirmed** by the owner on the FM-1 (2026-12-09): "the screensaver is working perfectly now".
+- **Confirmed** on the FM-1 (2026-12-09).
 
-## Appendix N: the owner's thirteenth request (2026-12-09), as written, and what was built
-
-> the screensaver is working perfectly now.
-> is there enough space for two more lfos and two more envelopes?
-> i would also like to increase the range of the lfo rates from 0.001Hz to 100Hz instead.
-> Also is there space to make an extra 8 modulators and another matrix modulation page or for the current page to
-> scroll down to 16 modulators instead of 8.
-> When the drum sequencer steps are greater than 16 then pressing the top f# button should make the white keys show
-> steps 17 to 32 of the sequence and pressing the to c# or d# should make it show the steps 1 to 16 again.
+## Appendix N: LFO rates, the drums' step pages, LFO3, ENV3/ENV4 and 16 rows (2026-12-09)
 
 ### N.1 The LFOs' RATE (built, P7n)
 
@@ -2621,7 +2453,7 @@ The owner, after P7m:
 - The page key shown is half lit; a grey bar above the grid (SEQ, SEQ DRUM, REC) marks the 16 steps the white keys
   play. The page is not stored (it starts at 1–16).
 
-### N.3 Room for LFO3/LFO4, ENV3/ENV4 and 16 matrix rows (not built: the owner to choose)
+### N.3 Room for LFO3/LFO4, ENV3/ENV4 and 16 matrix rows (the options)
 
 Measured on the P7n device build:
 
@@ -2647,7 +2479,7 @@ are both short. What would fit:
 
 Scrolling the existing MATRIX page is simpler than a second page (one page to learn, no page added to the ring).
 
-### N.4 Option A, as built (P7n2; the owner: "Build option A")
+### N.4 Option A, as built (P7n2)
 
 - **Registry**: ENV3 in v1's retired IDs (`P_E3A` = 6, `P_E3D` = 12, `P_E3S` = 13, `P_E3R` = 16: v1's sound reads
   them first, `pre_v1_rows`, then resets them); ENV4 (312–315), LFO3 (316–320: SHAPE, RATE, SYNC, DIV, RETRIG) and
@@ -2669,22 +2501,13 @@ Scrolling the existing MATRIX page is simpler than a second page (one page to le
   draw two cycles of the shape and a dot where it is; a page whose source no row reads says "NO ROW USES IT". A long
   LFO on them says they are on when a row uses them. MATRIX shows 8 of the 16 rows (`fu.mtop`) with a scroll bar.
 
-### N.5 The owner's next request (2026-12-09), as written, and what was built
-
-> it all works fine but in the matrix page the order should be vel,key,press,env1,env2,env3,env4,
-> lfo1,lfo2,lfo3,lfo4,wheel, then rand as the options for source on the second knob. Dont' worry about the current
-> presets being saved, keep the names but randomize all presets if necessary on next boot and also with a special
-> key press of env and global together which is followed by a dialog box saying "are you sure you want to randomize
-> all presets, play for yes any other key for no". on an answer of yes all presets are randomized. Remove the ability
-> to turn on and off the lfo and env functions with long press, make them on all the time but only used when
-> assigned in the matrix. The square wave function on the arp shows just a straight line, allow the zoom to zoom
-> out to 8 wave cycles of the function.
+### N.5 The matrix's SOURCE order, ENV + GLO, wider ZOOM (2026-12-09)
 
 Built (P7n3):
 
 - **SOURCE order** (`matrix_turn`, `C_MSRC`): OFF, VEL, KEY, PRESS, ENV1–ENV4, LFO1–LFO4, WHEEL, RAND, then ARP, SEQ1,
   SEQ2 (the request leaves them out; kept, after RAND). Only the knob's order: the stored `MS_*` numbers are unchanged.
-- **No boot randomize**: the FRB3 banks convert on load (N.4), so nothing needed it ("if necessary"). ENV + GLO does
+- **No boot randomize**: the FRB3 banks convert on load (N.4), so nothing needed it. ENV + GLO does
   it by hand.
 - **ENV + GLO** (`fu.rndall`): the second of the two pressed asks, over any page; PLAY → `randomize_all` (every bank
   of every slot drawn with `slot_factory`, each preset's name put back, `pre_seal`, written; every slot loads its
@@ -2698,10 +2521,7 @@ Built (P7n3):
   (more cycles in its table would only be octaves up). Presets saved with a negative ZOOM load in older firmware's
   check as bad windows and are reset; this firmware accepts down to `FR_ZOOM_LO`.
 
-### N.6 The owner's next request (2026-12-10), as written, and what was built
-
-> please analyse this code to see where some processor usage can be reduced, and reduce the number of envelopes and
-> lfos to three each. The cpu meter is peaking at over 100 now and cauding audio glitches, so 4 envelopes is too much
+### N.6 Less CPU (2026-12-10)
 
 **What costs what.** A host benchmark of `synth_render` (8 voices, 4 table oscillators each, a 256-frame block; the
 host's times are not the device's, but their proportions guide) gave: nothing playing 5.1 µs; each voice about 1.9
@@ -2726,13 +2546,7 @@ Built (P7n4):
   stored numbers: a row reading one loads as OFF. Their IDs (312–315, 321–325) are OLD, free for a later use.
 - With 8 voices of 4 oscillators the host's block went from 96 µs (fading) / 61 µs (steady) to 68 / 55 µs.
 
-### N.7 The owner's next request (2026-12-10), as written, and what was built
-
-> stop LFO1 and LFO2 running in presets where no row uses them, if a row in the matrix uses an lfo then that turns on
-> the lfo, otherwise it is off. Make all patches have env1 assigned with 50% to the amp level on the 1st line so
-> they are all velocity sensitive. Make the presets sound weirder as the preset number gets higher, so more
-> modulation on 24-32. Also lots of modulation on the screensaver sounds which should go from random sources to
-> random destinations, with very large and slow lfo and env values to make sounds even stranger on screensaver
+### N.7 LFOs on by the matrix, stranger factory sounds (2026-12-10)
 
 Built (P7n5):
 
@@ -2752,18 +2566,9 @@ Built (P7n5):
 - **The screensaver**: row 1 VEL -> AMP, then 9-14 rows (the drums 6-10) from random sources to random destinations,
   45-100 % deep; LFO1-3 at 180 s .. 2.4 s a cycle; ENV2 and ENV3 slow (attacks and releases long).
 
+## Appendix O: LFO3's window, the LFO pages' knobs, SAVE to HOME, GLO2's meters (2026-12-10)
 
-## Appendix O: the owner's fourteenth request (2026-12-10), as written, and what was built
-
-> the cpu peaks at 73 % with all slots running.
-> when the preset is saved, it should return to the home screen.
-> on the LFOs make the function be selected by knob1 so the lfo control order is the same as the oscillators i.e.
-> function, zoom, x, y for knobs 1 to 4
-> change lfo3 to be identical to lfo1 and lfo2.
-> on GLO2 page remove the names i.e. fractal and drums and dynamically show the output level like a vu meter for each
-> channel instead of changing the brightness on signal, the volume of each channel is already shown at the bottom.
-
-The 73 % is Appendix N.6/N.7's firmware with all four slots playing (P7n4's lighter render: down from over 100 %).
+The CPU peaked at 73 % with all four slots playing on Appendix N.6/N.7's firmware (P7n4's lighter render: down from over 100 %).
 
 Built (P7o):
 
@@ -2797,17 +2602,7 @@ Built (P7o):
 - **The harness's path counters** (`n_full`, `n_slide`, `n_refin`) count the edited slot's windows only: slot 2's
   new random preset 1 (a STRING with LFO1 → MORPH) rebuilds its picture all the time, as any such sound did before.
 
-## Appendix P: the owner's fifteenth request (2026-12-10), as written, and what was built
-
-> add an option in the save menu to save presets as individual sysex outputs, or to output all of them consecutively,
-> it should obviously be able to receive sysex also.
-> build a web editor and librarian, the web editor should show all parameters at once rather than being an emulator
-> that only shows the current menu page controls.
-
-And, added while it was being built:
-
-> also change the order of knobs on the sequencer function page, so that it matches lfo and osc pages, i.e. k1 to k4
-> order should be function, zoom, x, y
+## Appendix P: SysEx, the web editor and librarian, the SEQ page's knobs (2026-12-10)
 
 Built (P7p):
 
@@ -2880,19 +2675,7 @@ Built (P7p):
   byte for byte; a changed and sealed preset reads back. The sim's new commands: `sysex`, `sysex_file`, `sysex_log`,
   `usb on|off`, `webdata`.
 
-## Appendix Q: the owner's sixteenth request (2026-12-10), as written, and what was built
-
-> it seems to work fine so far, but i couldnt get the sysex data from the librarian, the fm1 came up with this
-> error:"sysex stopped: not read".
-> It can read the currently edited preset into the editor and make changes on the fm1 perfectly.
-> Make the web editor able to play and stop sequences and have a copy of the keybed so notes can be played with toggle
-> buttons for latch, keylock and play/stop.
-> Send program change and receive program change so that any of the 128 presets across the 4 slots can be selected
-> and make it so that when the preset is changed on the fm1, it sends priogram change and the editor can change preset
-> as well
-> Add the ability to start all 4 sequences at once by holding global and pressing play.
-
-And, while it was being built: "also add the randomize button somewhere".
+## Appendix Q: the librarian's bulk, Program Change 128, PLAY ALL (2026-12-10)
 
 Built (P7q):
 
@@ -2920,17 +2703,7 @@ Built (P7q):
 
 ---
 
-## Appendix R: the owner's seventeenth request (2026-12-10), as written, and what was built
-
-> update the readme web editor section and screenshots.
-> Limit the randomizer, so that the number of arp or seq steps is always either 4, 8, 16, or 32.
-> write a new set of presets with names that match the sound as much as possible, i.e if it is called deep bass then
-> it should be a couple of octaves lower than other sounds and have rich harmonics and a bit of low pass filter.
-> Something called bell arp, should have the arpeggiator turned on and a bell sound with a short decay and low but
-> long sustain.
-> Make all the slot 1 presets quite traditional synth sounds like piano and flute and guitar, make slot 2 presets be
-> classic synth sounds like hoover bass and any other examples you find online, make slot3 presets weird and
-> wonderful with extra modulators.
+## Appendix R: 96 named factory sounds, drawn STEPS, the README (2026-12-10)
 
 Built (P7r):
 
@@ -2980,20 +2753,7 @@ Built (P7r):
   and envelope, a slot 3 sound's rows); `32_weird` (preset 1 and 32 now named sounds), `5_foundations` and
   `8_presets` (`banks_made` 3).
 
-## Appendix S: the owner's eighteenth request (2026-12-10), as written, and what was built
-
-> add long press on sequencer button on drum sequencer page which randomizes the drum sequence, making some tracks
-> blank, always add a steady kick and snare with euclid or record other tracks can be blank or a function with random
-> settings.
-> On the LFOs increase the range of rate when in sync mode so that it can go from 1/64 to 32 bars in time
-> Add an oscilloscope control page to the global menu pages and have a toggle between L+R or L/R seperated with
-> different colours for left and right outputs and another toggle for lissajous output that has left out on the x
-> axis and the y-axis is the right out with 90 degree phase change. add any other two controls
-
-And, while it was being built:
-
-> show the key in bold white font at the top of every menu screen when keylock is on, otherwise if keylock is off then
-> make that E minor or whatever key not be visible at all
+## Appendix S: a drawn drum sequence, LFO SYNC RATEs, GLO6 SCOPE, the key in the header (2026-12-10)
 
 Built (P7s):
 
