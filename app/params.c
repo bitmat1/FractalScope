@@ -11,7 +11,6 @@ static const char *const OFF_ON[] = {"OFF", "ON"};
 static const char *const FTYPE_NAME[] = {"LOW", "HIGH", "BAND", "NOTCH", "PEAK", "LOW24"};
 static const char *const CTYPE_NAME[] = {"CHORUS", "FLANGER"};
 static const char *const RETRIG_NAME[] = {"FREE", "NOTE", "FIRST"};
-static const char *const LSHAPE_NAME[LS_N] = {"SINE", "TRIANGLE", "SAW", "RAMP", "SQUARE", "S&H", "CHAOS"};   /* LS_* */
 static const char *const SSRC_NAME[] = {"WINDOW", "RECORD"};   /* P_SSRC: shown as the SEQ window's FUNCTION */
 #define NTHEME 5                         /* the colour themes (fm1-base gfx.c PALETTES, in this order) */
 static const char *const THEME_NAME[NTHEME] = {"GREEN", "AMBER", "CYAN", "RED", "MONO"};
@@ -19,6 +18,7 @@ static const char *const XTYPE_NAME[XT_N] = {"FUZZ", "FOLD", "CRUSH"};
 static const char *const SPK_NAME[SPK_N] = {"STEREO", "MONO", "MONO INV"};
 static const char *const CLK_NAME[CLK_N] = {"INTERNAL", "SEND", "FOLLOW"};   /* (Appendix M) GLO5 CLOCK */
 static const char *const CC_NAME[CC_NMODE] = {"OFF", "IN", "IN + OUT"};    /* GLO5 CC */
+static const char *const PC_NAME[PC_NMODE] = {"OFF", "128", "SLOT"};      /* GLO5 PROGRAM (Appendix Q) */
 static const char *const CH_NAME[17] = {"OFF", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13",
                                         "14", "15", "16"};   /* GLO4 MIDI: a slot's channel */
 
@@ -241,7 +241,7 @@ const param_t REG[NPARAM] = {
     /* (Appendix M: Appendix F's FRACTAL, STRING and CHAOS layer levels before; GLO5 SYNC now) */
     R(P_MCLK, "CLOCK", "GLO5", 0, CLK_N - 1, CLK_INT, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CLK_NAME),
     R(P_MCC, "CC", "GLO5", 0, CC_NMODE - 1, CC_IN, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CC_NAME),
-    R(P_MPC, "PROGRAM", "GLO5", 0, 1, 1, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, OFF_ON),
+    R(P_MPC, "PROGRAM", "GLO5", 0, PC_NMODE - 1, PC_128, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, PC_NAME),
     R(P_MCHD, "DRUMS", "GLO4", 0, 16, 10, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),   /* (Appendix J: was FEED) */
     /* Appendix M.5: FX6 REVERB (Appendix F's TUNE IDs). SEND's draw: pre_randomize */
     R(P_RVSEND, "SEND", "FX6", 0, 100, 0, NR, 8, F_PCT, MOD_S, SC_PRESET, 0),
@@ -324,22 +324,24 @@ const param_t REG[NPARAM] = {
     R(P_MCH1, "SLOT 1", "GLO4", 0, 16, 1, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
     R(P_MCH2, "SLOT 2", "GLO4", 0, 16, 2, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
     R(P_MCH3, "SLOT 3", "GLO4", 0, 16, 3, NR, 1, F_LIST, MOD_NONE, SC_GLOBAL, CH_NAME),
-    /* Appendix N: ENV4, LFO3, LFO4 (never drawn: the factory draw unchanged). N.6: ENV4 and LFO4 "OLD" (gone: the
-     * CPU), free for a later use */
-    R(P_E4A, "ATTACK", "OLD", 0, 127, 24, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
-    R(P_E4D, "DECAY", "OLD", 0, 127, 85, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
-    R(P_E4S, "SUSTAIN", "OLD", 0, 100, 60, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
-    R(P_E4R, "RELEASE", "OLD", 0, 127, 82, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
-    R(P_L3SHAPE, "SHAPE", "LFO3", 0, LS_N - 1, LS_SINE, NR, 1, F_LIST, MOD_NONE, SC_PRESET, LSHAPE_NAME),
-    R(P_L3RATE, "RATE", "LFO3", 0, LRATE_HI, 121, NR, 8, F_LRATE, MOD_NONE, SC_PRESET, 0),
+    /* Appendix N: ENV4 (312-315), LFO3 (316-320) and LFO4 (321-325). Appendix O: LFO3 a window, as LFO1 and LFO2
+     * (its values in ENV4's, LFO3 SHAPE's and LFO4's IDs, in ID order), its SETTINGS as theirs */
+#define W5(f, n, lo, hi, def, co, fm, list) R(P_WIN(PW_LFO3, f), n, "LFO3", lo, hi, def, NR, co, fm, MOD_T, SC_VIEW, list)
+    W5(WF_ZOOM, "ZOOM", 0, 384, 0, 16, F_NUM, 0),
+    W5(WF_X, "X", -512, 512, 0, 16, F_NUM, 0),
+    W5(WF_Y, "Y", -256, 256, 0, 16, F_NUM, 0),
+    W5(WF_DETAIL, "DETAIL", 0, FR_DETAIL_MAX, FR_DETAIL_DEFAULT, 16, F_NUM, 0),
+    W5(WF_MORPH, "MORPH", 0, FR_MORPH_MAX, 0, 16, F_NUM, 0),
+    R(P_L3RATE, "RATE", "LFO3", 0, LRATE_HI, 121, 85, 150, 8, F_LRATE, MOD_S, SC_PRESET, 0),
     R(P_L3SYNC, "SYNC", "LFO3", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    R(P_L3DIV, "RATE", "LFO3", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_NONE, SC_PRESET, 0),
+    R(P_L3DIV, "RATE", "LFO3", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
     R(P_L3RETRIG, "RETRIG", "LFO3", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
-    R(P_L4SHAPE, "SHAPE", "OLD", 0, LS_N - 1, LS_TRI, NR, 1, F_LIST, MOD_NONE, SC_PRESET, LSHAPE_NAME),
-    R(P_L4RATE, "RATE", "OLD", 0, LRATE_HI, 100, NR, 8, F_LRATE, MOD_NONE, SC_PRESET, 0),
-    R(P_L4SYNC, "SYNC", "OLD", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    R(P_L4DIV, "RATE", "OLD", 0, SYN_NDIV - 1, 2, NR, 1, F_DIV, MOD_NONE, SC_PRESET, 0),
-    R(P_L4RETRIG, "RETRIG", "OLD", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
+    W5(WF_MORPH2, "MORPH2", 0, FR_MORPH_MAX, 0, 16, F_NUM, 0),
+    W5(WF_EDGE, "EDGE", 0, FR_NEDGE - 1, FR_FOLD, 1, F_LIST, FR_EDGE_NAME),
+    W5(WF_FUNC, "FUNCTION", 0, FR_NWIN - 1, FR_WEIER, 1, F_LIST, FR_SHORT),
+#undef W5
+    R(P_W5_X, "WINDOW", "OLD", 0, 0, 0, NR, 1, F_NUM, MOD_NONE, SC_VIEW, 0),   /* (storage only) */
+    R(P_L3PHASE, "PHASE", "LFO3", 0, 71, 0, NR, 4, F_DEG, MOD_S, SC_PRESET, 0),
 };
 #undef R
 #undef NR

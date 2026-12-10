@@ -7,7 +7,7 @@ frames 5
 expect preset 17
 # SOURCE: OFF, VEL, KEY, PRESS, ENV1-3, LFO1-3, WHEEL, RAND, then ARP, SEQ1, SEQ2 (N.6: no ENV4, LFO4)
 press EDIT
-expect page 32
+expect page 33
 expect row_src 0
 enc K2 1 slow
 expect row_src 8

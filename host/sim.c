@@ -8,7 +8,8 @@
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | midi cc N V [CH] | midi pc N [CH] |
  *   midi clock N BPM | midi start | midi stop | midi cont | midi spp N | blip NAME K | msdrift 0|1 | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | v3store | intro | midiclear | jack in|out | # comment
+ *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | v3store | v10store | intro | midiclear | jack in|out |
+ *   sysex F0 .. F7 | sysex_file FILE | sysex_log FILE|off | usb on|off | webdata FILE | # comment
  *
  * msdrift 1: plat_ms() moves on 1 ms at each call within a frame (time passing in a slow frame); 0: off.
  * blip NAME K: NAME held for one read of the buttons only, the Kth from now (a press quicker than a frame), then a
@@ -23,7 +24,12 @@
  * messages out), midi_cc_last_N (CC N's last value out), midi_pc (the last Program Change out + 1; 0 none).
  * midi clock N BPM: N clock ticks at that tempo, stamped where they land (time passes between them: frames run). 
  * v1store: the settings object as v1 saved it (app_host_v1store). v4store: slot 2's first bank as Appendix F saved it
- * (app_host_v4store). v3store: slot 1's first bank as Appendix G .. M saved it, FRB3 (app_host_v3store). */
+ * (app_host_v4store). v3store: slot 1's first bank as Appendix G .. M saved it, FRB3 (app_host_v3store). v10store:
+ * slot 1's first bank as Appendix N saved it, version 10 (app_host_v10store).
+ * (Appendix P) sysex: a frame from the computer (hex bytes), to app_sysex; sysex_file: each frame of OUTDIR/FILE in
+ * turn; sysex_log: every frame the app sends from now on, appended raw to OUTDIR/FILE (sx_frames, sx_bytes count them);
+ * usb off: no computer (plat_sysex_send fails, plat_usb_session 0), usb on: a new one. */
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -68,6 +74,23 @@ int32_t plat_enc(int role)
     sim_enc[role] = 0;
     return d;
 }
+/* (Appendix P) SysEx out: each frame counted, and appended to the sysex_log file (raw, as a .syx) */
+static uint32_t sx_frames_out, sx_bytes_out, sim_session = 1, sx_room = 384u;   /* (fm1-base's ring: 128 packets of 3) */
+static FILE *sx_log;
+int plat_sysex_send(const uint8_t *frame, uint32_t n)
+{
+    if (!sim_session)
+        return -1;
+    sx_frames_out++;
+    sx_bytes_out += n;
+    if (sx_log)
+        fwrite(frame, 1, n, sx_log);
+    return 0;
+}
+uint32_t plat_sysex_room(void) { return sim_session ? sx_room : 0u; }   /* (the computer reads at once) */
+uint32_t plat_sysex_queued(void) { return 0u; }
+uint32_t plat_usb_session(void) { return sim_session; }
+
 int plat_midi_in(uint32_t *pkt, int *port)
 {
     uint32_t i;
@@ -305,6 +328,311 @@ static int32_t text_w(const felucca_font_t *f, const char *s)
 /* ------------------------------------------------------------------ the app */
 #include "../app/app.c"
 
+/* ------------------------------------------------- (Appendix P) the web editor's data */
+/* "webdata FILE": everything web/editor needs to show and edit a preset, from the app's own tables: the preset's
+ * layout, every value (its range, default, and the text the screen shows for each of its values), the pages as
+ * sections for each engine (the windows, the matrix, the steps and the drums' tracks spelled out), the functions,
+ * the matrix's sources and destinations. Written as JavaScript (FRACTAL_DATA), for a <script> and for node. */
+static FILE *wd;
+static void wd_str(const char *s)
+{
+    fputc('"', wd);
+    for (; s && *s; s++) {
+        if ((unsigned char)*s < 0x20u) {   /* (the texts' separator: \x1f) */
+            fprintf(wd, "\\u%04x", (unsigned char)*s);
+            continue;
+        }
+        if (*s == '"' || *s == '\\')
+            fputc('\\', wd);
+        fputc(*s, wd);
+    }
+    fputc('"', wd);
+}
+#define WD_MAXT 400
+static char *wd_tab[WD_MAXT];            /* the value texts, each table once: every value's, joined by \x1f */
+static int wd_ntab;
+static int wd_table(int id)              /* the index of id's table of texts */
+{
+    static char buf[64 * 1024];
+    int v, k, n = 0;
+    for (v = REG[id].lo; v <= REG[id].hi; v++) {
+        char o[48] = "";
+        par_fmt(id, v, o);
+        n += snprintf(buf + n, sizeof buf - (size_t)n, "%s%s", v > REG[id].lo ? "\x1f" : "", o);
+    }
+    for (k = 0; k < wd_ntab; k++)
+        if (!strcmp(wd_tab[k], buf))
+            return k;
+    wd_tab[wd_ntab] = strdup(buf);
+    return wd_ntab++;
+}
+static int wd_hidden(int id)             /* not shown: retired, the engine, the matrix's own, the windows' (shown as
+                                            windows), the LFOs' and ENV2's old switches (on by the matrix now) */
+{
+    const param_t *r = &REG[id];
+    return t_eq(r->page, "OLD") || t_eq(r->page, "---") || id == P_ENGINE || r->scope == SC_VIRT ||
+           r->scope == SC_ROW || r->scope == SC_VIEW || id == P_ENV2_ON || id == P_LFO1_ON || id == P_LFO2_ON ||
+           id == P_SSRC;                 /* (the SEQ window's RECORD: its FUNCTION list) */
+}
+static const page_t *wd_page(int p, int e)   /* page p as engine e has it (0: not at all) */
+{
+    if (p == PG_SAVE)
+        return 0;
+    if (e != ENG_DRUMS)
+        return &PG[p];
+    if (p == PG_MIX1 || p == PG_MIX2 || p == PG_ARP || p == PG_ARP_SET || p == PG_STRUM || p == PG_ENV1 ||
+        p == PG_ENV2 || p == PG_ENV3 || (is_opage(p) && p > PG_EDIT4))
+        return 0;
+    if (is_opage(p))
+        return &PG_DRM[p - PG_EDIT1];
+    if (p == PG_SEQ || p == PG_SEQ_SET)
+        return &PG_DRM[4 + p - PG_SEQ];
+    if (p == PG_REC)
+        return &PG_DRM[6];
+    return &PG[p];
+}
+static int wd_first;
+static uint8_t wd_placed[NPARAM];
+static void wd_item(const char *k, int a, int b)
+{
+    fprintf(wd, "%s{\"k\":\"%s\",\"a\":%d,\"b\":%d}", wd_first ? "" : ",", k, a, b);
+    wd_first = 0;
+}
+static int wd_other(int id, int e)       /* a value not on a page, shown under MORE: engine e's own */
+{
+    const char *g = REG[id].page;
+    if (!par_in_eng(id, e) || (id >= P_DX0 && id < P_DX0 + SYN_TRACKS && e != ENG_DRUMS))
+        return 0;
+    if (e != ENG_DRUMS)                  /* (slots 1-3: GLO1's SCALE and ROOT, not their own) */
+        return id != P_SCALE && id != P_ROOT;
+    return !(g[0] == 'E' && g[1] == 'N' && g[2] == 'V');   /* (DRUMS has no envelopes) */
+}
+static void wd_param(int id, int e)
+{
+    static const int16_t SYNCED[][3] = {{P_LRATE, P_LDIV, P_LSYNC}, {P_L2RATE, P_L2DIV, P_L2SYNC},
+                                        {P_L3RATE, P_L3DIV, P_L3SYNC}, {P_DTIME, P_DDIV, P_DSYNC}};
+    int k;
+    (void)e;
+    if (wd_hidden(id) || wd_placed[id])
+        return;
+    if (P_IS_DRUM(id) || (id >= P_DX0 && id < P_DX0 + SYN_TRACKS)) {   /* a track's: the eight tracks' together */
+        int base = id - (id >= P_DX0 && id < P_DX0 + SYN_TRACKS ? id - P_DX0 : P_DTRACK(id));
+        for (k = 0; k < SYN_TRACKS; k++)
+            wd_placed[base + k] = 1;
+        wd_item("tracks", base, 0);
+        return;
+    }
+    wd_placed[id] = 1;
+    for (k = 0; k < 4; k++)
+        if (SYNCED[k][0] == id) {        /* its free value, shown while SYNC is off; the synced one while on */
+            wd_item("p", id, -1 - SYNCED[k][2]);
+            wd_placed[SYNCED[k][1]] = 1;
+            wd_item("p", SYNCED[k][1], 1 + SYNCED[k][2]);
+            return;
+        }
+    wd_item("p", id, 0);
+}
+static void wd_engine(int e)
+{
+    int g, p, i, k, nsec = 0;
+    uint8_t win[NVIEW] = {0}, mtx = 0;
+    memset(wd_placed, 0, sizeof wd_placed);
+    fprintf(wd, "[");
+    for (g = 0; g < NGROUP; g++)
+        for (p = GROUP[g].first; p < GROUP[g].first + GROUP[g].n; p++) {
+            const page_t *pg = wd_page(p, e);
+            int v, glob_only = 1;
+            char *sb = 0;
+            size_t sl = 0;
+            FILE *keep = wd;
+            if (!pg)
+                continue;
+            v = pg->view == V_CTX ? V_OSC : pg->view;
+            wd = open_memstream(&sb, &sl);   /* (the section, kept only if something new is on it) */
+            fprintf(wd, "{\"t\":");
+            wd_str(pg->title);
+            fprintf(wd, ",\"s\":");
+            wd_str(pg->sub ? pg->sub : v >= 0 ? VIEW_NAME[v] : "");
+            fprintf(wd, ",\"sw\":%d,\"items\":[", page_switch(p));
+            if (page_switch(p) >= 0)
+                wd_placed[page_switch(p)] = 1;
+            wd_first = 1;
+            for (i = 0; i < 4; i++) {
+                int c = pg->ctl[i];
+                if (IS_WIN(c) && v >= 0 && !win[v]) {
+                    win[v] = 1;
+                    wd_item("win", V_PW[v], v);
+                    glob_only = 0;
+                } else if (c == C_OSC) {
+                    wd_item("oscs", 0, 0);
+                    for (k = 0; k < SYN_OSC; k++) {
+                        wd_placed[P_OPIT[k]] = wd_placed[P_ODET[k]] = 1;
+                        if (P_OMOD[k] >= 0)
+                            wd_placed[P_OMOD[k]] = 1;
+                    }
+                    glob_only = 0;
+                } else if (c == C_MROW && !mtx) {
+                    mtx = 1;
+                    wd_item("mtx", 0, 0);
+                    glob_only = 0;
+                } else if (c == C_RSTEP) {
+                    wd_item(e == ENG_DRUMS ? "grid" : "steps", 0, 0);
+                    glob_only = 0;
+                } else if (c == C_DK3 || c == C_DK4) {
+                    wd_param(c == C_DK3 ? P_DDENS0 : P_DX0, e);
+                    if (c == C_DK4)
+                        wd_param(P_DROT0, e);
+                    glob_only = 0;
+                } else if (c >= 0 && c != P_OPIT1 && c != P_ODET1) {
+                    wd_param(c, e);
+                    glob_only &= REG[c].scope == SC_GLOBAL;
+                }
+            }
+            fprintf(wd, "],\"g\":%d}", glob_only);
+            fclose(wd);
+            wd = keep;
+            if (!wd_first) {             /* (an oscillator's SETTINGS: its window is shown already) */
+                fprintf(wd, "%s\n%s", nsec ? "," : "", sb);
+                nsec++;
+            }
+            free(sb);
+        }
+    fprintf(wd, ",\n{\"t\":\"MORE\",\"s\":\"\",\"sw\":-1,\"items\":[");
+    wd_first = 1;
+    for (i = 0; i < NPARAM; i++)
+        if (REG[i].scope == SC_PRESET && wd_other(i, e))
+            wd_param(i, e);
+    fprintf(wd, "],\"g\":0}]");
+}
+static void web_data(const char *path)
+{
+    static const uint8_t ORD[] = {MS_OFF, MS_VEL, MS_KEY, MS_PRESS, MS_ENV1, MS_ENV2, MS_ENV3, MS_LFO1, MS_LFO2,
+                                  MS_LFO3, MS_WHEEL, MS_RAND, MS_ARP, MS_SEQ1, MS_SEQ2};
+    int i, k, e, tab[NPARAM];
+    wd = fopen(path, "w");
+    if (!wd)
+        return;
+    wd_ntab = 0;
+    for (i = 0; i < NPARAM; i++)
+        tab[i] = wd_table(i);
+    fprintf(wd, "/* SPDX-License-Identifier: MPL-2.0 */\n/* FRACTAL's tables for the web editor: made by the host harness "
+                "(host/web_data.txt), never by hand */\nconst FRACTAL_DATA = {\n");
+    fprintf(wd, "\"proto\":%u,\"preVersion\":%u,\"nparam\":%d,\"presetSize\":%u,\"nslots\":%d,\"npresets\":%d,"
+                "\"nameMax\":%d,\"nrows\":%d,\"nsteps\":%d,\"nviews\":%d,\"viewBytes\":%d,\n",
+            SX_PROTO, PRE_VERSION, NPARAM, (unsigned)sizeof(preset_t), NSLOTS, NPRESETS, PRE_NAME_MAX, PRE_ROWS,
+            PRE_STEPS, PRE_NVIEW, PRE_VIEW_B);
+    fprintf(wd, "\"off\":{\"magic\":%u,\"version\":%u,\"nvals\":%u,\"name\":%u,\"val\":%u,\"view\":%u,\"mtx\":%u,"
+                "\"rec\":%u,\"crc\":%u},\n",
+            (unsigned)offsetof(preset_t, magic), (unsigned)offsetof(preset_t, version),
+            (unsigned)offsetof(preset_t, nvals), (unsigned)offsetof(preset_t, name),
+            (unsigned)offsetof(preset_t, val), (unsigned)offsetof(preset_t, view),
+            (unsigned)offsetof(preset_t, mtx), (unsigned)offsetof(preset_t, rec),
+            (unsigned)offsetof(preset_t, crc));
+    fprintf(wd, "\"magic\":%u,\"w5\":[", PRE_MAGIC);   /* LFO3's window: its 2-byte pieces at these IDs */
+    for (i = 0; i < 9; i++)
+        fprintf(wd, "%s%d", i ? "," : "", W5_ID[i]);
+    fprintf(wd, "],\"pwLfo3\":%d,\"drums\":%d,\"slotEngine\":[", PW_LFO3, ENG_DRUMS);
+    for (i = 0; i < NSLOTS; i++)
+        fprintf(wd, "%s%d", i ? "," : "", SYN_ENGINE[i]);
+    fprintf(wd, "],\"P\":{\"ENGINE\":%d,\"SSRC\":%d,\"LEVEL\":%d,\"STEPS\":%d,\"MD0\":%d,\"LATCH\":%d,"
+            "\"KLOCK\":%d,\"SCALE_ON\":%d,\"OCT\":%d,\"MPC\":%d,\"MCH\":[%d,%d,%d,%d]},\n", P_ENGINE, P_SSRC,
+            P_LEVEL, P_SSTEPS, P_MD0, P_LATCH, P_KLOCK, P_SCALE_ON, P_OCT, P_MPC, P_MCH1, P_MCH2, P_MCH3, P_MCHD);
+    fprintf(wd, "\"pc\":{\"off\":%d,\"all\":%d,\"slot\":%d},\"trackGm\":[", PC_OFF, PC_128, PC_SLOT);
+    for (k = 0; k < SYN_TRACKS; k++)
+        fprintf(wd, "%s%d", k ? "," : "", SYN_TRACK_GM[k]);
+    fprintf(wd, "],\n");
+    fprintf(wd, "\"texts\":[");
+    for (k = 0; k < wd_ntab; k++) {
+        fprintf(wd, "%s\n", k ? "," : "");
+        wd_str(wd_tab[k]);
+    }
+    fprintf(wd, "],\n\"params\":[");
+    for (i = 0; i < NPARAM; i++) {
+        const param_t *r = &REG[i];
+        fprintf(wd, "%s\n{\"id\":%d,\"n\":", i ? "," : "", i);
+        wd_str(r->name);
+        fprintf(wd, ",\"pg\":");
+        wd_str(r->page);
+        fprintf(wd, ",\"lo\":%d,\"hi\":%d,\"def\":%d,\"sc\":%d,\"t\":%d,\"x\":%d}", r->lo, r->hi, r->def, r->scope,
+                tab[i], wd_hidden(i));
+    }
+    fprintf(wd, "],\n\"funcs\":[");
+    for (i = 0; i < FR_NFUNC; i++) {
+        fprintf(wd, "%s\n{\"n\":", i ? "," : "");
+        wd_str(FR_NAME[i]);
+        fprintf(wd, ",\"s\":");
+        wd_str(FR_SHORT[i]);
+        {
+            fr_view_t w0;                /* (a 2-D window's X: the real axis's point at x = 0) */
+            memset(&w0, 0, sizeof w0);
+            w0.func = (uint8_t)i;
+            fprintf(wd, ",\"re\":%g", (double)fr_re_centre(&w0));
+        }
+        fprintf(wd, ",\"d2\":%d,\"basic\":%d,\"live\":%d,\"zmin\":%d,\"zmax\":%d,\"lab\":[", fr_is2d(i),
+                fr_is_basic(i), fr_is_live(i), fr_zoom_min(i), fr_zoom_max(i));
+        for (k = 0; k < 4; k++) {
+            fprintf(wd, "%s", k ? "," : "");
+            wd_str(fr_ctl_name(i, k) ? fr_ctl_name(i, k) : "");
+        }
+        fprintf(wd, "],\"m\":[");
+        wd_str(fr_morph_name(i, 0) ? fr_morph_name(i, 0) : "");
+        fprintf(wd, ",");
+        wd_str(fr_morph_name(i, 1) ? fr_morph_name(i, 1) : "");
+        fprintf(wd, "]}");
+    }
+    fprintf(wd, "],\n\"nwin\":%d,\"chaos\":%d,\"sketch\":%d,\"edges\":[", FR_NWIN, FR_CHAOS, FR_SKETCH);
+    for (i = 0; i < FR_NEDGE; i++) {
+        fprintf(wd, "%s", i ? "," : "");
+        wd_str(FR_EDGE_NAME[i]);
+    }
+    fprintf(wd, "],\"zoomPerOct\":%d,\"morphMax\":%d,\"detailMax\":%d,\n\"views\":[", FR_ZOOM_PER_OCT, FR_MORPH_MAX,
+            FR_DETAIL_MAX);
+    for (i = 0; i < NVIEW; i++) {
+        fprintf(wd, "%s{\"v\":%d,\"pw\":%d,\"n\":", i ? "," : "", i, V_PW[i]);
+        wd_str(VIEW_NAME[i]);
+        fprintf(wd, ",\"kind\":\"%s\"}", is_osc(i) ? "osc" : is_lfo(i) ? "lfo" : i == V_SEQ ? "seq" : "arp");
+    }
+    fprintf(wd, "],\n\"sources\":[");
+    for (i = 0; i < (int)sizeof ORD; i++) {
+        fprintf(wd, "%s[%d,", i ? "," : "", ORD[i]);
+        wd_str(SRC_NAME[ORD[i]]);
+        fprintf(wd, "]");
+    }
+    fprintf(wd, "],\n\"tracks\":[");
+    for (i = 0; i < SYN_TRACKS; i++) {
+        fprintf(wd, "%s", i ? "," : "");
+        wd_str(SYN_TRACK_NAME[i]);
+    }
+    fprintf(wd, "],\"omodes\":[");
+    for (i = 0; i < OM_N; i++) {
+        fprintf(wd, "%s", i ? "," : "");
+        wd_str(SYN_OM_NAME[i]);
+    }
+    fprintf(wd, "],\"osc\":[");
+    for (i = 0; i < SYN_OSC; i++)
+        fprintf(wd, "%s[%d,%d,%d,%d,%d]", i ? "," : "", P_OLEV[i], P_OPIT[i], P_ODET[i], P_OMOD[i], V_PW[V_OSCN[i]]);
+    fprintf(wd, "],\n\"dests\":[");
+    for (e = 0; e < 2; e++) {
+        dst_init(e == 0 ? ENG_FRACTAL : ENG_DRUMS);
+        fprintf(wd, "%s[", e ? "," : "");
+        for (i = 0; i < n_dst; i++) {
+            char o[32];
+            dst_label(dst_list[i], o);
+            fprintf(wd, "%s[%d,", i ? "," : "", dst_list[i]);
+            wd_str(o);
+            fprintf(wd, "]");
+        }
+        fprintf(wd, "]");
+    }
+    dst_init(eng(ed_slot));
+    fprintf(wd, "],\n\"sections\":[");
+    wd_engine(ENG_FRACTAL);
+    fprintf(wd, ",\n");
+    wd_engine(ENG_DRUMS);
+    fprintf(wd, "]\n};\nif (typeof module !== \"undefined\") module.exports = FRACTAL_DATA;\n");
+    fclose(wd);
+}
+
 /* ---------------------------------------------------------------- the script */
 static const char *const BTN[NB] = {"FX", "SEL", "ENV", "LFO", "EDIT", "GLO", "HOME", "SAVE", "ARP", "SEQ",
                                     "PLAY", "REC", "OCT-", "OCT+"};
@@ -429,6 +757,14 @@ static int sim_expect(const char *what, int *got)   /* the harness's own checks:
         *got = (int)(bits >> i & 1u);
         return 1;
     }
+    if (!strcmp(what, "sx_frames")) {    /* (Appendix P) SysEx frames the app sent; their bytes */
+        *got = (int)sx_frames_out;
+        return 1;
+    }
+    if (!strcmp(what, "sx_bytes")) {
+        *got = (int)sx_bytes_out;
+        return 1;
+    }
     if (!strcmp(what, "red")) {
         *got = led_red;
         return 1;
@@ -474,7 +810,7 @@ static int sim_expect(const char *what, int *got)   /* the harness's own checks:
 int main(int argc, char **argv)
 {
     FILE *sf;
-    char line[256];
+    char line[4096];
     int ln = 0;
     if (argc != 3) {
         fprintf(stderr, "usage: sim SCRIPT OUTDIR\n");
@@ -670,6 +1006,58 @@ int main(int argc, char **argv)
             app_host_v4store();
         } else if (!strcmp(cmd, "v3store")) {
             app_host_v3store();
+        } else if (!strcmp(cmd, "v10store")) {
+            app_host_v10store();
+        } else if (!strcmp(cmd, "sysex")) {   /* sysex F0 .. F7 (hex bytes): one frame to the app */
+            uint8_t f[700];
+            unsigned v;
+            int k = 0, off = 0, m;
+            const char *q = line + 5;
+            while (k < (int)sizeof f && sscanf(q + off, "%x%n", &v, &m) == 1) {
+                f[k++] = (uint8_t)v;
+                off += m;
+            }
+            if (k < 2 || f[0] != 0xF0u || f[k - 1] != 0xF7u || !app_sysex(f + 1, (uint32_t)k - 2u)) {
+                printf("FAIL line %d: sysex not taken\n", ln);
+                failures++;
+            }
+        } else if (!strcmp(cmd, "sysex_file")) {   /* every frame of a .syx file (OUTDIR/FILE), one after another */
+            char path[512];
+            FILE *f;
+            static uint8_t buf[1 << 20];
+            size_t len, i, st = 0;
+            snprintf(path, sizeof path, "%s/%s", outdir, a);
+            f = fopen(path, "rb");
+            len = f ? fread(buf, 1, sizeof buf, f) : 0;
+            if (f)
+                fclose(f);
+            if (!len) {
+                printf("FAIL line %d: no frames in %s\n", ln, path);
+                failures++;
+            }
+            for (i = 0; i < len; i++) {
+                if (buf[i] == 0xF0u)
+                    st = i;
+                else if (buf[i] == 0xF7u)
+                    app_sysex(buf + st + 1, (uint32_t)(i - st - 1));
+            }
+        } else if (!strcmp(cmd, "sysex_log")) {   /* sysex_log FILE: the app's frames from now on, to OUTDIR/FILE;
+                                                     off: stop */
+            if (sx_log)
+                fclose(sx_log);
+            sx_log = 0;
+            if (strcmp(a, "off")) {
+                char path[512];
+                snprintf(path, sizeof path, "%s/%s", outdir, a);
+                sx_log = fopen(path, "wb");
+            }
+        } else if (!strcmp(cmd, "webdata")) {   /* (Appendix P) webdata FILE: the web editor's tables, to OUTDIR/FILE */
+            char path[512];
+            snprintf(path, sizeof path, "%s/%s", outdir, a);
+            web_data(path);
+        } else if (!strcmp(cmd, "usb")) {   /* usb on|off: a computer connected (a new session) or not */
+            static uint32_t sess = 1;
+            sim_session = !strcmp(a, "on") ? ++sess : 0u;
         } else if (!strcmp(cmd, "reboot")) {
             app_panic();
             memset(&fu, 0, sizeof fu);

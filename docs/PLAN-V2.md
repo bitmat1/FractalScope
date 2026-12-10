@@ -1572,7 +1572,18 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P7n5 Appendix N.7: LFO1-3 on only while a row reads them, row 1 VEL -> AMP +50 % in every drawn FRACTAL
   sound, presets stranger with their number, the screensaver's matrix wild with slow LFOs and envelopes**: built
   2026-12-10, host tests pass, device build ok (every check). Waiting for the owner's report. Test: 32_weird new;
-  13_osc2's row counts.
+  13_osc2's row counts. (The owner: CPU peak 73 % with all slots running.)
+- [ ] **P7o Appendix O: SAVE back to HOME, the LFO pages' knobs as the oscillators', LFO3 a window like LFO1 and LFO2
+  (LFO3 SETTINGS, 39 pages, `PRE_VERSION 11`), GLO2's meters**: built 2026-12-10, host tests pass, device build ok
+  (every check). Waiting for the owner's report. Test: 33_lfo3 new; 30_mods' LFO3; the pages from 32 on; 10_matrix,
+  14_slots and 16_string's 128 destinations; 20_sketch and 22_midi's FUNCTION on K1; 12_scope's limit 20.
+- [ ] **P7p Appendix P: presets as SysEx (the SAVE page's SX SND, SX SLOT, SX ALL; dumps received; live edits), the
+  web editor and librarian (`web/editor/`), the SEQ page's knobs as the LFOs'**: built 2026-12-10, host tests pass,
+  device build ok (every check). Waiting for the owner's report. Test: 34_sysex new, `host/sysex_check.js`,
+  the web data check; 11_arp_rec's SEQ FUNCTION on K1.
+- [ ] **P7q Appendix Q: the bulk at the ring's pace, PROGRAM 128/SLOT both ways, GLO + PLAY, SysEx TRANSPORT, NOTE
+  and RANDOMIZE, the editor's keybed, transport and preset list**: built 2026-12-10, host tests pass, device build ok
+  (every check). The owner: "That all seems to work now". Test: 35_play_pc new; 34_sysex's bulk.
 
 ### Build log (fill in per phase)
 
@@ -1604,7 +1615,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7n2 (App. N.4) | 278,632 | 92,568 | 335,380 | not measured | LFO3/LFO4, ENV3/ENV4, 16 rows, FRB4 (956-byte presets: the slots, `sv_keep` and the bank buffer longer), 40 pages. Pool left: 8,684 B (the build's 8 KB spare kept); RAM left: 5,736 B; RAMTEXT 21,480 of 32,768 B. |
 | P7n3 (App. N.5) | 279,496 | 92,568 | 335,380 | not measured | The SOURCE order, always-on LFOs and envelopes, the ENV + GLO question (`randomize_all`), `fr_zoom_min`. RAM, pool and RAMTEXT (21,480 B) unchanged. |
 | P7n4 (App. N.6) | 277,420 | 92,184 | 335,380 | not measured | The fade on one mip level of each table, a level under 1/8 skipped, silent slots' effect values skipped; LFO4 and ENV4 gone (`SYN_LX`, `SYN_EX` 1; their IDs OLD), 38 pages. RAMTEXT 21,468 B. |
-| P7n5 (App. N.7) | 278,932 | 92,200 | 335,380 | not measured | `lx_on`, `pre_wild_rows`, `pre_randomize`'s weird. RAMTEXT 21,396 B. |
+| P7n5 (App. N.7) | 278,932 | 92,200 | 335,380 | 73 (all slots running) | `lx_on`, `pre_wild_rows`, `pre_randomize`'s weird. RAMTEXT 21,396 B. |
+| P7o (App. O) | 281,068 | 94,808 | 335,716 | not measured | LFO3 a window (`V_LFO3`, `SYN_NLFO` 3), LFO tables int16 and single (`fz_lfo` 6 KB), `fz_raw` in RAM shared with `fz_v4`, GLO2's meters (`out_pk`), 39 pages, `PRE_VERSION 11`. Pool left: 8,348 B (the 8 KB spare kept); RAM left: 3,496 B; RAMTEXT 21,464 B. |
+| P7p (App. P) | 286,572 | 94,888 | 335,716 | not measured | SysEx both ways (frames in `fz_scr.sx`, 642 B, shared with `fz_raw`/`fz_v4`; `frx_*` statics, since fm1-base's USB code has `sx_*`), the SAVE page's SYSEX places, the SEQ page's knob order. Pool left: 8,348 B; RAM left: 3,416 B; RAMTEXT 21,464 B. |
+| P7q (App. Q) | 287,164 | 95,144 | 335,716 | not measured | The bulk one frame a screen frame, PROGRAM 128/SLOT, GLO + PLAY, TRANSPORT/NOTE/RANDOMIZE (`frx_qn`, `frx_qs`: 256 B). Pool left: 8,348 B; RAM left: 3,160 B. |
 
 ---
 
@@ -1635,6 +1649,9 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `28_reverb.txt` (P7m2) | SIZE, TONE, SEND, two slots' sends, a stereo tail (Appendix M.5). |
 | `30_mods.txt` (P7n2) | ENV3/ENV4 and LFO3/LFO4 pages and defaults, LFO3 SQUARE restarted by a note (+100, then -100), ENV3 through attack, sustain and release, rows 12 and 13 (the page scrolls), a save and reboot, an FRB3 bank converted (version 8's RATE moved, v1's ID reset, rows 1 and 8 kept; version 9; INIT) (Appendix N.4). |
 | `31_order.txt` (P7n3) | The SOURCE knob's order (OFF, VEL, KEY, PRESS, ENV1–3, LFO1–3, WHEEL, RAND, ARP, SEQ1, SEQ2; N.6), ENV and LFO lit dim by a row and with no long press, ENV + GLO: another button and a key say no (the key plays nothing), PLAY randomizes 128 presets with their names kept, the ARP's SQUARE zoomed out to 2^-3, an oscillator's ZOOM kept at 0 (Appendix N.5). |
+| `33_lfo3.txt` (P7o) | LFO1's K1 FUNCTION and K2 ZOOM; LFO3's FUNCTION, ZOOM, X, Y, its SETTINGS' PHASE, CHAOS run as an attractor, a row reading it, its values among the 128 destinations (324 not), a long SEL on its window; SAVE back to HOME, LFO3 kept after a reboot; a version-10 bank's LFO3 SQUARE made its window's (RATE, RETRIG and the row kept); GLO2's meters (one slot, then four over MIDI; falling after) (Appendix O). |
+| `34_sysex.txt` (P7p) | The SysEx protocol both ways: HELLO/INFO, a bad sum, LOAD, GET of the working copy into a file and back, SET (a value, a global, a bad ID), NAME, ROW, VIEW, FUNC, STEPS, STORE and GET of a stored preset, NAMES, GLOBALS, BULK of every slot (256 DUMPs and an END), the SAVE page's SX SND, SX SLOT and SX ALL with their screens, no computer, a DRUMS round trip; then `host/sysex_check.js` reads its files with the web editor's codec (Appendix P). |
+| `35_play_pc.txt` (P7q) | GLO held + PLAY (all four from step 1, again: all stop), PLAY alone, PROGRAM 128 (Program Change in: slot and preset, the edited slot; out from PRESET), SLOT in and out, SysEx TRANSPORT, NOTE (KEY LOCK snapping), RANDOMIZE and its undo (Appendix Q). |
 | `32_weird.txt` (P7n5) | LFO1 and LFO3 on only while a row reads them, preset 1's row 1 VEL -> AMP 50 % and 3 rows at most, preset 32 and RANDOMIZE there 8 rows or more, the screensaver 10 rows or more and LFO1's RATE slow (Appendix N.7). |
 | `29_rates.txt` (P7n) | The LFOs' RATE at its ends (1000 S, 100 HZ) and INIT's, the old scale moved to the new one, the drums' step pages (F#5, C#5, D#5, OCT), none with 16 steps (Appendix N). |
 | `21_extras.txt` (done, P7h) | DIST's three types and MIX 0, COMP on a loud and a soft note, PAN hard left with the jack in, SPEAKER MONO and MONO INV with the jack out (stereo again with it in), GLO2's faders set another slot's LEVEL, LATCH off silences the slot, PLAY per slot and a second slot joining in step, a delay's tail after the voice is free. `extras_check.py`: each DIST type moves the harmonics by 4 dB or more on average within 6 dB of the dry's loudness, MIX 0 dry, COMP narrows the loud−soft gap by 3 dB or more, MONO's L = R and MONO INV's L = −R to the bit, the tail above −40 dB from the note for 2.6 s. |
@@ -2722,3 +2739,168 @@ Built (P7n5):
 - **The screensaver**: row 1 VEL -> AMP, then 9-14 rows (the drums 6-10) from random sources to random destinations,
   45-100 % deep; LFO1-3 at 180 s .. 2.4 s a cycle; ENV2 and ENV3 slow (attacks and releases long).
 
+
+## Appendix O: the owner's fourteenth request (2026-12-10), as written, and what was built
+
+> the cpu peaks at 73 % with all slots running.
+> when the preset is saved, it should return to the home screen.
+> on the LFOs make the function be selected by knob1 so the lfo control order is the same as the oscillators i.e.
+> function, zoom, x, y for knobs 1 to 4
+> change lfo3 to be identical to lfo1 and lfo2.
+> on GLO2 page remove the names i.e. fractal and drums and dynamically show the output level like a vu meter for each
+> channel instead of changing the brightness on signal, the volume of each channel is already shown at the bottom.
+
+The 73 % is Appendix N.6/N.7's firmware with all four slots playing (P7n4's lighter render: down from over 100 %).
+
+Built (P7o):
+
+- **SAVE goes back to HOME**: a save that worked (the SAVE page's, or a long SAVE) opens HOME1 (`save_to`).
+- **The LFO pages' knobs** are the oscillators': K1 FUNCTION, K2 ZOOM, K3 X, K4 Y (`LWAVE4`). ARP and SEQ keep
+  theirs (ZOOM, X, Y, FUNCTION).
+- **LFO3 as LFO1 and LFO2**: a window (`V_LFO3`, appended: the views' numbers, kept in the settings' sketches, don't
+  move; the settings keep 8 windows' drawings, `SET_NSK`, so LFO3's drawing lasts until power-off), a table LFO in the
+  synth (`SYN_NLFO` 3: the `lx_*` shapes are gone), CHAOS, a long SEL editing its window, and an **LFO3 SETTINGS**
+  page (RATE, SYNC, RETRIG, PHASE). 39 pages. Its RATE and PHASE are slot destinations (`MD_L3RATE`, `MD_L3PH`), its
+  window's values the matrix's (after LFO2's: 128 destinations), its division a DISC value, CC 78 its RATE.
+- **The registry**: no ID was free, so LFO3's window takes the IDs N.6 left OLD: ZOOM, X, Y, DETAIL, MORPH at 312-316
+  (ENV4's and LFO3's SHAPE), MORPH2, EDGE, FUNCTION at 321-323 (LFO4's first three), PHASE at 325; 324 is OLD
+  storage. RATE, SYNC, DIV and RETRIG stay at 317-320 (RATE now has LFO2's random range).
+- **The preset**: a preset has room for 8 windows and a bank 8 bytes spare, so LFO3's 20-byte window is kept in the
+  preset's val[] at its own 8 IDs and 324 (SC_VIEW values hold nothing else; `w5_get`/`w5_put`, bytes 14-15, the
+  always-0 `rsv2`, left out). `PRE_VERSION 11`; a version-10 preset converts as its bank loads (`pre_v10`): LFO3's
+  SHAPE becomes its FUNCTION (SINE, TRIANGLE, SAW; RAMP a SAW half a turn on; SQUARE; S&H a STAIRS; CHAOS), RATE,
+  SYNC and RETRIG kept, PHASE 0. Older layouts go through `pre_n_ids`, which now writes LFO3's default window.
+- **The pool**: a third LFO window is about 9.5 KB (its `wrt_t` in each slot 2.3 KB, its unfolded values 1 KB, its
+  table). Found: the LFO tables int16 and single-buffered (`fz_lfo`: 16 KB of floats double-buffered for two LFOs →
+  6 KB for three; the render reads one value a chunk, so a table rewritten under it gives at most one chunk's value
+  between the old curve and the new), and `fz_raw` (2 KB) in RAM, sharing it with the old-preset buffer `fz_v4`
+  (912 B; never in use together). The build's 8 KB spare is kept (8,348 B).
+- **An LFO window's CHAOS kept on load**: `slot_sanitise` reset any small window whose function was past the
+  window's list, CHAOS included; an LFO's CHAOS now stays.
+- **GLO2's meters**: the names are gone; each slot's column is a meter of its output in its colour (−48 .. +6 dB,
+  falling 30 dB a second; white past full scale), its peak held a second (then falling 20 dB a second) and shown in
+  dB below. The render keeps each slot's peak after LEVEL and PAN (`syn_st.out_pk`: one compare a chunk), the main
+  loop takes it each frame (`vu_frame`); the page redraws 30 times a second. The levels stay on K1-K4.
+- **The harness's path counters** (`n_full`, `n_slide`, `n_refin`) count the edited slot's windows only: slot 2's
+  new random preset 1 (a STRING with LFO1 → MORPH) rebuilds its picture all the time, as any such sound did before.
+
+## Appendix P: the owner's fifteenth request (2026-12-10), as written, and what was built
+
+> add an option in the save menu to save presets as individual sysex outputs, or to output all of them consecutively,
+> it should obviously be able to receive sysex also.
+> build a web editor and librarian, the web editor should show all parameters at once rather than being an emulator
+> that only shows the current menu page controls.
+
+And, added while it was being built:
+
+> also change the order of knobs on the sequencer function page, so that it matches lfo and osc pages, i.e. k1 to k4
+> order should be function, zoom, x, y
+
+Built (P7p):
+
+- **The SEQ page's knobs** are K1 FUNCTION, K2 ZOOM, K3 X, K4 Y (`LWAVE4`, as the LFOs' and the oscillators').
+  The ARP page keeps ZOOM, X, Y, FUNCTION. DRUMS' SEQ pages are their own and did not change.
+- **The SAVE page**: K1 runs past preset 32 to three SYSEX places: **SX SND** (this sound, under the name on the page),
+  **SX SLOT** (the slot's 32 stored presets) and **SX ALL** (all 128). SAVE there sends them over USB as SysEx,
+  a progress bar showing; with no computer reading it says NO COMPUTER and sends nothing. A bulk goes at up to 4 frames
+  a screen frame while fm1-base's queue has room (`plat_sysex_room`), each preset read from its bank as it goes;
+  it stops if the USB session changes or nothing moves for 3 s.
+- **Receiving** (`APP_SYSEX`, `app_sysex`): a whole preset (DUMP) for preset 0 becomes the slot's working copy
+  (unsaved, SAVE lit); for 1..32 it is written into that slot's bank. A bulk sent back therefore restores every preset
+  in place. The preset must be this firmware's (`FRP1`, `PRE_VERSION 11`, its CRC good, older versions converted by
+  `pre_v10`) and of the slot's engine (a DRUMS preset only into slot 4). Nothing is taken while the SAVE-held
+  remake runs (`bu_held`).
+- **Live edits from a computer**: SET (a value, or a global with slot 7F), VIEW (a window's 20 bytes), FUNC (a window's
+  function with its defaults, as K1), ROW (a matrix row), NAME, STEPS (the 64 bytes of steps or drum hits). Each acts
+  as the knob would (`param_changed_s`, `slot_apply`, `drum_publish`/`rec_publish`) and marks the slot edited.
+  LOAD and STORE load or store a preset as PRESET and SAVE do.
+- **The protocol** (the code: "SysEx: presets to and from a computer" in `app.c`; the editor's copy:
+  `web/editor/fractal.js`). Frames are `F0 7D 46 52 cmd body sum F7`: 7D is the non-commercial ID, 46 52 "FR"
+  (fm1-base uses 7D 4C and 7D 53 52 for its own); sum = the body's bytes added, & 7F. Numbers are 7-bit bytes, the
+  lowest first (`id14` two, `v21` three: a 16-bit two's complement value). A preset's 956 bytes go in two parts of 478,
+  each packed 7 to 8 (a group's first byte holds its seven top bits): 558 bytes a frame, under fm1-base's 640.
+
+  | cmd | name | body | answer |
+  | --- | --- | --- | --- |
+  | 01 | HELLO | — | INFO |
+  | 02 | INFO | proto, PRE_VERSION id14, NPARAM id14, preset size id14, slots, presets, edited slot, then each slot's engine, preset, edited | |
+  | 10 | GET | slot, n (0 the working copy, 1..32 a stored preset) | DUMP ×2 |
+  | 11 | BULK | slot, or 7F for all | DUMP ×2 per preset, END |
+  | 12 | GLOBALS_GET | — | GLOBALS |
+  | 13 | NAMES_GET | slot | NAMES |
+  | 20 | DUMP | slot, n, part (0/1), parts (2), packed 478 bytes | (in) ACK after part 1 |
+  | 22 | GLOBALS | count, then id14 and v21 each | |
+  | 23 | NAMES | slot, 32 × 16 letters | |
+  | 30 | SET | slot (7F: a global), id14, v21 | ACK on an error only |
+  | 31 | VIEW | slot, window (PW_*), packed 20 bytes | ACK on an error only |
+  | 32 | ROW | slot, row 0..15, source, destination id14, depth+100 id14 | ACK on an error only |
+  | 33 | NAME | slot, 16 letters | ACK on an error only |
+  | 34 | STEPS | slot, packed 64 bytes | ACK on an error only |
+  | 35 | FUNC | slot, window, function | ACK on an error only |
+  | 40 | LOAD | slot, n | ACK |
+  | 41 | STORE | slot, n | ACK |
+  | 50 | ACK | the command, status (0 OK, 1 FRAME, 2 ENGINE, 3 VERSION, 4 BUSY, 5 FLASH, 6 RANGE), slot, n | |
+  | 51 | END | count id14 | |
+
+- **Memory**: the frames are built in the RAM union `fz_scr` (`sx[642]`, beside `fz_raw` and `fz_v4`, never in use
+  together), a received preset in `pre_tmp`, a sent one through `BK` (the bank buffer): a few small statics only.
+  The unity build puts fm1-base's USB code beside the app, whose own SysEx statics are `sx_*`, so FRACTAL's are
+  `frx_*`.
+- **The web editor and librarian** (`web/editor/`: `index.html`, `editor.js`, `fractal.js`, `style.css`, and
+  `fractal_data.js`, which the harness writes from the firmware's own tables: `build/host/sim host/web_data.txt
+  web/editor`; `run.sh` fails if the committed copy is out of date). Chrome or Edge (Web MIDI with SysEx).
+  - **Editor**: every value of a slot's sound on one page, grouped as the FM-1's pages are (a card per page, its
+    switch in the corner, values on other pages under MORE), in the FM-1's own words and units (the value texts come
+    from `par_fmt`). The windows have FUNCTION, ZOOM, X, Y, DETAIL, MORPH, MORPH2 and EDGE, named as the function
+    names them, with values that can be typed for fine moves; ETCHSKETCH is drawn with the mouse. The oscillators'
+    PITCH, DETUNE and MODE are a table, the matrix 16 rows, the steps 32 notes with velocities, the drums an 8 × 32
+    grid and per-drum tables. Globals are marked EVERY SLOT. With LIVE on each change goes out as it is made (SET,
+    VIEW, FUNC, ROW, NAME, STEPS); with FOLLOW on the slot is read back every 1.5 s, so knobs turned on the FM-1 show.
+    Get sound, Send sound, Store, and a sound as a .syx file.
+  - **Librarian**: all 128 names (NAMES_GET at connect), every preset from the FM-1 (BULK 7F), a library saved as or
+    opened from .syx files, presets swapped by dragging (within the same kind of slot), Send changed or Send all (one
+    DUMP at a time, each after the last one's ACK), a preset opened in the editor.
+- **Tests**: `34_sysex` (HELLO, a bad sum, LOAD, GET → a file → sent back, SET of a value, a global and a bad ID, NAME,
+  ROW, VIEW, FUNC, STEPS, STORE, NAMES, GLOBALS, BULK of all 128 into one file, the SAVE page's three SYSEX places and
+  their screens, no computer, a DRUMS round trip); `host/sysex_check.js` (node, run by `run.sh` when node is there):
+  the editor's codec reads all 128 presets of the firmware's bulk, every CRC good, and makes the same frames again
+  byte for byte; a changed and sealed preset reads back. The sim's new commands: `sysex`, `sysex_file`, `sysex_log`,
+  `usb on|off`, `webdata`.
+
+## Appendix Q: the owner's sixteenth request (2026-12-10), as written, and what was built
+
+> it seems to work fine so far, but i couldnt get the sysex data from the librarian, the fm1 came up with this
+> error:"sysex stopped: not read".
+> It can read the currently edited preset into the editor and make changes on the fm1 perfectly.
+> Make the web editor able to play and stop sequences and have a copy of the keybed so notes can be played with toggle
+> buttons for latch, keylock and play/stop.
+> Send program change and receive program change so that any of the 128 presets across the 4 slots can be selected
+> and make it so that when the preset is changed on the fm1, it sends priogram change and the editor can change preset
+> as well
+> Add the ability to start all 4 sequences at once by holding global and pressing play.
+
+And, while it was being built: "also add the randomize button somewhere".
+
+Built (P7q):
+
+- **The bulk**: fm1-base's SysEx ring is 128 USB-MIDI packets (384 bytes), less than a dump frame (558), so
+  `frx_frame`'s wait for room for a whole frame never ended and it gave up after 3 s ("NOT READ"). It now sends one
+  frame a screen frame once the ring is empty (`plat_sysex_queued`), the send waiting a few ms for the computer to take
+  the rest: 128 presets in about 5 s. The harness's ring is now 384 bytes too (it had 4 KB, which hid this).
+- **PROGRAM** (GLO5, `P_MPC`): **128** (`PC_128`, the old ON's value, so a stored ON becomes it): Program Change n on
+  any channel loads slot n / 32's preset n % 32 + 1 and makes it the edited slot (`slot_edit`, ALGO's code);
+  **SLOT** (`PC_SLOT`): Appendix M's per-slot behaviour; **OFF**. With 128 or SLOT a preset picked with PRESET sends
+  its Program Change (`pc_out`, no longer tied to CC IN + OUT); one received is not sent back.
+- **GLO held + PLAY** (`glo_play`, `seq_all`): every slot's sequence from step 1 together (`EV_SEQ_ALL` with all four;
+  on CLOCK FOLLOW each starts on the master's clock); with all four playing, all stop. GLO's release does nothing.
+- **SysEx** (protocol 1, added): 36 TRANSPORT (slot, op: 0 stop, 1 play, 2 all from step 1, 3 all stop), 37 NOTE
+  (slot, note, velocity; 0 off: played as a key, KEY LOCK snapping it, `frx_qn`/`frx_qs` remembering what each held
+  note became; a DRUMS slot takes the drums' MIDI notes), 38 RANDOMIZE (slot, 0 draw or 1 undo within 3 s: the FM-1's
+  own `randomize`, the slot becoming the edited one; always ACKed). INFO ends with a byte of the sequences playing.
+- **The web editor**: a PRESET list (Program Change, or LOAD with PROGRAM OFF); following the FM-1's Program Changes
+  and its edited slot; a bar at the bottom with PLAY/STOP, PLAY ALL, STOP ALL, LATCH and KEY LOCK (sent whether or
+  not LIVE is on), a 3-octave keybed with octave and velocity (the computer's keys too), the 8 drums as pads on slot
+  4; Randomize and Undo.
+- **Tests**: `35_play_pc` (GLO + PLAY both ways, PLAY alone, Program Change 128 in and out, on an unused channel,
+  SLOT in and out, TRANSPORT, NOTE with and without KEY LOCK, RANDOMIZE and its undo); `34_sysex`'s bulk at the
+  ring's real pace.

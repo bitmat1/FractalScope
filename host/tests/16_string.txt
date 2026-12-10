@@ -12,7 +12,7 @@ expect n_pre 32
 expect preset 1
 expect saves_10 1
 expect saves_17 1
-expect n_dst 118
+expect n_dst 128
 frames 20
 key 7 down 100
 frames 20

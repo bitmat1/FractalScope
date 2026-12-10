@@ -1,0 +1,131 @@
+# Appendix O (docs/PLAN-V2.md): SAVE goes back to HOME; the LFO pages' knobs as the oscillators' (K1 FUNCTION, K2
+# ZOOM, K3 X, K4 Y); LFO3 a window like LFO1 and LFO2 (its SETTINGS page, CHAOS, the matrix's destinations, a long
+# SEL); a version-10 preset's LFO3 SHAPE made its FUNCTION; GLO2's meters
+enc PRESET -16
+frames 25
+frames 5
+expect preset 17
+# LFO1: K1 FUNCTION (TAKAGI, then CANTOR), K2 ZOOM
+press LFO
+expect page 27
+expect vfunc_1 1
+enc K1 1 slow
+expect vfunc_1 2
+enc K2 4 slow
+atleast vzoom_1 4
+frames 4
+shot lfo1_page
+# LFO3: the same four knobs on its window (SINE at INIT)
+press LFO
+press LFO
+press LFO
+press LFO
+expect page 31
+expect vfunc_8 8
+enc K1 -4 slow
+expect vfunc_8 4
+enc K2 8 slow
+atleast vzoom_8 8
+enc K3 16 slow
+atleast vxq_8 1
+enc K4 4 slow
+atleast vy_8 1
+frames 10
+shot lfo3_window
+# its SETTINGS: RATE, SYNC, RETRIG, PHASE (325)
+press LFO
+expect page 32
+enc K4 9 slow
+expect p325 9
+frames 4
+shot lfo3_settings
+# CHAOS: its FUNCTION list's last, run as an attractor (with a row reading it, LFO3 runs off its page too)
+press LFO
+press LFO
+press LFO
+press LFO
+press LFO
+expect page 31
+enc K1 -5 slow
+expect vfunc_8 16
+frames 40
+expect lfocha_2 1
+press EDIT
+expect page 33
+enc K2 9 slow
+expect row_src 13
+expect lfo_on_2 1
+# LFO3's window values and RATE and PHASE are destinations (after LFO2's): 128 in all
+expect n_dst 128
+atleast dsti_312 1
+atleast dsti_323 1
+atleast dsti_317 1
+atleast dsti_325 1
+expect dsti_324 0
+# a long SEL on LFO3 edits its window (MORPH .. DETAIL on EDIT2)
+press LFO
+press LFO
+press LFO
+press LFO
+press LFO
+expect page 31
+long SEL
+expect page 16
+expect edit_view 8
+press SEL
+expect page 17
+press HOME
+# saved (preset 17 over itself): back to HOME, LFO3 kept in the preset
+press SAVE
+expect page 3
+press SAVE
+expect page 0
+expect dirty 0
+reboot
+frames 5
+expect vfunc_8 16
+expect p325 9
+expect rsrc_0 13
+# a version-10 bank (Appendix N's: LFO3 SQUARE, RATE 120, RETRIG NOTE, ENV4 and LFO4 after it): LFO3's window a
+# SQUARE, its SETTINGS kept, PHASE 0, its row kept
+v10store
+reboot
+frames 12
+enc PRESET -16
+frames 25
+expect preset 1
+expect name_0 86
+expect vfunc_8 11
+expect p317 120
+expect p318 0
+expect p320 1
+expect p325 0
+expect rsrc_0 13
+expect rdst_0 49
+expect lfo_on_2 1
+# GLO2: each slot's output, a meter (slot 1 playing, slots 2-4 silent), its peak held, then falling
+press GLO
+press GLO
+expect page 35
+key 4 down 120
+frames 30
+atleast vu_0 -30
+expect vu_1 -48
+expect vu_3 -48
+key 4 up
+frames 150
+atmost vu_0 -40
+# all four at once (GLO4 MIDI's channels: 1-3 the slots, 10 the drums)
+key 4 down 120
+midi on 64 100 2
+midi on 67 90 3
+midi on 36 127 10
+frames 12
+atleast vu_1 -40
+atleast vu_3 -40
+frames 4
+shot glo2_meters
+key 4 up
+midi off 64 2
+midi off 67 3
+frames 10

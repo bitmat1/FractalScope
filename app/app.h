@@ -56,6 +56,9 @@ void app_ui_init(void);
 void app_frame(void);
 void app_input_only(void);
 void app_say(const char *a, const char *b);
+/* (Appendix P) presets to and from a computer as SysEx (F0 7D 46 52 ...: app.c's SysEx section) */
+#define APP_SYSEX
+int app_sysex(const uint8_t *p, uint32_t n);
 
 /* the host simulator's checks */
 #define APP_HOST_EXPECT

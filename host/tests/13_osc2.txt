@@ -96,7 +96,7 @@ enc K4 -2
 expect p128 0
 # the footer's indicator: LFO1 -> OSC2:LEVEL +50 %, the MIX1 page while a note sounds (the MATRIX: EDIT after MIX2)
 press EDIT
-expect page 32
+expect page 33
 enc K2 7
 expect row_src 3
 enc K3 -200

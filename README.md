@@ -40,13 +40,16 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 
 *(Screenshots from the host harness, which runs the real app code against a simulated FM-1.)*
 
-> **Status:** v2 is complete. It runs on the FM-1 with all four slots and the drums playing at about 76 % of the audio
-> budget, with no late blocks. Every part passes the host tests and the device build's checks; the last changes (the
+> **Status:** v2 is complete. It runs on the FM-1 with all four slots and the drums playing, peaking at about 73 % of
+> the audio budget (Appendix N's lighter render). Every part passes the host tests and the device build's checks; the last changes (the
 > intro you can fly, the OSC FUNCTION and SETTINGS pages, HOME2 and HOME3, one scale for slots 1–3, two colours a
 > slot, the drums' black and white keys and per-drum functions, the shared clock and long PLAY) were made after the
 > last test on hardware, and GLO4
 > MIDI has not been tried on one yet. Appendix M's GLO5 SYNC (MIDI clock, CC, Program Change, tap tempo), FX6
-> REVERB and the screensaver are new and untried on hardware. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
+> REVERB and the screensaver are new and untried on hardware. Appendix O's LFO3 window, the LFO pages' knob order,
+> SAVE going back to HOME and GLO2's meters are newer still, and Appendix P's SysEx (the SAVE page's SYSEX places,
+> dumps received), the web editor and librarian and the SEQ page's knob order newest of all: none of these has been
+> tried on hardware yet. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from a FRACTAL that still had fixed factory presets:** the first start draws every preset again, your
 > saved ones too.
@@ -74,6 +77,7 @@ in the middle. It stays until you press a button or a key, which starts the synt
   is released on the slot that started it. The other slots go on playing.
 * **PRESET** steps through the edited slot's presets and loads one 0.3 s after you stop turning. The header shows the
   one it will load, dimmed. If the slot has unsaved edits, the first turn warns ("UNSAVED: TURN AGAIN").
+* **GLO held + PLAY** starts all four slots' sequences together from step 1; again, with all four playing, stops them.
 * **PLAY** starts and stops the edited slot's sequence. Every slot's sequence and ARP runs on one clock: start
   another slot's while one plays (or an ARP while a sequence plays) and it comes in on the next step of its own RATE,
   at the step it would have reached had it started with the first, so a beat on slot 4 and a line on slot 1 stay
@@ -113,16 +117,16 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 | Button | Pages (press again for the next) | Long press |
 | --- | --- | --- |
 | HOME | HOME1 MAIN: LEVEL, PAN, OCTAVE, GLIDE; HOME2 LEVELS and HOME3 TUNING (the four oscillators); each with an oscilloscope of the sound | keys held: LATCH on; none held: LATCH off, every note off, transport stopped |
-| SAVE | SAVE: name the preset and pick where it goes; SAVE there writes | quick save over the slot's own preset |
+| SAVE | SAVE: name the preset and pick where it goes; SAVE there writes and goes back to HOME | quick save over the slot's own preset (then HOME) |
 | ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE; ARP STRUM: STRUM, STROKE, CHORD, RING | ARP on/off |
 | SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM) | (none: PLAY starts and stops the sequence) |
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
 | FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP, FX6 REVERB | FX1–FX3: that effect on/off (elsewhere: those three) |
 | SEL | the oscillators' pages, OSC1 FUNCTION, OSC1 SETTINGS … OSC4 SETTINGS (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
 | ENV | ENV1 AMP, ENV2 MOD, ENV3 MOD: ATTACK, DECAY, SUSTAIN, RELEASE | (none: on while a matrix row uses it) |
-| LFO | LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS: RATE, SYNC, RETRIG, PHASE; LFO3: SHAPE, RATE, SYNC, RETRIG | (none: on while a matrix row uses it) |
+| LFO | LFO1, LFO2, LFO3 (each its window: FUNCTION, ZOOM, X, Y), each with its SETTINGS: RATE, SYNC, RETRIG, PHASE | (none: on while a matrix row uses it) |
 | EDIT | MATRIX (16 rows, 8 shown: ROW scrolls): ROW, SOURCE, DEST, DEPTH | matrix on/off |
-| GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel; GLO5 SYNC: CLOCK, CC, PROGRAM, TEMPO | SCALE and KEY LOCK on/off |
+| GLO | GLO1: SCALE, ROOT (slots 1–3), TEMPO, SWING; GLO2 SLOTS: each slot's output on a meter, the four slots' levels; GLO3: SLOT, COLOUR1, COLOUR2, SPEAKER, the CPU meter; GLO4 MIDI: each slot's channel; GLO5 SYNC: CLOCK, CC, PROGRAM, TEMPO | SCALE and KEY LOCK on/off |
 
 Buttons whose function is on in the edited slot are dimly lit (ENV and LFO: while a matrix row uses ENV2, ENV3 or an
 LFO). SAVE is lit while the slot has unsaved edits, REC while recording is armed.
@@ -224,13 +228,12 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 * **The LFOs and envelopes switch themselves**: an LFO, ENV2 or ENV3 runs while a MATRIX row uses it and is off
   otherwise, so an unused one costs nothing (ENV1 always shapes the level).
-* **LFO1 and LFO2**: each LFO's window is read as its cycle at RATE, free or restarted by each note or the first.
-  RATE goes from **0.001 Hz to 100 Hz**: below 0.1 Hz it shows the cycle's length instead (10 S up to 1000 S, about
-  17 minutes), and from about 20 Hz up an LFO starts to buzz in the sound. SYNC sets it to the tempo instead. A dot rides the curve. Route them in the MATRIX.
-* **LFO3**: a simpler LFO with no window. **SHAPE** is SINE, TRIANGLE, SAW, RAMP (a falling saw), SQUARE, S&H (a
-  new random value each cycle) or CHAOS (a Lorenz attractor, as the CHAOS LFO). RATE has the same 0.001–100 Hz range,
-  SYNC sets it to the tempo, RETRIG restarts it with each note or the first. Its page says when no matrix row uses
-  it.
+* **LFO1, LFO2 and LFO3** are the same: each LFO's window is read as its cycle at RATE, free or restarted by each
+  note or the first. Its page's knobs are the oscillators': **K1 FUNCTION, K2 ZOOM, K3 X, K4 Y** (a long SEL edits
+  MORPH, MORPH2, EDGE and DETAIL). Its SETTINGS page has RATE, SYNC, RETRIG and PHASE. RATE goes from **0.001 Hz to
+  100 Hz**: below 0.1 Hz it shows the cycle's length instead (10 S up to 1000 S, about 17 minutes), and from about
+  20 Hz up an LFO starts to buzz in the sound. SYNC sets it to the tempo instead. A dot rides the curve. Route them in
+  the MATRIX.
 * **CHAOS LFO**: the last function in an LFO's FUNCTION list (one step back from the first) is **CHAOS**, a Lorenz
   attractor. It never repeats: it circles one lobe, then jumps to the other at moments you can't predict, so it makes
   modulation that wanders like a hand on a knob. RATE sets how fast it goes round (about one turn of a lobe per cycle),
@@ -243,7 +246,8 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   changes; UP, DOWN, UP-DOWN, CONVERGE, DIVERGE and
   RANDOM are the usual orders. **LATCH** (a long HOME while you hold the notes) keeps them after you let go; a long
   HOME with no keys held turns it off and silences the slot at once.
-* **SEQ**: the sequencer window, read at each step, picks a **scale degree** over RANGE octaves, so every note is in
+* **SEQ**: its page's knobs are the LFOs' and the oscillators': **K1 FUNCTION, K2 ZOOM, K3 X, K4 Y** (the ARP page
+  keeps ZOOM, X, Y, FUNCTION). The sequencer window, read at each step, picks a **scale degree** over RANGE octaves, so every note is in
   key. The roughest steps play (DENSITY sets how many) and are loudest. While it plays, the keys transpose it by scale
   degrees (KEYS TRANSPOSE) or play over it (PLAY).
 * **REC**: armed with the transport stopped, each key writes the next step; armed while playing, the keys record in
@@ -274,7 +278,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   VEL, KEY, PRESS (key pressure), ENV1–ENV3, LFO1–LFO3, WHEEL, RAND, then ARP, SEQ1 and SEQ2. Destinations: almost every value, the windows' ZOOM, X,
   Y, MORPH and DETAIL among them, per voice where it matters, and rows 1–8's depths (M1–M8).
 
-| LFO3 (SQUARE) | ENV3 | The matrix, rows 6–13 of 16 |
+| LFO3 (its window a SQUARE) | ENV3 | The matrix, rows 6–13 of 16 |
 | --- | --- | --- |
 | ![](docs/img/lfo3_page.png) | ![](docs/img/env3_page.png) | ![](docs/img/matrix_16.png) |
 
@@ -318,8 +322,9 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 ## Slots, MIDI, the speaker and the CPU meter
 
-* **GLO2 SLOTS**: K1–K4 are the four slots' LEVELs (each its HOME LEVEL), so you can mix them without changing slot.
-  Each fader is in its slot's colour, bright while the slot sounds.
+* **GLO2 SLOTS**: a meter for each slot's output, in its colour (from −48 dB up; white past full scale), with its
+  peak held a second and shown in dB below. K1–K4 are the four slots' LEVELs (each its HOME LEVEL), so you can mix
+  them without changing slot.
 * **GLO3**: **SLOT** picks a slot, **COLOUR1** and **COLOUR2** its main and second colours, each one of 32 (the
   swatches show the four slots, the strip the 32 colours); **SPEAKER**: **STEREO** (the default) or **MONO** (the same mix on
   both sides; **MONO INV** puts the right side upside down). It applies only while nothing is plugged into the jack;
@@ -333,11 +338,12 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   over USB or TRS, drives every sequence and ARP: its tempo shows in the header as `EXT 124`, and FX2's SYNC time
   follows it; Start starts the sequences PLAY has turned on from step 1, Stop pauses them, Continue and Song Position
   resume at the bar; with no clock coming in the sequences wait, the ARPs play at the tempo last measured). Hold PLAY
-  does nothing while following. **CC**: **OFF**, **IN** (the default) or **IN + OUT**; **PROGRAM**: Program Change 0–31
-  loads preset 1–32 on that channel's slot (and, with CC on IN + OUT, a preset loaded with PRESET sends its Program
-  Change). **TEMPO** as on GLO1 (tap SEQ here too).
+  does nothing while following. **CC**: **OFF**, **IN** (the default) or **IN + OUT**; **PROGRAM**: **128** (the
+  default) — Program Change n on any channel loads slot n / 32's preset n % 32 + 1 (0–31 slot 1, 32–63 slot 2, 64–95
+  slot 3, 96–127 slot 4) and makes it the edited slot; **SLOT** — 0–31 loads preset 1–32 on that channel's slot; or
+  **OFF**. With 128 or SLOT, a preset picked with PRESET sends its Program Change the same way. **TEMPO** as on GLO1 (tap SEQ here too).
 * **CCs received** (on a slot's channel): 64 sustain pedal, 1 mod wheel (the matrix's **WHEEL** source), 74 CUTOFF,
-  71 RESO, 7 LEVEL, 10 PAN, 5 GLIDE, 73 ATTACK, 75 DECAY, 72 RELEASE, 76 LFO1 RATE, 77 LFO2 RATE, 91 REVERB SEND, 92 DELAY MIX, 93
+  71 RESO, 7 LEVEL, 10 PAN, 5 GLIDE, 73 ATTACK, 75 DECAY, 72 RELEASE, 76 LFO1 RATE, 77 LFO2 RATE, 78 LFO3 RATE, 91 REVERB SEND, 92 DELAY MIX, 93
   CHORUS MIX, 94 DIST AMOUNT; 20–23 the four knobs of the page shown (the edited slot); 102–117 OSC1–OSC4's ZOOM, X,
   Y and MORPH (slots 1–3). A CC sets the value at that place in its range. With **IN + OUT**, turning a value of that
   map (not 20–23) sends its CC on the slot's channel.
@@ -347,8 +353,9 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 | | | | |
 | --- | --- | --- | --- |
-| ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/fx6_reverb.png) | ![](docs/img/glo3_colours.png) |
-| ![](docs/img/glo4_midi.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) | ![](docs/img/saver_b.png) |
+| ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/fx6_reverb.png) | ![](docs/img/glo2_meters.png) |
+| ![](docs/img/glo3_colours.png) | ![](docs/img/glo4_midi.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) |
+| ![](docs/img/saver_b.png) | | | |
 
 ## Presets
 
@@ -360,14 +367,54 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   17 on the oscillators more and more often act on each other (RING, PM, FEED); 25–32 are the wild ones. RANDOMIZE draws as strangely
   as the preset it is on.
 * **SAVE** opens the SAVE page: K1 the preset to write, K2 the cursor, K3 the letter, K4 space/delete (16 letters).
-  SAVE there writes; any other button leaves. A **long SAVE** saves over the slot's own preset at once.
+  SAVE there writes and goes back to HOME; any other button leaves. A **long SAVE** saves over the slot's own preset at once.
+* **SysEx out**: on the SAVE page turn K1 past preset 32 to **SX SND** (this sound, under the name on the page),
+  **SX SLOT** (the slot's 32 presets) or **SX ALL** (all 128, one after another), then press SAVE. They go over USB as
+  SysEx to whatever is listening (the web editor, a DAW, a SysEx librarian); a bar shows the progress. With no
+  computer reading it says NO COMPUTER.
+* **SysEx in**: send a dump back and FRACTAL takes it: a single sound saved as SX SND lands in the slot as an edit
+  (SAVE lit, nothing stored until you save); presets from SX SLOT or SX ALL go back into their own places, stored.
+  A preset only goes into its own kind of slot (a DRUMS one into slot 4).
 * **RANDOMIZE** (a long SEL on a SEL, HOME2, HOME3 or EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
   recorded steps alone. A second long SEL within 3 s undoes it.
 * **New sounds, same names**: ENV + GLO, then PLAY. Every preset of every slot gets a new random sound under the
   name it had, **your saved ones too** (back them up first).
 * **New presets**: hold SAVE while powering on, then press SAVE. Every preset of every slot is drawn again with new
   names, **your saved ones too**.
-* **Backup**: every preset and setting to a file and back over USB with fm1-base's `tools/fm1_backup.py`.
+* **Backup**: SX ALL (or the librarian's Save library) keeps every preset in one .syx file; every preset and setting
+  to a file and back over USB with fm1-base's `tools/fm1_backup.py`.
+
+## Web editor and librarian
+
+`web/editor/` is an editor and librarian for FRACTAL that runs in **Chrome or Edge** (they have Web MIDI with
+SysEx). Serve the folder and open it:
+
+```bash
+python3 -m http.server 8000 --directory web/editor
+```
+
+then go to http://localhost:8000, press **Connect FM-1** and allow MIDI with SysEx. It finds the FM-1's port by name
+(pick another in the list if it doesn't).
+
+* **Editor**: every value of a slot's sound on one page, in cards named after the FM-1's pages, with the FM-1's own
+  words and units: no paging through menus. The windows have FUNCTION, ZOOM, X, Y, DETAIL, MORPH, MORPH2 and EDGE
+  (named as each function names them; type a value for fine moves when zoomed deep), ETCHSKETCH is drawn with the
+  mouse, and the oscillators' tuning, the 16 matrix rows, the 32 steps and the drums' 8 × 32 grid and per-drum values
+  are tables. Cards marked EVERY SLOT are the globals. With **live** on, each change is heard as you make it; with
+  **follow** on, the page reads the slot back every 1.5 s, so knobs turned on the FM-1 show too. **Get sound**,
+  **Send sound**, **Store** (into a preset on the FM-1), and **Save .syx** / **Open .syx** for a single sound.
+* **Librarian**: all 128 names; **Get all from FM-1** reads every preset; drag presets to swap them (within the same
+  kind of slot), save the library as one .syx file or open one, send back the changed presets or all of them, or
+  open one in the editor (double-click).
+
+| | | |
+| --- | --- | --- |
+| ![](docs/img/web_editor.png) | ![](docs/img/web_drums.png) | ![](docs/img/web_library.png) |
+
+![](docs/img/save_sysex.png)
+
+The protocol (manufacturer ID 7D, then "FR") is in [docs/PLAN-V2.md](docs/PLAN-V2.md) Appendix P, for anyone who
+wants to write their own tools.
 
 ## Reference numbers
 
@@ -387,7 +434,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
 The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, REC, FX1–FX6,
-OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, MATRIX, GLO1–GLO5 (38; DRUMS
+OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, LFO3 SETTINGS, MATRIX, GLO1–GLO5 (39; DRUMS
 skips the ones it doesn't have).
 
 ## Troubleshooting
@@ -462,6 +509,7 @@ firmware.
 | `app/dsp/fmath.h` | Freestanding float math (no libm on the device) |
 | `app/fm1.toml`, `app/words.tsv` | fm1-base build settings; the screen reader's words |
 | `host/` | The host harness: `sim.c` (platform stubs and a screen), tests, the audio checks |
+| `web/editor/` | The web editor and librarian (Web MIDI, SysEx); `fractal_data.js` is written by the harness from the firmware's tables |
 | `docs/DEVELOPING.md` | For anyone (human or AI) changing or building the code: the rules, the structure, recipes |
 | `docs/PARAMS.md` | Every parameter's stable ID, range and default |
 | `docs/PLAN-V2.md` | v2's specification, the owner's requests as written, decisions, budgets, phases and build log |

@@ -103,6 +103,7 @@ CRUSH	bit crush
 SPEAKER	speaker
 MONO INV	mono, inverted
 SLOTS	slots
+DB	decibels
 KEYS	keys
 KEY LOCK	key lock
 COLOUR	colour
@@ -165,3 +166,21 @@ MUTED - PLAY: SOUND ON	muted, play turns the sound on
 PLAY: MUTE	play mutes
 PRESS ANY KEY - EXCEPT PLAY	press any key except play to go back
 TONE	tone
+SYSEX	sys ex
+SX SND	sys ex, this sound
+SX SLOT	sys ex, this slot's presets
+SX ALL	sys ex, all presets
+TO SYSEX	to sys ex
+SYSEX SENT	sys ex sent
+NO COMPUTER	no computer connected
+BUSY: SENDING	busy sending
+STOPPED: CABLE	stopped, cable
+STOPPED: NOT READ	stopped, not read
+NOT SENT	not sent
+PRESS SAVE TO SEND	press save to send
+AS SYSEX OVER USB (WEB EDITOR, DAW)	as sys ex over USB
+THIS SOUND, NAMED AS ABOVE	this sound, named as above
+ALL 128 PRESETS, 4 SLOTS	all 128 presets, 4 slots
+PLAY ALL SLOTS	play all slots
+ALL SLOTS	all slots
+UNDONE	undone

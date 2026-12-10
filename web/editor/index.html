@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FRACTAL editor and librarian</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand">FRACTAL <span>editor &amp; librarian</span></div>
+  <div class="link">
+    <button id="connect">Connect FM-1</button>
+    <select id="ports" title="MIDI port"></select>
+    <span id="status" class="status">not connected</span>
+  </div>
+  <nav>
+    <button class="tab on" data-tab="editor">Editor</button>
+    <button class="tab" data-tab="library">Librarian</button>
+  </nav>
+</header>
+
+<section id="editor" class="view on">
+  <div class="bar">
+    <div class="slots" id="slots"></div>
+    <label class="name">PRESET <select id="presetSel" title="Pick the slot's preset on the FM-1 (Program Change)"></select></label>
+    <label class="name">NAME <input id="name" maxlength="16" spellcheck="false"></label>
+    <span id="where" class="where"></span>
+    <span class="grow"></span>
+    <label class="opt"><input type="checkbox" id="live" checked> live</label>
+    <label class="opt"><input type="checkbox" id="follow" checked> follow the FM-1</label>
+    <button id="rnd" title="A new random sound for the slot, drawn by the FM-1 (as a long SEL)">Randomize</button>
+    <button id="rndUndo" title="Back to the sound before the draw (within 3 s)" disabled>Undo</button>
+    <button id="pull" title="Read the slot's sound from the FM-1">Get sound</button>
+    <button id="push" title="Send this sound to the slot (unsaved, as an edit)">Send sound</button>
+    <button id="store" title="Store the slot's sound on the FM-1 into this preset">Store</button>
+    <select id="storeTo" title="Preset to store into"></select>
+    <button id="saveSyx" title="Download this sound as a .syx file">Save .syx</button>
+    <label class="file" title="Open a .syx file of one sound">Open .syx<input type="file" id="openSyx" accept=".syx"></label>
+  </div>
+  <div id="sections" class="sections"></div>
+  <div class="play" id="play">
+    <div class="pbar">
+      <button id="tPlay" class="tog" title="The slot's sequence (PLAY)">PLAY</button>
+      <button id="tAll" title="Every slot's sequence from step 1 together (GLO + PLAY)">PLAY ALL</button>
+      <button id="tStop" title="Every slot's sequence stopped">STOP ALL</button>
+      <button id="tLatch" class="tog" title="Notes stay after you let go">LATCH</button>
+      <button id="tKlock" class="tog" title="Keys snap to the scale">KEY LOCK</button>
+      <span class="sep"></span>
+      <button id="octDn">OCT &minus;</button><span id="octTxt" class="oct"></span><button id="octUp">OCT +</button>
+      <label class="opt">VEL <input id="vel" type="range" min="1" max="127" value="100"></label>
+      <span class="where">computer keys: Z S X D C .. M, Q 2 W 3 E .. P</span>
+    </div>
+    <div id="keys" class="keys"></div>
+  </div>
+</section>
+
+<section id="library" class="view">
+  <div class="bar">
+    <button id="libGet" title="Every preset of every slot from the FM-1">Get all from FM-1</button>
+    <button id="libSendChanged" title="Send the presets changed here to the FM-1">Send changed</button>
+    <button id="libSendAll" title="Send every preset here to the FM-1">Send all</button>
+    <button id="libSave" title="Download the whole library as one .syx file">Save library .syx</button>
+    <label class="file">Open .syx<input type="file" id="libOpen" accept=".syx" multiple></label>
+    <span class="grow"></span>
+    <button id="libEdit" title="Open the selected preset in the editor (sent to its slot as an edit)">Edit selected</button>
+    <button id="libOne" title="Download the selected preset as a .syx file">Save selected .syx</button>
+    <span id="libStatus" class="where"></span>
+  </div>
+  <div class="progress"><div id="libBar"></div></div>
+  <div id="libGrid" class="lib"></div>
+  <p class="hint">Drag a preset onto another place in the same kind of slot to swap them (DRUMS presets stay in slot 4).
+    Changed presets are marked; <b>Send changed</b> writes them to the FM-1. A single sound's .syx opened here goes to the
+    selected place.</p>
+</section>
+
+<footer>
+  FRACTAL SysEx protocol 1 &middot; works in Chrome or Edge (Web MIDI with SysEx) &middot;
+  on the FM-1: SAVE, turn K1 past 32 for SYSEX
+</footer>
+<script src="fractal_data.js"></script>
+<script src="fractal.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

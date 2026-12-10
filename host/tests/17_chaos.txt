@@ -93,7 +93,7 @@ press HOME
 press HOME
 press HOME
 press EDIT
-expect page 32
+expect page 33
 enc K2 7
 expect row_src 3
 enc K3 -200

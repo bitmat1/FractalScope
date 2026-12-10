@@ -87,11 +87,16 @@ enum {                                   /* the registry IDs: never renumber */
     /* Appendix J: GLO4 MIDI, the channel each FRACTAL slot listens on (0 off, 1..16; globals). (These three IDs
      * were Appendix I's OUT TEST, never released; the settings' generation resets them: SET_GEN) */
     P_MCH1, P_MCH2, P_MCH3,
-    /* Appendix N: ENV4, and LFO3 and LFO4 (basic shapes, no window). ENV3 is in v1's four retired IDs (P_E3A ..) */
-    P_E4A, P_E4D, P_E4S, P_E4R,          /* ENV4: ATTACK, DECAY, SUSTAIN, RELEASE */
-    P_L3SHAPE, P_L3RATE, P_L3SYNC, P_L3DIV, P_L3RETRIG,   /* LFO3: SHAPE (LS_*), RATE (as LFO1's), SYNC, its
-                                                             division, RETRIG */
-    P_L4SHAPE, P_L4RATE, P_L4SYNC, P_L4DIV, P_L4RETRIG,   /* LFO4 */
+    /* Appendix N: ENV4 (312-315), and LFO3 (316-320: SHAPE, RATE, SYNC, DIV, RETRIG) and LFO4 (321-325), basic
+     * shapes with no window. ENV3 is in v1's four retired IDs (P_E3A ..). N.6 took ENV4 and LFO4 away; Appendix O
+     * makes LFO3 a window like LFO1's: its window's values in ENV4's IDs, LFO3's SHAPE and LFO4's first three
+     * (P_WIN(PW_LFO3, f)), its PHASE in LFO4's last. A preset keeps LFO3's window in its val[] there (SC_VIEW values
+     * hold nothing else: presets.c pre_view_put) */
+    P_W5_0, P_W5_4 = P_W5_0 + 4,         /* LFO3's ZOOM, X, Y, DETAIL, MORPH (312-316) */
+    P_L3RATE, P_L3SYNC, P_L3DIV, P_L3RETRIG,   /* LFO3 SETTINGS: RATE, SYNC, its division, RETRIG (317-320) */
+    P_W5_5, P_W5_7 = P_W5_5 + 2,         /* LFO3's MORPH2, EDGE, FUNCTION (321-323) */
+    P_W5_X,                              /* (324) a preset's LFO3 window: its last 4 bytes */
+    P_L3PHASE,                           /* LFO3 SETTINGS PHASE (325) */
     NPARAM
 };
 /* Appendix N: ENV3 in v1's FLT ENV, LFO DEPTH, LFO DEST and ARP MODE IDs (6, 12, 13, 16). v1's sound (settings_load)
@@ -101,6 +106,7 @@ enum {                                   /* the registry IDs: never renumber */
 #define P_E3D P_LDEPTH
 #define P_E3S P_LDEST
 #define P_E3R P_AMODE
+#define P_OLD_L3SHAPE P_W5_4            /* (Appendix N's LFO3 SHAPE: a version-10 preset's, read as it converts) */
 #define SET_NG 312                       /* (Appendix N) the settings' g[]: the IDs before Appendix N (every global is
                                             one of them: par_registry_ok) */
 
@@ -127,8 +133,11 @@ enum {                                   /* the registry IDs: never renumber */
  * its bytes only, by pre_from_v4; the settings' generation resets them: SET_GEN 3) */
 #define P_MCLK P_LFRAC                   /* CLOCK: CLK_INT, CLK_SEND, CLK_FOLLOW (synth.h) */
 #define P_MCC P_LSTR                     /* CC: CC_OFF, CC_IN, CC_INOUT */
-#define P_MPC P_LCHA                     /* PROGRAM: OFF, ON */
+#define P_MPC P_LCHA                     /* PROGRAM: PC_OFF, PC_128, PC_SLOT */
 enum { CC_OFF, CC_IN, CC_INOUT, CC_NMODE };
+/* (Appendix Q) PROGRAM: 128 (Program Change n: slot n / 32's preset n % 32 + 1, on any channel; the old ON's value,
+ * so a stored ON becomes it) or SLOT (n: preset n % 32 + 1 of the slot on that channel, as Appendix M's ON did) */
+enum { PC_OFF, PC_128, PC_SLOT, PC_NMODE };
 /* Appendix M.5: FX6 REVERB, in Appendix F's TUNE IDs (230-232, the last OLD ones). SEND is a preset value (an older
  * preset's is reset as it loads: PRE_VERSION 8); SIZE and TONE are globals (SET_GEN 4) */
 #define P_RVSEND P_STRSEMI               /* SEND 0..100 (each slot's, after its LEVEL and PAN) */
@@ -137,10 +146,12 @@ enum { CC_OFF, CC_IN, CC_INOUT, CC_NMODE };
 #define P_REUSED_HI P_CDRIFT
 
 /* the windows' values: entries for the matrix and the footer; the values themselves live in the windows (fr_view_t) */
-enum { PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ, PW_OSC2, PW_OSC3, PW_OSC4, NPW };
+enum { PW_OSC, PW_LFO1, PW_LFO2, PW_ARP, PW_SEQ, PW_OSC2, PW_OSC3, PW_OSC4,
+       PW_LFO3,                          /* (Appendix O; a preset keeps it in val[]: presets.c pre_view_put) */
+       NPW };
 enum { WF_ZOOM, WF_X, WF_Y, WF_DETAIL, WF_MORPH, WF_MORPH2, WF_EDGE, WF_FUNC, NWF };
 #define P_WIN(w, f) ((w) == PW_OSC2 ? P_W2_0 + (f) : (w) == PW_OSC3 ? P_W3_0 + (f) : (w) == PW_OSC4 ? P_W4_0 + (f) \
-                                                                                    : P_W0 + (w) * NWF + (f))
+                     : (w) == PW_LFO3 ? ((f) < 5 ? P_W5_0 + (f) : P_W5_5 + (f) - 5) : P_W0 + (w) * NWF + (f))
 /* each oscillator's values (Appendix G), OSC1 .. OSC4; P_OMOD[0] is -1 (OSC1 has no MODE) */
 extern const uint8_t PW_OSCN[4];         /* its window: PW_OSC, PW_OSC2, PW_OSC3, PW_OSC4 */
 extern const int16_t P_OLEV[4], P_OPIT[4], P_ODET[4], P_OMOD[4];
