@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* FRACTAL: a fractal synthesizer for the M-VAVE FM-1, on fm1-base.
+/* FractalScope: a fractal synthesizer for the M-VAVE FM-1, on fm1-base.
  * This header is the app's half of the contract with the platform (fm1-base device/unity.c, host/plat_host.c). */
 #pragma once
 #include <stdint.h>
 #include "plat.h"
 
-#define APP_NAME "FRACTAL"
+#define APP_NAME "FRACTALSCOPE"
 #define APP_VERSION_STR "0.1"
 #define APP_SPLASH_RGB RGB(90, 200, 255)
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */

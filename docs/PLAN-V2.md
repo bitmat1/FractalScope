@@ -1,4 +1,6 @@
-# FRACTAL v2: plan and specification
+# FractalScope (FRACTAL) v2: plan and specification
+
+*(Written while the firmware was called FRACTAL; it is FractalScope now. FRACTAL below is that name, or the engine of slots 1-3, which keeps it.)*
 
 Status: **phases 5 and 6, the owner's third request (Appendix D: OSC2, basic shapes, ARP modes, clearer screens) and
 fourth request (Appendix E: REC arm and clear, SUSTAIN steps, the SEQ FUNCTION RECORD) built, waiting for the owner's

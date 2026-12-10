@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* FRACTAL's web editor and librarian (docs/PLAN-V2.md Appendix P). The editor shows every value of a slot's sound at
+/* FractalScope's web editor and librarian (docs/PLAN-V2.md Appendix P). The editor shows every value of a slot's sound at
  * once, grouped as the FM-1's pages are; with LIVE on, each change goes to the FM-1 as you make it (SET, VIEW, ROW,
  * NAME, STEPS), and with FOLLOW on it reads the slot back every 1.5 s, so knobs turned on the FM-1 show here. The
  * librarian holds all 128 presets: from the FM-1 (BULK) or .syx files, rearranged, saved, and sent back (DUMP). */
@@ -83,7 +83,7 @@
     if (!st.out || !st.inp) { status("no MIDI port", "err"); return; }
     status("asking " + st.out.name + " ...");
     send(M.hello());
-    setTimeout(() => { if (!st.connected) status("no answer from " + st.out.name + ": FRACTAL on it?", "err"); }, 1500);
+    setTimeout(() => { if (!st.connected) status("no answer from " + st.out.name + ": FractalScope on it?", "err"); }, 1500);
   }
   function receive(data) {
     if ((data[0] & 0xf0) === 0xc0) { onProgram(data[0] & 15, data[1]); return; }
@@ -731,7 +731,7 @@
     if (!file) return;
     const ps = await readPresets(file);
     const p = ps.find((x) => x.preset.engine === D.slotEngine[st.slot]);
-    if (!p) { status(ps.length ? "that file's sound is for another kind of slot" : "no FRACTAL preset in that file", "err"); return; }
+    if (!p) { status(ps.length ? "that file's sound is for another kind of slot" : "no FractalScope preset in that file", "err"); return; }
     st.work[st.slot] = p.preset;
     refresh();
     if ($("live").checked) for (const f of M.dump(st.slot, 0, p.preset.b)) send(f);
@@ -807,7 +807,7 @@
   $("libSave").onclick = () => {
     const fr = [];
     for (const [s, n] of allPlaces()) if (st.lib[s][n].p) fr.push(...M.dump(s, n + 1, st.lib[s][n].p.seal().b));
-    if (fr.length) download("FRACTAL_LIBRARY.syx", fr);
+    if (fr.length) download("FRACTALSCOPE_LIBRARY.syx", fr);
     else libStatus("nothing to save: get the presets or open a file first");
   };
   $("libOpen").onchange = async (e) => {

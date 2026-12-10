@@ -1,4 +1,4 @@
-# FRACTAL for the M-VAVE FM-1: research and plan
+# FractalScope (first called FRACTAL) for the M-VAVE FM-1: research and plan
 
 > This is v1's research and design (built, and running on an FM-1). The next version is planned in
 > [docs/PLAN-V2.md](docs/PLAN-V2.md); `CLAUDE.md` is the guide for working on the code.

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* The host harness's stand-in for fm1-base's include/plat.h: only what FRACTAL uses, with the same names and values.
+/* The host harness's stand-in for fm1-base's include/plat.h: only what FractalScope uses, with the same names and values.
  * On the device the real plat.h is used (fm1-base). */
 #pragma once
 #include <stdint.h>

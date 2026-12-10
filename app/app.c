@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* FRACTAL: the app. A window onto a fractal function is the oscillator's waveform; the LFO, the arpeggiator and the
+/* FractalScope: the app. A window onto a fractal function is the oscillator's waveform; the LFO, the arpeggiator and the
  * sequencer each have a window of their own; a scale keeps what they generate in key.
  *
  * K1 ZOOM, K2 X (left / right), K3 Y (up / down), K4 FUNCTION on every fractal page; SELECT MORPH, ALGO DETAIL,

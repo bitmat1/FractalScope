@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-# FRACTAL's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
-# url: https://example.invalid/fractal-fm1/words/
+# FractalScope's words for a screen reader (fm1-reader): the text on the screen <TAB> what to say.
+# url: https://example.invalid/fractalscope-fm1/words/
 FRACTAL	fractal
+FRACTALSCOPE	fractal scope
 OSC	oscillator
 LFO	L F O
 ARP	arpeggiator

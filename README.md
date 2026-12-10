@@ -1,8 +1,8 @@
-# FRACTAL SCOPE: a fractal synthesizer firmware for the M-VAVE FM-1
+# FractalScope: a fractal synthesizer firmware for the M-VAVE FM-1
 
-*(The firmware's file and build name is FRACTAL; it greets you as FRACTAL SCOPE.)*
+*(The firmware's file and build name is FRACTALSCOPE; it greets you as FRACTAL SCOPE. Earlier versions were called FRACTAL, the name its slots 1-3 engine keeps.)*
 
-FRACTAL replaces the FM-1's firmware with four instruments made of fractal mathematics and chaos, playing at once,
+FractalScope replaces the FM-1's firmware with four instruments made of fractal mathematics and chaos, playing at once,
 one per slot. **Slots 1–3 run the same engine**: every voice has **four identical oscillators**, and each oscillator
 plays the FUNCTION you choose for it:
 
@@ -54,7 +54,7 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > the drum sequence's random draw, the LFOs' longer SYNC RATEs, the key in the header) are the newest and have not
 > been tried on hardware yet. The history is in [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
-> **Upgrading from an earlier FRACTAL:** the first start of this one writes the new named factory set over every
+> **Upgrading from an earlier FRACTAL or FractalScope:** the first start of this one writes the new named factory set over every
 > preset of every slot, **your saved ones too** (the drums' kits get new drawn sounds as well). Before you install,
 > keep them: in the web librarian press **Get all from FM-1**, then **Save library .syx**. After the update, **Open
 > .syx** there and send back the ones you want (open one in the editor and **Store** it into a free place), or
@@ -63,8 +63,8 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 
 ## Installing
 
-**Back up your projects and patches first.** Then install `fractal.fwsc` (from a release, or built as below) with
-**M-Flasher**, fm1-base's web installer, or `python3 base/tools/fm1_install.py fractal.fwsc` (needs `pip3 install mido
+**Back up your projects and patches first.** Then install `fractalscope.fwsc` (from a release, or built as below) with
+**M-Flasher**, fm1-base's web installer, or `python3 base/tools/fm1_install.py fractalscope.fwsc` (needs `pip3 install mido
 python-rtmidi`). To return to the stock firmware, use M-VAVE's workbench (open.m-vave.com/fm1-workbench) or Felucca's
 installer, which both offer the official V15. Installing custom firmware is at your own risk.
 
@@ -409,7 +409,7 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
   **SX SLOT** (the slot's 32 presets) or **SX ALL** (all 128, one after another), then press SAVE. They go over USB as
   SysEx to whatever is listening (the web editor, a DAW, a SysEx librarian); a bar shows the progress. With no
   computer reading it says NO COMPUTER.
-* **SysEx in**: send a dump back and FRACTAL takes it: a single sound saved as SX SND lands in the slot as an edit
+* **SysEx in**: send a dump back and FractalScope takes it: a single sound saved as SX SND lands in the slot as an edit
   (SAVE lit, nothing stored until you save); presets from SX SLOT or SX ALL go back into their own places, stored.
   A preset only goes into its own kind of slot (a DRUMS one into slot 4).
 * **RANDOMIZE** (a long SEL on a SEL, HOME2, HOME3 or EDIT page) draws a new sound for the edited slot, leaving its ARP, SEQ and
@@ -426,14 +426,9 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 ## Web editor and librarian
 
-`web/editor/` is an editor and librarian for FRACTAL that runs in **Chrome or Edge** (they have Web MIDI with
-SysEx). Serve the folder and open it:
-
-```bash
-python3 -m http.server 8000 --directory web/editor
-```
-
-then go to http://localhost:8000, press **Connect FM-1** and allow MIDI with SysEx. It finds the FM-1's port by name
+FractalScope has an editor and librarian that runs in **Chrome or Edge** (they have Web MIDI with SysEx). It is one
+file, [`web/fractalscope-editor.html`](web/fractalscope-editor.html): download it and double-click it, or put it on any
+web host. Press **Connect FM-1** and allow MIDI with SysEx. It finds the FM-1's port by name
 (pick another in the list if it doesn't).
 
 * **Editor**: every value of a slot's sound on one page, in cards named after the FM-1's pages, with the FM-1's own
@@ -472,9 +467,9 @@ wants to write their own tools.
 
 | What | Number |
 | --- | --- |
-| Firmware file | `fractal.fwsc` (built at `app/build/fractal.fwsc`) |
+| Firmware file | `fractalscope.fwsc` (built at `app/build/fractalscope.fwsc`) |
 | Package identity (M-Flasher, the updater) | `FM-1_8300` for a development build; releases `FM-1_83XXYYZZ` (version XX.YY.ZZ). Set in `app/fm1.toml` (`id_prefix = "FM-1_83"`); a fork should choose its own |
-| USB device | manufacturer `fractal-fm1`, product `FRACTAL FM-1` (USB MIDI, and USB audio as fm1-base provides) |
+| USB device | manufacturer `fractalscope-fm1`, product `FRACTALSCOPE FM-1` (USB MIDI, and USB audio as fm1-base provides) |
 | Version | `APP_VERSION_STR` in `app/app.h` (0.1); backup format 2 (`APP_BACKUP_VERSION`) |
 | MIDI in, default channels | slot 1: 1, slot 2: 2, slot 3: 3, DRUMS: 10; other channels: the edited slot (GLO4 MIDI changes them) |
 | MIDI out (USB) | each slot's notes on its GLO4 channel (or 1, 2, 3, 10 if that is OFF) |
@@ -519,7 +514,7 @@ effects and the matrix (`fx_check.py`), the STRING and CHAOS functions (`string_
 
 ### Firmware for the FM-1
 
-FRACTAL is an [fm1-base](https://github.com/charlesvestal/fm1-base) app (on
+FractalScope is an [fm1-base](https://github.com/charlesvestal/fm1-base) app (on
 [felucca-bsp](https://github.com/hugelton/felucca-bsp)). JieLi's toolchain is a Linux x86-64 program only. On Linux
 x86-64 it runs natively. On a Mac, fm1-base runs it for you inside a linux/amd64 container.
 
@@ -527,7 +522,7 @@ x86-64 it runs natively. On a Mac, fm1-base runs it for you inside a linux/amd64
 
     git clone --recursive https://github.com/charlesvestal/fm1-base base
     base/tools/setup_toolchain.sh               # toolchain + the AC79 SDK's files, pinned and hash-checked, into base/.toolchain
-    ./build.sh                                  # -> app/build/fractal.fwsc
+    ./build.sh                                  # -> app/build/fractalscope.fwsc
 
 On the Mac, first install and start [Docker Desktop](https://www.docker.com/products/docker-desktop/) or podman. The
 build finds it by itself. Docker Desktop's "Use Rosetta for x86_64/amd64 emulation" setting makes the build faster.
@@ -563,6 +558,7 @@ firmware.
 | `app/fm1.toml`, `app/words.tsv` | fm1-base build settings; the screen reader's words |
 | `host/` | The host harness: `sim.c` (platform stubs and a screen), tests, the audio checks |
 | `web/editor/` | The web editor and librarian (Web MIDI, SysEx); `fractal_data.js` is written by the harness from the firmware's tables |
+| `web/fractalscope-editor.html` | The same editor as one page, made from `web/editor/` by `python3 host/bundle_editor.py` |
 | `docs/DEVELOPING.md` | For anyone (human or AI) changing or building the code: the rules, the structure, recipes |
 | `docs/PARAMS.md` | Every parameter's stable ID, range and default |
 | `docs/PLAN-V2.md` | v2's specification, the owner's requests as written, decisions, budgets, phases and build log |
@@ -578,6 +574,6 @@ Before a public release, set your own `id_prefix` (package identity) in `app/fm1
 
 ## Credits and licence
 
-FRACTAL is MPL-2.0 (see `LICENSE`). It builds on fm1-base (Charles Vestal, MPL-2.0) and felucca-bsp (Leo Kuroshita /
+FractalScope is MPL-2.0 (see `LICENSE`). It builds on fm1-base (Charles Vestal, MPL-2.0) and felucca-bsp (Leo Kuroshita /
 Hügelton Instruments, MPL-2.0), and it uses ideas from Felucca, fm1-ctl and M-VAVE's fm1_open. M-VAVE and FM-1 are
 trademarks of their owners. This project is not affiliated with M-VAVE.
