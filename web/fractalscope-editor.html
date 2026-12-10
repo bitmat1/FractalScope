@@ -1,0 +1,1857 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- Made from web/editor/ by host/bundle_editor.py: edit those, not this file. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FractalScope editor and librarian</title>
+<style>
+/* web/editor/style.css */
+/* SPDX-License-Identifier: MPL-2.0 */
+:root {
+  --bg: #0b0e12; --panel: #141920; --line: #26303b; --text: #d8e2ec; --dim: #7d8a97; --hi: #5ac8ff; --amb: #ffb347;
+  --on: #6fe08a; --bad: #ff6b6b;
+  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+header { display: flex; align-items: center; gap: 18px; padding: 10px 16px; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; background: var(--bg); z-index: 5; flex-wrap: wrap; }
+.brand { font-weight: 700; letter-spacing: 3px; color: var(--hi); font-size: 16px; }
+.brand span { color: var(--dim); letter-spacing: 0; font-weight: 400; font-size: 13px; }
+.link { display: flex; gap: 8px; align-items: center; }
+.status { color: var(--dim); }
+.status.ok { color: var(--on); }
+.status.err { color: var(--bad); }
+nav { margin-left: auto; display: flex; gap: 4px; }
+button, select, input, .file { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 4px; padding: 4px 8px; }
+button, .file { cursor: pointer; }
+button:hover, .file:hover { border-color: var(--hi); }
+button:disabled { opacity: .4; cursor: default; }
+.file input { display: none; }
+.tab.on { background: var(--hi); color: #000; border-color: var(--hi); }
+.view { display: none; padding: 12px 16px; }
+.view.on { display: block; }
+.bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.grow { flex: 1; }
+.where { color: var(--dim); }
+.name input { width: 15ch; text-transform: uppercase; letter-spacing: 1px; }
+.opt { color: var(--dim); }
+.slots { display: flex; gap: 4px; }
+.slots button.on { border-color: var(--hi); color: var(--hi); }
+.slots button .e { color: var(--dim); font-size: 11px; margin-left: 4px; }
+.sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 10px; align-items: start; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px 10px; }
+@media (min-width: 700px) { .card.wide { grid-column: span 2; } }
+.card { min-width: 0; overflow-x: auto; }
+.card.global { border-style: dashed; }
+.card h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: 1px; color: var(--hi); display: flex; gap: 8px;
+  align-items: center; }
+.card h3 small { color: var(--dim); font-weight: 400; }
+.card h3 .sw { margin-left: auto; font-weight: 400; color: var(--dim); }
+.card.off .ctl { opacity: .45; }
+.ctl { display: grid; grid-template-columns: 82px 1fr 74px; gap: 6px; align-items: center; margin: 3px 0; }
+.ctl label { color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+input.v { width: 100%; background: none; border: 1px solid transparent; padding: 1px 2px; }
+input.v:not([readonly]):hover, input.v:focus { border-color: var(--line); }
+.ctl .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--amb); font-size: 12px; white-space: nowrap; }
+.ctl select { width: 100%; grid-column: span 2; padding: 2px 4px; }
+.ctl.hide { display: none; }
+input[type=range] { width: 100%; accent-color: var(--hi); padding: 0; background: none; border: none; }
+.sub { margin-top: 6px; color: var(--dim); font-size: 11px; letter-spacing: 1px; }
+table.t { border-collapse: collapse; width: 100%; font-size: 11px; }
+table.t th { color: var(--dim); font-weight: 400; text-align: left; padding: 2px 3px; }
+table.t td { padding: 1px 3px; }
+table.t td input[type=range] { min-width: 50px; }
+table.t td .v { color: var(--amb); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 4ch; }
+table.t select { padding: 1px 2px; font-size: 11px; max-width: 100%; }
+.mrow { display: grid; grid-template-columns: 22px 70px 1fr 1fr 46px; gap: 4px; align-items: center; margin: 2px 0; }
+.mrow span { color: var(--dim); font-size: 11px; }
+.mrow select { padding: 1px 2px; font-size: 11px; }
+.mrow .v { color: var(--amb); text-align: right; font-size: 11px; }
+.steps { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+.step { display: flex; flex-direction: column; gap: 1px; }
+.step span { color: var(--dim); font-size: 10px; }
+.step select { font-size: 11px; padding: 1px; }
+.step input { font-size: 11px; padding: 1px 2px; width: 100%; }
+.grid { display: grid; grid-template-columns: 56px repeat(32, 1fr); gap: 2px; font-size: 10px; }
+.grid span { color: var(--dim); }
+.grid i { height: 16px; background: #1d252f; border-radius: 2px; cursor: pointer; }
+.grid i.h { background: #3e8fb8; }
+.grid i.a { background: var(--hi); }
+.grid i.beat { outline: 1px solid #2c3845; }
+canvas.sketch { width: 100%; height: 90px; background: #0d1116; border: 1px solid var(--line); border-radius: 4px;
+  cursor: crosshair; touch-action: none; }
+.lib { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 10px; }
+.lib .col h4 { margin: 0 0 4px; color: var(--hi); font-size: 12px; letter-spacing: 1px; }
+.lib .cell { display: flex; gap: 6px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 3px;
+  margin: 2px 0; background: var(--panel); cursor: pointer; user-select: none; }
+.lib .cell b { color: var(--dim); font-weight: 400; width: 2ch; text-align: right; }
+.lib .cell.sel { border-color: var(--hi); }
+.lib .cell.chg { border-left: 3px solid var(--amb); }
+.lib .cell.empty { color: var(--dim); font-style: italic; }
+.lib .cell.over { background: #20303f; }
+.progress { height: 3px; background: var(--line); margin-bottom: 10px; }
+.progress div { height: 100%; width: 0; background: var(--hi); }
+.hint { color: var(--dim); max-width: 80ch; }
+/* (Appendix Q) the transport and the keybed, kept at the bottom of the editor */
+.play { position: sticky; bottom: 0; background: var(--bg); border-top: 1px solid var(--line); margin: 12px -16px 0;
+  padding: 8px 16px 10px; z-index: 4; }
+.pbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.pbar .sep { width: 12px; }
+.pbar .oct { min-width: 3ch; text-align: center; color: var(--amb); }
+.pbar input[type=range] { width: 90px; vertical-align: middle; }
+button.tog.on { background: var(--on); color: #000; border-color: var(--on); }
+.keys { position: relative; height: 110px; user-select: none; touch-action: none; }
+.keys .whites { display: flex; height: 100%; gap: 2px; }
+.keys .white { flex: 1; background: #d8dde3; border-radius: 0 0 4px 4px; cursor: pointer; display: flex;
+  align-items: flex-end; justify-content: center; color: #555; font-size: 10px; padding-bottom: 4px; }
+.keys .black { position: absolute; top: 0; height: 62%; background: #1b2028; border: 1px solid #000;
+  border-radius: 0 0 3px 3px; cursor: pointer; z-index: 2; }
+.keys .white.down { background: var(--hi); }
+.keys .black.down { background: var(--hi); }
+.keys.pads { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; height: 70px; }
+.keys .pad { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; display: flex;
+  align-items: center; justify-content: center; cursor: pointer; letter-spacing: 1px; color: var(--dim); }
+.keys .pad.down { background: var(--hi); color: #000; }
+footer { color: var(--dim); padding: 16px; border-top: 1px solid var(--line); margin-top: 20px; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">FractalScope <span>editor &amp; librarian</span></div>
+  <div class="link">
+    <button id="connect">Connect FM-1</button>
+    <select id="ports" title="MIDI port"></select>
+    <span id="status" class="status">not connected</span>
+  </div>
+  <nav>
+    <button class="tab on" data-tab="editor">Editor</button>
+    <button class="tab" data-tab="library">Librarian</button>
+  </nav>
+</header>
+
+<section id="editor" class="view on">
+  <div class="bar">
+    <div class="slots" id="slots"></div>
+    <label class="name">PRESET <select id="presetSel" title="Pick the slot's preset on the FM-1 (Program Change)"></select></label>
+    <label class="name">NAME <input id="name" maxlength="16" spellcheck="false"></label>
+    <span id="where" class="where"></span>
+    <span class="grow"></span>
+    <label class="opt"><input type="checkbox" id="live" checked> live</label>
+    <label class="opt"><input type="checkbox" id="follow" checked> follow the FM-1</label>
+    <button id="rnd" title="A new random sound for the slot, drawn by the FM-1 (as a long SEL)">Randomize</button>
+    <button id="rndUndo" title="Back to the sound before the draw (within 3 s)" disabled>Undo</button>
+    <button id="pull" title="Read the slot's sound from the FM-1">Get sound</button>
+    <button id="push" title="Send this sound to the slot (unsaved, as an edit)">Send sound</button>
+    <button id="store" title="Store the slot's sound on the FM-1 into this preset">Store</button>
+    <select id="storeTo" title="Preset to store into"></select>
+    <button id="saveSyx" title="Download this sound as a .syx file">Save .syx</button>
+    <label class="file" title="Open a .syx file of one sound">Open .syx<input type="file" id="openSyx" accept=".syx"></label>
+  </div>
+  <div id="sections" class="sections"></div>
+  <div class="play" id="play">
+    <div class="pbar">
+      <button id="tPlay" class="tog" title="The slot's sequence (PLAY)">PLAY</button>
+      <button id="tAll" title="Every slot's sequence from step 1 together (GLO + PLAY)">PLAY ALL</button>
+      <button id="tStop" title="Every slot's sequence stopped">STOP ALL</button>
+      <button id="tLatch" class="tog" title="Notes stay after you let go">LATCH</button>
+      <button id="tKlock" class="tog" title="Keys snap to the scale">KEY LOCK</button>
+      <span class="sep"></span>
+      <button id="octDn">OCT &minus;</button><span id="octTxt" class="oct"></span><button id="octUp">OCT +</button>
+      <label class="opt">VEL <input id="vel" type="range" min="1" max="127" value="100"></label>
+      <span class="where">computer keys: Z S X D C .. M, Q 2 W 3 E .. P</span>
+    </div>
+    <div id="keys" class="keys"></div>
+  </div>
+</section>
+
+<section id="library" class="view">
+  <div class="bar">
+    <button id="libGet" title="Every preset of every slot from the FM-1">Get all from FM-1</button>
+    <button id="libSendChanged" title="Send the presets changed here to the FM-1">Send changed</button>
+    <button id="libSendAll" title="Send every preset here to the FM-1">Send all</button>
+    <button id="libSave" title="Download the whole library as one .syx file">Save library .syx</button>
+    <label class="file">Open .syx<input type="file" id="libOpen" accept=".syx" multiple></label>
+    <span class="grow"></span>
+    <button id="libEdit" title="Open the selected preset in the editor (sent to its slot as an edit)">Edit selected</button>
+    <button id="libOne" title="Download the selected preset as a .syx file">Save selected .syx</button>
+    <span id="libStatus" class="where"></span>
+  </div>
+  <div class="progress"><div id="libBar"></div></div>
+  <div id="libGrid" class="lib"></div>
+  <p class="hint">Drag a preset onto another place in the same kind of slot to swap them (DRUMS presets stay in slot 4).
+    Changed presets are marked; <b>Send changed</b> writes them to the FM-1. A single sound's .syx opened here goes to the
+    selected place.</p>
+</section>
+
+<footer>
+  FractalScope SysEx protocol 1 &middot; works in Chrome or Edge (Web MIDI with SysEx) &middot;
+  on the FM-1: SAVE, turn K1 past 32 for SYSEX
+</footer>
+<script>
+/* web/editor/fractal_data.js */
+/* SPDX-License-Identifier: MPL-2.0 */
+/* FractalScope's tables for the web editor: made by the host harness (host/web_data.txt), never by hand */
+const FRACTAL_DATA = {
+"proto":1,"preVersion":12,"nparam":326,"presetSize":956,"nslots":4,"npresets":32,"nameMax":16,"nrows":16,"nsteps":32,"nviews":8,"viewBytes":20,
+"off":{"magic":0,"version":4,"nvals":6,"name":8,"val":26,"view":678,"mtx":838,"rec":886,"crc":952},
+"magic":827347526,"w5":[312,313,314,315,316,321,322,323,324],"ldiv":{"ver":11,"ids":[15,107,319],"add":3},"pwLfo3":8,"drums":3,"slotEngine":[0,0,0,3],"P":{"ENGINE":132,"SSRC":131,"LEVEL":46,"STEPS":21,"MD0":110,"LATCH":45,"KLOCK":30,"SCALE_ON":44,"OCT":34,"MPC":228,"MCH":[309,310,311,229]},
+"pc":{"off":0,"all":1,"slot":2},"trackGm":[36,38,39,42,46,45,37,76],
+"texts":[
+"1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f6 MS\u001f6 MS\u001f6 MS\u001f7 MS\u001f7 MS\u001f8 MS\u001f8 MS\u001f9 MS\u001f9 MS\u001f10 MS\u001f11 MS\u001f12 MS\u001f12 MS\u001f13 MS\u001f14 MS\u001f15 MS\u001f16 MS\u001f17 MS\u001f18 MS\u001f20 MS\u001f21 MS\u001f22 MS\u001f24 MS\u001f25 MS\u001f27 MS\u001f29 MS\u001f31 MS\u001f33 MS\u001f35 MS\u001f38 MS\u001f40 MS\u001f43 MS\u001f46 MS\u001f49 MS\u001f53 MS\u001f56 MS\u001f60 MS\u001f64 MS\u001f68 MS\u001f73 MS\u001f78 MS\u001f83 MS\u001f89 MS\u001f95 MS\u001f102 MS\u001f109 MS\u001f116 MS\u001f124 MS\u001f132 MS\u001f141 MS\u001f151 MS\u001f161 MS\u001f172 MS\u001f184 MS\u001f197 MS\u001f210 MS\u001f224 MS\u001f240 MS\u001f256 MS\u001f273 MS\u001f292 MS\u001f312 MS\u001f333 MS\u001f356 MS\u001f380 MS\u001f406 MS\u001f434 MS\u001f464 MS\u001f495 MS\u001f529 MS\u001f565 MS\u001f604 MS\u001f645 MS\u001f689 MS\u001f736 MS\u001f786 MS\u001f840 MS\u001f897 MS\u001f959 MS\u001f1.02 S\u001f1.09 S\u001f1.17 S\u001f1.25 S\u001f1.33 S\u001f1.42 S\u001f1.52 S\u001f1.63 S\u001f1.74 S\u001f1.85 S\u001f1.98 S\u001f2.12 S\u001f2.26 S\u001f2.42 S\u001f2.58 S\u001f2.76 S\u001f2.94 S\u001f3.15 S\u001f3.36 S\u001f3.59 S\u001f3.83 S\u001f4.10 S\u001f4.38 S",
+"0%\u001f1%\u001f2%\u001f3%\u001f4%\u001f5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%\u001f96%\u001f97%\u001f98%\u001f99%\u001f100%",
+"20 HZ\u001f21 HZ\u001f22 HZ\u001f24 HZ\u001f25 HZ\u001f26 HZ\u001f28 HZ\u001f29 HZ\u001f31 HZ\u001f33 HZ\u001f35 HZ\u001f36 HZ\u001f39 HZ\u001f41 HZ\u001f43 HZ\u001f45 HZ\u001f48 HZ\u001f51 HZ\u001f53 HZ\u001f56 HZ\u001f60 HZ\u001f63 HZ\u001f66 HZ\u001f70 HZ\u001f74 HZ\u001f78 HZ\u001f83 HZ\u001f87 HZ\u001f92 HZ\u001f97 HZ\u001f103 HZ\u001f109 HZ\u001f115 HZ\u001f121 HZ\u001f128 HZ\u001f135 HZ\u001f143 HZ\u001f151 HZ\u001f159 HZ\u001f168 HZ\u001f177 HZ\u001f187 HZ\u001f198 HZ\u001f209 HZ\u001f221 HZ\u001f233 HZ\u001f246 HZ\u001f260 HZ\u001f275 HZ\u001f290 HZ\u001f306 HZ\u001f324 HZ\u001f342 HZ\u001f361 HZ\u001f381 HZ\u001f402 HZ\u001f425 HZ\u001f449 HZ\u001f474 HZ\u001f501 HZ\u001f529 HZ\u001f558 HZ\u001f590 HZ\u001f623 HZ\u001f658 HZ\u001f695 HZ\u001f734 HZ\u001f775 HZ\u001f818 HZ\u001f864 HZ\u001f913 HZ\u001f964 HZ\u001f1.0K\u001f1.1K\u001f1.1K\u001f1.2K\u001f1.3K\u001f1.3K\u001f1.4K\u001f1.5K\u001f1.6K\u001f1.7K\u001f1.8K\u001f1.9K\u001f2.0K\u001f2.1K\u001f2.2K\u001f2.3K\u001f2.4K\u001f2.6K\u001f2.7K\u001f2.9K\u001f3.0K\u001f3.2K\u001f3.4K\u001f3.6K\u001f3.8K\u001f4.0K\u001f4.2K\u001f4.4K\u001f4.7K\u001f5.0K\u001f5.2K\u001f5.5K\u001f5.8K\u001f6.2K\u001f6.5K\u001f6.9K\u001f7.3K\u001f7.7K\u001f8.1K\u001f8.6K\u001f9.0K\u001f9.5K\u001f10K\u001f11K\u001f11K\u001f12K\u001f13K\u001f13K\u001f14K\u001f15K\u001f16K\u001f16K\u001f17K\u001f18K\u001f19K\u001f20K",
+"10 MS\u001f14 MS\u001f17 MS\u001f21 MS\u001f24 MS\u001f28 MS\u001f32 MS\u001f35 MS\u001f39 MS\u001f42 MS\u001f46 MS\u001f50 MS\u001f53 MS\u001f57 MS\u001f60 MS\u001f64 MS\u001f68 MS\u001f71 MS\u001f75 MS\u001f78 MS\u001f82 MS\u001f86 MS\u001f89 MS\u001f93 MS\u001f96 MS\u001f100 MS\u001f104 MS\u001f107 MS\u001f111 MS\u001f114 MS\u001f118 MS\u001f122 MS\u001f125 MS\u001f129 MS\u001f132 MS\u001f136 MS\u001f140 MS\u001f143 MS\u001f147 MS\u001f150 MS\u001f154 MS\u001f158 MS\u001f161 MS\u001f165 MS\u001f168 MS\u001f172 MS\u001f176 MS\u001f179 MS\u001f183 MS\u001f186 MS\u001f190 MS\u001f194 MS\u001f197 MS\u001f201 MS\u001f204 MS\u001f208 MS\u001f212 MS\u001f215 MS\u001f219 MS\u001f222 MS\u001f226 MS\u001f230 MS\u001f233 MS\u001f237 MS\u001f240 MS\u001f244 MS\u001f248 MS\u001f251 MS\u001f255 MS\u001f258 MS\u001f262 MS\u001f266 MS\u001f269 MS\u001f273 MS\u001f276 MS\u001f280 MS\u001f284 MS\u001f287 MS\u001f291 MS\u001f294 MS\u001f298 MS\u001f302 MS\u001f305 MS\u001f309 MS\u001f312 MS\u001f316 MS\u001f320 MS\u001f323 MS\u001f327 MS\u001f330 MS\u001f334 MS\u001f338 MS\u001f341 MS\u001f345 MS\u001f348 MS\u001f352 MS\u001f356 MS\u001f359 MS\u001f363 MS\u001f366 MS\u001f370 MS\u001f374 MS\u001f377 MS\u001f381 MS\u001f384 MS\u001f388 MS\u001f392 MS\u001f395 MS\u001f399 MS\u001f402 MS\u001f406 MS\u001f410 MS\u001f413 MS\u001f417 MS\u001f420 MS\u001f424 MS\u001f428 MS\u001f431 MS\u001f435 MS\u001f438 MS\u001f442 MS\u001f446 MS\u001f449 MS\u001f453 MS\u001f456 MS\u001f460 MS\u001f464 MS\u001f467 MS\u001f471 MS\u001f474 MS\u001f478 MS\u001f482 MS\u001f485 MS\u001f489 MS\u001f492 MS\u001f496 MS\u001f500 MS\u001f503 MS\u001f507 MS\u001f510 MS\u001f514 MS\u001f518 MS\u001f521 MS\u001f525 MS\u001f528 MS\u001f532 MS\u001f536 MS\u001f539 MS\u001f543 MS\u001f546 MS\u001f550 MS\u001f554 MS\u001f557 MS\u001f561 MS\u001f564 MS\u001f568 MS\u001f572 MS\u001f575 MS\u001f579 MS\u001f582 MS\u001f586 MS\u001f590 MS\u001f593 MS\u001f597 MS\u001f600 MS\u001f604 MS\u001f608 MS\u001f611 MS\u001f615 MS\u001f618 MS\u001f622 MS\u001f626 MS\u001f629 MS\u001f633 MS\u001f636 MS\u001f640 MS\u001f644 MS\u001f647 MS\u001f651 MS\u001f654 MS\u001f658 MS\u001f662 MS\u001f665 MS\u001f669 MS\u001f672 MS\u001f676 MS\u001f680 MS\u001f683 MS\u001f687 MS\u001f690 MS\u001f694 MS\u001f698 MS\u001f701 MS\u001f705 MS\u001f708 MS\u001f712 MS\u001f716 MS\u001f719 MS\u001f723 MS\u001f726 MS\u001f730 MS\u001f734 MS\u001f737 MS",
+"0%\u001f1%\u001f2%\u001f3%\u001f4%\u001f5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%",
+"1000 S\u001f944 S\u001f891 S\u001f841 S\u001f794 S\u001f750 S\u001f708 S\u001f668 S\u001f631 S\u001f596 S\u001f562 S\u001f531 S\u001f501 S\u001f473 S\u001f447 S\u001f422 S\u001f398 S\u001f376 S\u001f355 S\u001f335 S\u001f316 S\u001f299 S\u001f282 S\u001f266 S\u001f251 S\u001f237 S\u001f224 S\u001f211 S\u001f200 S\u001f188 S\u001f178 S\u001f168 S\u001f158 S\u001f150 S\u001f141 S\u001f133 S\u001f126 S\u001f119 S\u001f112 S\u001f106 S\u001f100 S\u001f94 S\u001f89 S\u001f84 S\u001f79 S\u001f75 S\u001f71 S\u001f67 S\u001f63 S\u001f60 S\u001f56 S\u001f53 S\u001f50 S\u001f47 S\u001f45 S\u001f42 S\u001f40 S\u001f38 S\u001f35 S\u001f33 S\u001f32 S\u001f30 S\u001f28 S\u001f27 S\u001f25 S\u001f24 S\u001f22 S\u001f21 S\u001f20 S\u001f19 S\u001f18 S\u001f17 S\u001f16 S\u001f15 S\u001f14 S\u001f13 S\u001f13 S\u001f12 S\u001f11 S\u001f11 S\u001f0.10 HZ\u001f0.11 HZ\u001f0.11 HZ\u001f0.12 HZ\u001f0.13 HZ\u001f0.13 HZ\u001f0.14 HZ\u001f0.15 HZ\u001f0.16 HZ\u001f0.17 HZ\u001f0.18 HZ\u001f0.19 HZ\u001f0.20 HZ\u001f0.21 HZ\u001f0.22 HZ\u001f0.24 HZ\u001f0.25 HZ\u001f0.27 HZ\u001f0.28 HZ\u001f0.30 HZ\u001f0.32 HZ\u001f0.33 HZ\u001f0.35 HZ\u001f0.38 HZ\u001f0.40 HZ\u001f0.42 HZ\u001f0.45 HZ\u001f0.47 HZ\u001f0.50 HZ\u001f0.53 HZ\u001f0.56 HZ\u001f0.60 HZ\u001f0.63 HZ\u001f0.67 HZ\u001f0.71 HZ\u001f0.75 HZ\u001f0.79 HZ\u001f0.84 HZ\u001f0.89 HZ\u001f0.94 HZ\u001f1.00 HZ\u001f1.06 HZ\u001f1.12 HZ\u001f1.19 HZ\u001f1.26 HZ\u001f1.33 HZ\u001f1.41 HZ\u001f1.50 HZ\u001f1.58 HZ\u001f1.68 HZ\u001f1.78 HZ\u001f1.88 HZ\u001f2.00 HZ\u001f2.11 HZ\u001f2.24 HZ\u001f2.37 HZ\u001f2.51 HZ\u001f2.66 HZ\u001f2.82 HZ\u001f2.99 HZ\u001f3.16 HZ\u001f3.35 HZ\u001f3.55 HZ\u001f3.76 HZ\u001f3.98 HZ\u001f4.22 HZ\u001f4.47 HZ\u001f4.73 HZ\u001f5.01 HZ\u001f5.31 HZ\u001f5.62 HZ\u001f5.96 HZ\u001f6.31 HZ\u001f6.68 HZ\u001f7.08 HZ\u001f7.50 HZ\u001f7.94 HZ\u001f8.41 HZ\u001f8.91 HZ\u001f9.44 HZ\u001f10.0 HZ\u001f10.6 HZ\u001f11.2 HZ\u001f11.9 HZ\u001f12.6 HZ\u001f13.3 HZ\u001f14.1 HZ\u001f15.0 HZ\u001f15.8 HZ\u001f16.8 HZ\u001f17.8 HZ\u001f18.8 HZ\u001f20.0 HZ\u001f21.1 HZ\u001f22.4 HZ\u001f23.7 HZ\u001f25.1 HZ\u001f26.6 HZ\u001f28.2 HZ\u001f29.9 HZ\u001f31.6 HZ\u001f33.5 HZ\u001f35.5 HZ\u001f37.6 HZ\u001f39.8 HZ\u001f42.2 HZ\u001f44.7 HZ\u001f47.3 HZ\u001f50.1 HZ\u001f53.1 HZ\u001f56.2 HZ\u001f59.6 HZ\u001f63.1 HZ\u001f66.8 HZ\u001f70.8 HZ\u001f75.0 HZ\u001f79.4 HZ\u001f84.1 HZ\u001f89.1 HZ\u001f94.4 HZ\u001f100 HZ",
+"OFF\u001fON",
+"32 BAR\u001f16 BAR\u001f8 BAR\u001f4 BAR\u001f2 BAR\u001f1 BAR\u001f1/2\u001f1/4\u001f1/4T\u001f1/8\u001f1/8T\u001f1/16\u001f1/16T\u001f1/32\u001f1/64",
+"1 BAR\u001f1/2\u001f1/4\u001f1/4T\u001f1/8\u001f1/8T\u001f1/16\u001f1/16T\u001f1/32",
+"1\u001f2\u001f3\u001f4",
+"5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%\u001f96%\u001f97%\u001f98%\u001f99%\u001f100%",
+"2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31\u001f32",
+"1 OCT\u001f2 OCTS\u001f3 OCTS\u001f4 OCTS",
+"TRANSPOSE\u001fPLAY",
+"CHROMATIC\u001fMAJOR\u001fMINOR\u001fDORIAN\u001fPHRYGIAN\u001fLYDIAN\u001fMIXOLYDIAN\u001fLOCRIAN\u001fHARM MINOR\u001fMEL MINOR\u001fMAJ PENTA\u001fMIN PENTA\u001fBLUES\u001fWHOLE TONE\u001fHIRAJOSHI\u001fIN SEN\u001fHARM MAJOR\u001fDBL HARM\u001fHUNG MINOR\u001fHUNG MAJOR\u001fPHRYG DOM\u001fNEAP MINOR\u001fNEAP MAJOR\u001fLYD DOM\u001fLYD AUG\u001fALTERED\u001fDIM HW\u001fDIM WH\u001fAUGMENTED\u001fBEBOP DOM\u001fBEBOP MAJ\u001fPROMETHEUS\u001fENIGMATIC\u001fPERSIAN\u001fKUMOI\u001fIWATO\u001fPELOG\u001fEGYPTIAN\u001fYO\u001fRYUKYU",
+"C\u001fC#\u001fD\u001fD#\u001fE\u001fF\u001fF#\u001fG\u001fG#\u001fA\u001fA#\u001fB",
+"30\u001f31\u001f32\u001f33\u001f34\u001f35\u001f36\u001f37\u001f38\u001f39\u001f40\u001f41\u001f42\u001f43\u001f44\u001f45\u001f46\u001f47\u001f48\u001f49\u001f50\u001f51\u001f52\u001f53\u001f54\u001f55\u001f56\u001f57\u001f58\u001f59\u001f60\u001f61\u001f62\u001f63\u001f64\u001f65\u001f66\u001f67\u001f68\u001f69\u001f70\u001f71\u001f72\u001f73\u001f74\u001f75\u001f76\u001f77\u001f78\u001f79\u001f80\u001f81\u001f82\u001f83\u001f84\u001f85\u001f86\u001f87\u001f88\u001f89\u001f90\u001f91\u001f92\u001f93\u001f94\u001f95\u001f96\u001f97\u001f98\u001f99\u001f100\u001f101\u001f102\u001f103\u001f104\u001f105\u001f106\u001f107\u001f108\u001f109\u001f110\u001f111\u001f112\u001f113\u001f114\u001f115\u001f116\u001f117\u001f118\u001f119\u001f120\u001f121\u001f122\u001f123\u001f124\u001f125\u001f126\u001f127\u001f128\u001f129\u001f130\u001f131\u001f132\u001f133\u001f134\u001f135\u001f136\u001f137\u001f138\u001f139\u001f140\u001f141\u001f142\u001f143\u001f144\u001f145\u001f146\u001f147\u001f148\u001f149\u001f150\u001f151\u001f152\u001f153\u001f154\u001f155\u001f156\u001f157\u001f158\u001f159\u001f160\u001f161\u001f162\u001f163\u001f164\u001f165\u001f166\u001f167\u001f168\u001f169\u001f170\u001f171\u001f172\u001f173\u001f174\u001f175\u001f176\u001f177\u001f178\u001f179\u001f180\u001f181\u001f182\u001f183\u001f184\u001f185\u001f186\u001f187\u001f188\u001f189\u001f190\u001f191\u001f192\u001f193\u001f194\u001f195\u001f196\u001f197\u001f198\u001f199\u001f200\u001f201\u001f202\u001f203\u001f204\u001f205\u001f206\u001f207\u001f208\u001f209\u001f210\u001f211\u001f212\u001f213\u001f214\u001f215\u001f216\u001f217\u001f218\u001f219\u001f220\u001f221\u001f222\u001f223\u001f224\u001f225\u001f226\u001f227\u001f228\u001f229\u001f230\u001f231\u001f232\u001f233\u001f234\u001f235\u001f236\u001f237\u001f238\u001f239\u001f240\u001f241\u001f242\u001f243\u001f244\u001f245\u001f246\u001f247\u001f248\u001f249\u001f250\u001f251\u001f252\u001f253\u001f254\u001f255\u001f256\u001f257\u001f258\u001f259\u001f260\u001f261\u001f262\u001f263\u001f264\u001f265\u001f266\u001f267\u001f268\u001f269\u001f270\u001f271\u001f272\u001f273\u001f274\u001f275\u001f276\u001f277\u001f278\u001f279\u001f280\u001f281\u001f282\u001f283\u001f284\u001f285\u001f286\u001f287\u001f288\u001f289\u001f290\u001f291\u001f292\u001f293\u001f294\u001f295\u001f296\u001f297\u001f298\u001f299\u001f300",
+"GREEN\u001fAMBER\u001fCYAN\u001fRED\u001fMONO",
+"-3\u001f-2\u001f-1\u001f0\u001f1\u001f2\u001f3",
+"L50\u001fL49\u001fL48\u001fL47\u001fL46\u001fL45\u001fL44\u001fL43\u001fL42\u001fL41\u001fL40\u001fL39\u001fL38\u001fL37\u001fL36\u001fL35\u001fL34\u001fL33\u001fL32\u001fL31\u001fL30\u001fL29\u001fL28\u001fL27\u001fL26\u001fL25\u001fL24\u001fL23\u001fL22\u001fL21\u001fL20\u001fL19\u001fL18\u001fL17\u001fL16\u001fL15\u001fL14\u001fL13\u001fL12\u001fL11\u001fL10\u001fL9\u001fL8\u001fL7\u001fL6\u001fL5\u001fL4\u001fL3\u001fL2\u001fL1\u001fC\u001fR1\u001fR2\u001fR3\u001fR4\u001fR5\u001fR6\u001fR7\u001fR8\u001fR9\u001fR10\u001fR11\u001fR12\u001fR13\u001fR14\u001fR15\u001fR16\u001fR17\u001fR18\u001fR19\u001fR20\u001fR21\u001fR22\u001fR23\u001fR24\u001fR25\u001fR26\u001fR27\u001fR28\u001fR29\u001fR30\u001fR31\u001fR32\u001fR33\u001fR34\u001fR35\u001fR36\u001fR37\u001fR38\u001fR39\u001fR40\u001fR41\u001fR42\u001fR43\u001fR44\u001fR45\u001fR46\u001fR47\u001fR48\u001fR49\u001fR50",
+"OFF\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f6 MS\u001f6 MS\u001f6 MS\u001f7 MS\u001f7 MS\u001f8 MS\u001f8 MS\u001f9 MS\u001f9 MS\u001f10 MS\u001f11 MS\u001f12 MS\u001f12 MS\u001f13 MS\u001f14 MS\u001f15 MS\u001f16 MS\u001f17 MS\u001f18 MS\u001f20 MS\u001f21 MS\u001f22 MS\u001f24 MS\u001f25 MS\u001f27 MS\u001f29 MS\u001f31 MS\u001f33 MS\u001f35 MS\u001f38 MS\u001f40 MS\u001f43 MS\u001f46 MS\u001f49 MS\u001f53 MS\u001f56 MS\u001f60 MS\u001f64 MS\u001f68 MS\u001f73 MS\u001f78 MS\u001f83 MS\u001f89 MS\u001f95 MS\u001f102 MS\u001f109 MS\u001f116 MS\u001f124 MS\u001f132 MS\u001f141 MS\u001f151 MS\u001f161 MS\u001f172 MS\u001f184 MS\u001f197 MS\u001f210 MS\u001f224 MS\u001f240 MS\u001f256 MS\u001f273 MS\u001f292 MS\u001f312 MS\u001f333 MS\u001f356 MS\u001f380 MS\u001f406 MS\u001f434 MS\u001f464 MS\u001f495 MS\u001f529 MS\u001f565 MS\u001f604 MS\u001f645 MS\u001f689 MS\u001f736 MS\u001f786 MS\u001f840 MS\u001f897 MS\u001f959 MS\u001f1.02 S\u001f1.09 S\u001f1.17 S\u001f1.25 S\u001f1.33 S\u001f1.42 S\u001f1.52 S\u001f1.63 S\u001f1.74 S\u001f1.85 S\u001f1.98 S\u001f2.12 S\u001f2.26 S\u001f2.42 S\u001f2.58 S\u001f2.76 S\u001f2.94 S\u001f3.15 S\u001f3.36 S\u001f3.59 S\u001f3.83 S\u001f4.10 S\u001f4.38 S",
+"-24\u001f-23\u001f-22\u001f-21\u001f-20\u001f-19\u001f-18\u001f-17\u001f-16\u001f-15\u001f-14\u001f-13\u001f-12\u001f-11\u001f-10\u001f-9\u001f-8\u001f-7\u001f-6\u001f-5\u001f-4\u001f-3\u001f-2\u001f-1\u001f0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24",
+"0%\u001f1%\u001f2%\u001f3%\u001f4%\u001f5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%\u001f96%\u001f97%\u001f98%\u001f99%\u001f100%\u001f101%\u001f102%\u001f103%\u001f104%\u001f105%\u001f106%\u001f107%\u001f108%\u001f109%\u001f110%\u001f111%\u001f112%\u001f113%\u001f114%\u001f115%\u001f116%\u001f117%\u001f118%\u001f119%\u001f120%\u001f121%\u001f122%\u001f123%\u001f124%\u001f125%\u001f126%\u001f127%\u001f128%\u001f129%\u001f130%\u001f131%\u001f132%\u001f133%\u001f134%\u001f135%\u001f136%\u001f137%\u001f138%\u001f139%\u001f140%\u001f141%\u001f142%\u001f143%\u001f144%\u001f145%\u001f146%\u001f147%\u001f148%\u001f149%\u001f150%\u001f151%\u001f152%\u001f153%\u001f154%\u001f155%\u001f156%\u001f157%\u001f158%\u001f159%\u001f160%\u001f161%\u001f162%\u001f163%\u001f164%\u001f165%\u001f166%\u001f167%\u001f168%\u001f169%\u001f170%\u001f171%\u001f172%\u001f173%\u001f174%\u001f175%\u001f176%\u001f177%\u001f178%\u001f179%\u001f180%\u001f181%\u001f182%\u001f183%\u001f184%\u001f185%\u001f186%\u001f187%\u001f188%\u001f189%\u001f190%\u001f191%\u001f192%\u001f193%\u001f194%\u001f195%\u001f196%\u001f197%\u001f198%\u001f199%\u001f200%",
+"-100%\u001f-99%\u001f-98%\u001f-97%\u001f-96%\u001f-95%\u001f-94%\u001f-93%\u001f-92%\u001f-91%\u001f-90%\u001f-89%\u001f-88%\u001f-87%\u001f-86%\u001f-85%\u001f-84%\u001f-83%\u001f-82%\u001f-81%\u001f-80%\u001f-79%\u001f-78%\u001f-77%\u001f-76%\u001f-75%\u001f-74%\u001f-73%\u001f-72%\u001f-71%\u001f-70%\u001f-69%\u001f-68%\u001f-67%\u001f-66%\u001f-65%\u001f-64%\u001f-63%\u001f-62%\u001f-61%\u001f-60%\u001f-59%\u001f-58%\u001f-57%\u001f-56%\u001f-55%\u001f-54%\u001f-53%\u001f-52%\u001f-51%\u001f-50%\u001f-49%\u001f-48%\u001f-47%\u001f-46%\u001f-45%\u001f-44%\u001f-43%\u001f-42%\u001f-41%\u001f-40%\u001f-39%\u001f-38%\u001f-37%\u001f-36%\u001f-35%\u001f-34%\u001f-33%\u001f-32%\u001f-31%\u001f-30%\u001f-29%\u001f-28%\u001f-27%\u001f-26%\u001f-25%\u001f-24%\u001f-23%\u001f-22%\u001f-21%\u001f-20%\u001f-19%\u001f-18%\u001f-17%\u001f-16%\u001f-15%\u001f-14%\u001f-13%\u001f-12%\u001f-11%\u001f-10%\u001f-9%\u001f-8%\u001f-7%\u001f-6%\u001f-5%\u001f-4%\u001f-3%\u001f-2%\u001f-1%\u001f0%\u001f1%\u001f2%\u001f3%\u001f4%\u001f5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%\u001f96%\u001f97%\u001f98%\u001f99%\u001f100%",
+"0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31\u001f32\u001f33\u001f34\u001f35\u001f36\u001f37\u001f38\u001f39\u001f40\u001f41\u001f42\u001f43\u001f44\u001f45\u001f46\u001f47\u001f48\u001f49\u001f50\u001f51\u001f52\u001f53\u001f54\u001f55\u001f56\u001f57\u001f58\u001f59\u001f60\u001f61\u001f62\u001f63\u001f64\u001f65\u001f66\u001f67\u001f68\u001f69\u001f70\u001f71\u001f72\u001f73\u001f74\u001f75\u001f76\u001f77\u001f78\u001f79\u001f80\u001f81\u001f82\u001f83\u001f84\u001f85\u001f86\u001f87\u001f88\u001f89\u001f90\u001f91\u001f92\u001f93\u001f94\u001f95\u001f96\u001f97\u001f98\u001f99\u001f100\u001f101\u001f102\u001f103\u001f104\u001f105\u001f106\u001f107\u001f108\u001f109\u001f110\u001f111\u001f112\u001f113\u001f114\u001f115\u001f116\u001f117\u001f118\u001f119\u001f120\u001f121\u001f122\u001f123\u001f124\u001f125\u001f126\u001f127\u001f128\u001f129\u001f130\u001f131\u001f132\u001f133\u001f134\u001f135\u001f136\u001f137\u001f138\u001f139\u001f140\u001f141\u001f142\u001f143\u001f144\u001f145\u001f146\u001f147\u001f148\u001f149\u001f150\u001f151\u001f152\u001f153\u001f154\u001f155\u001f156\u001f157\u001f158\u001f159\u001f160\u001f161\u001f162\u001f163\u001f164\u001f165\u001f166\u001f167\u001f168\u001f169\u001f170\u001f171\u001f172\u001f173\u001f174\u001f175\u001f176\u001f177\u001f178\u001f179\u001f180\u001f181\u001f182\u001f183\u001f184\u001f185\u001f186\u001f187\u001f188\u001f189\u001f190\u001f191\u001f192\u001f193\u001f194\u001f195\u001f196\u001f197\u001f198\u001f199\u001f200\u001f201\u001f202\u001f203\u001f204\u001f205\u001f206\u001f207\u001f208\u001f209\u001f210\u001f211\u001f212\u001f213\u001f214\u001f215\u001f216\u001f217\u001f218\u001f219\u001f220\u001f221\u001f222\u001f223\u001f224\u001f225\u001f226\u001f227\u001f228\u001f229\u001f230\u001f231\u001f232\u001f233\u001f234\u001f235\u001f236\u001f237\u001f238\u001f239\u001f240\u001f241\u001f242\u001f243\u001f244\u001f245\u001f246\u001f247\u001f248\u001f249\u001f250\u001f251\u001f252\u001f253\u001f254\u001f255\u001f256\u001f257\u001f258\u001f259\u001f260\u001f261\u001f262\u001f263\u001f264\u001f265\u001f266\u001f267\u001f268\u001f269\u001f270\u001f271\u001f272\u001f273\u001f274\u001f275\u001f276\u001f277\u001f278\u001f279\u001f280\u001f281\u001f282\u001f283\u001f284\u001f285\u001f286\u001f287\u001f288\u001f289\u001f290\u001f291\u001f292\u001f293\u001f294\u001f295\u001f296\u001f297\u001f298\u001f299\u001f300\u001f301\u001f302\u001f303\u001f304\u001f305\u001f306\u001f307\u001f308\u001f309\u001f310\u001f311\u001f312\u001f313\u001f314\u001f315\u001f316\u001f317\u001f318\u001f319\u001f320\u001f321\u001f322\u001f323\u001f324\u001f325\u001f326\u001f327\u001f328\u001f329\u001f330\u001f331\u001f332\u001f333\u001f334\u001f335\u001f336\u001f337\u001f338\u001f339\u001f340\u001f341\u001f342\u001f343\u001f344\u001f345\u001f346\u001f347\u001f348\u001f349\u001f350\u001f351\u001f352\u001f353\u001f354\u001f355\u001f356\u001f357\u001f358\u001f359\u001f360\u001f361\u001f362\u001f363\u001f364\u001f365\u001f366\u001f367\u001f368\u001f369\u001f370\u001f371\u001f372\u001f373\u001f374\u001f375\u001f376\u001f377\u001f378\u001f379\u001f380\u001f381\u001f382\u001f383\u001f384",
+"-512\u001f-511\u001f-510\u001f-509\u001f-508\u001f-507\u001f-506\u001f-505\u001f-504\u001f-503\u001f-502\u001f-501\u001f-500\u001f-499\u001f-498\u001f-497\u001f-496\u001f-495\u001f-494\u001f-493\u001f-492\u001f-491\u001f-490\u001f-489\u001f-488\u001f-487\u001f-486\u001f-485\u001f-484\u001f-483\u001f-482\u001f-481\u001f-480\u001f-479\u001f-478\u001f-477\u001f-476\u001f-475\u001f-474\u001f-473\u001f-472\u001f-471\u001f-470\u001f-469\u001f-468\u001f-467\u001f-466\u001f-465\u001f-464\u001f-463\u001f-462\u001f-461\u001f-460\u001f-459\u001f-458\u001f-457\u001f-456\u001f-455\u001f-454\u001f-453\u001f-452\u001f-451\u001f-450\u001f-449\u001f-448\u001f-447\u001f-446\u001f-445\u001f-444\u001f-443\u001f-442\u001f-441\u001f-440\u001f-439\u001f-438\u001f-437\u001f-436\u001f-435\u001f-434\u001f-433\u001f-432\u001f-431\u001f-430\u001f-429\u001f-428\u001f-427\u001f-426\u001f-425\u001f-424\u001f-423\u001f-422\u001f-421\u001f-420\u001f-419\u001f-418\u001f-417\u001f-416\u001f-415\u001f-414\u001f-413\u001f-412\u001f-411\u001f-410\u001f-409\u001f-408\u001f-407\u001f-406\u001f-405\u001f-404\u001f-403\u001f-402\u001f-401\u001f-400\u001f-399\u001f-398\u001f-397\u001f-396\u001f-395\u001f-394\u001f-393\u001f-392\u001f-391\u001f-390\u001f-389\u001f-388\u001f-387\u001f-386\u001f-385\u001f-384\u001f-383\u001f-382\u001f-381\u001f-380\u001f-379\u001f-378\u001f-377\u001f-376\u001f-375\u001f-374\u001f-373\u001f-372\u001f-371\u001f-370\u001f-369\u001f-368\u001f-367\u001f-366\u001f-365\u001f-364\u001f-363\u001f-362\u001f-361\u001f-360\u001f-359\u001f-358\u001f-357\u001f-356\u001f-355\u001f-354\u001f-353\u001f-352\u001f-351\u001f-350\u001f-349\u001f-348\u001f-347\u001f-346\u001f-345\u001f-344\u001f-343\u001f-342\u001f-341\u001f-340\u001f-339\u001f-338\u001f-337\u001f-336\u001f-335\u001f-334\u001f-333\u001f-332\u001f-331\u001f-330\u001f-329\u001f-328\u001f-327\u001f-326\u001f-325\u001f-324\u001f-323\u001f-322\u001f-321\u001f-320\u001f-319\u001f-318\u001f-317\u001f-316\u001f-315\u001f-314\u001f-313\u001f-312\u001f-311\u001f-310\u001f-309\u001f-308\u001f-307\u001f-306\u001f-305\u001f-304\u001f-303\u001f-302\u001f-301\u001f-300\u001f-299\u001f-298\u001f-297\u001f-296\u001f-295\u001f-294\u001f-293\u001f-292\u001f-291\u001f-290\u001f-289\u001f-288\u001f-287\u001f-286\u001f-285\u001f-284\u001f-283\u001f-282\u001f-281\u001f-280\u001f-279\u001f-278\u001f-277\u001f-276\u001f-275\u001f-274\u001f-273\u001f-272\u001f-271\u001f-270\u001f-269\u001f-268\u001f-267\u001f-266\u001f-265\u001f-264\u001f-263\u001f-262\u001f-261\u001f-260\u001f-259\u001f-258\u001f-257\u001f-256\u001f-255\u001f-254\u001f-253\u001f-252\u001f-251\u001f-250\u001f-249\u001f-248\u001f-247\u001f-246\u001f-245\u001f-244\u001f-243\u001f-242\u001f-241\u001f-240\u001f-239\u001f-238\u001f-237\u001f-236\u001f-235\u001f-234\u001f-233\u001f-232\u001f-231\u001f-230\u001f-229\u001f-228\u001f-227\u001f-226\u001f-225\u001f-224\u001f-223\u001f-222\u001f-221\u001f-220\u001f-219\u001f-218\u001f-217\u001f-216\u001f-215\u001f-214\u001f-213\u001f-212\u001f-211\u001f-210\u001f-209\u001f-208\u001f-207\u001f-206\u001f-205\u001f-204\u001f-203\u001f-202\u001f-201\u001f-200\u001f-199\u001f-198\u001f-197\u001f-196\u001f-195\u001f-194\u001f-193\u001f-192\u001f-191\u001f-190\u001f-189\u001f-188\u001f-187\u001f-186\u001f-185\u001f-184\u001f-183\u001f-182\u001f-181\u001f-180\u001f-179\u001f-178\u001f-177\u001f-176\u001f-175\u001f-174\u001f-173\u001f-172\u001f-171\u001f-170\u001f-169\u001f-168\u001f-167\u001f-166\u001f-165\u001f-164\u001f-163\u001f-162\u001f-161\u001f-160\u001f-159\u001f-158\u001f-157\u001f-156\u001f-155\u001f-154\u001f-153\u001f-152\u001f-151\u001f-150\u001f-149\u001f-148\u001f-147\u001f-146\u001f-145\u001f-144\u001f-143\u001f-142\u001f-141\u001f-140\u001f-139\u001f-138\u001f-137\u001f-136\u001f-135\u001f-134\u001f-133\u001f-132\u001f-131\u001f-130\u001f-129\u001f-128\u001f-127\u001f-126\u001f-125\u001f-124\u001f-123\u001f-122\u001f-121\u001f-120\u001f-119\u001f-118\u001f-117\u001f-116\u001f-115\u001f-114\u001f-113\u001f-112\u001f-111\u001f-110\u001f-109\u001f-108\u001f-107\u001f-106\u001f-105\u001f-104\u001f-103\u001f-102\u001f-101\u001f-100\u001f-99\u001f-98\u001f-97\u001f-96\u001f-95\u001f-94\u001f-93\u001f-92\u001f-91\u001f-90\u001f-89\u001f-88\u001f-87\u001f-86\u001f-85\u001f-84\u001f-83\u001f-82\u001f-81\u001f-80\u001f-79\u001f-78\u001f-77\u001f-76\u001f-75\u001f-74\u001f-73\u001f-72\u001f-71\u001f-70\u001f-69\u001f-68\u001f-67\u001f-66\u001f-65\u001f-64\u001f-63\u001f-62\u001f-61\u001f-60\u001f-59\u001f-58\u001f-57\u001f-56\u001f-55\u001f-54\u001f-53\u001f-52\u001f-51\u001f-50\u001f-49\u001f-48\u001f-47\u001f-46\u001f-45\u001f-44\u001f-43\u001f-42\u001f-41\u001f-40\u001f-39\u001f-38\u001f-37\u001f-36\u001f-35\u001f-34\u001f-33\u001f-32\u001f-31\u001f-30\u001f-29\u001f-28\u001f-27\u001f-26\u001f-25\u001f-24\u001f-23\u001f-22\u001f-21\u001f-20\u001f-19\u001f-18\u001f-17\u001f-16\u001f-15\u001f-14\u001f-13\u001f-12\u001f-11\u001f-10\u001f-9\u001f-8\u001f-7\u001f-6\u001f-5\u001f-4\u001f-3\u001f-2\u001f-1\u001f0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31\u001f32\u001f33\u001f34\u001f35\u001f36\u001f37\u001f38\u001f39\u001f40\u001f41\u001f42\u001f43\u001f44\u001f45\u001f46\u001f47\u001f48\u001f49\u001f50\u001f51\u001f52\u001f53\u001f54\u001f55\u001f56\u001f57\u001f58\u001f59\u001f60\u001f61\u001f62\u001f63\u001f64\u001f65\u001f66\u001f67\u001f68\u001f69\u001f70\u001f71\u001f72\u001f73\u001f74\u001f75\u001f76\u001f77\u001f78\u001f79\u001f80\u001f81\u001f82\u001f83\u001f84\u001f85\u001f86\u001f87\u001f88\u001f89\u001f90\u001f91\u001f92\u001f93\u001f94\u001f95\u001f96\u001f97\u001f98\u001f99\u001f100\u001f101\u001f102\u001f103\u001f104\u001f105\u001f106\u001f107\u001f108\u001f109\u001f110\u001f111\u001f112\u001f113\u001f114\u001f115\u001f116\u001f117\u001f118\u001f119\u001f120\u001f121\u001f122\u001f123\u001f124\u001f125\u001f126\u001f127\u001f128\u001f129\u001f130\u001f131\u001f132\u001f133\u001f134\u001f135\u001f136\u001f137\u001f138\u001f139\u001f140\u001f141\u001f142\u001f143\u001f144\u001f145\u001f146\u001f147\u001f148\u001f149\u001f150\u001f151\u001f152\u001f153\u001f154\u001f155\u001f156\u001f157\u001f158\u001f159\u001f160\u001f161\u001f162\u001f163\u001f164\u001f165\u001f166\u001f167\u001f168\u001f169\u001f170\u001f171\u001f172\u001f173\u001f174\u001f175\u001f176\u001f177\u001f178\u001f179\u001f180\u001f181\u001f182\u001f183\u001f184\u001f185\u001f186\u001f187\u001f188\u001f189\u001f190\u001f191\u001f192\u001f193\u001f194\u001f195\u001f196\u001f197\u001f198\u001f199\u001f200\u001f201\u001f202\u001f203\u001f204\u001f205\u001f206\u001f207\u001f208\u001f209\u001f210\u001f211\u001f212\u001f213\u001f214\u001f215\u001f216\u001f217\u001f218\u001f219\u001f220\u001f221\u001f222\u001f223\u001f224\u001f225\u001f226\u001f227\u001f228\u001f229\u001f230\u001f231\u001f232\u001f233\u001f234\u001f235\u001f236\u001f237\u001f238\u001f239\u001f240\u001f241\u001f242\u001f243\u001f244\u001f245\u001f246\u001f247\u001f248\u001f249\u001f250\u001f251\u001f252\u001f253\u001f254\u001f255\u001f256\u001f257\u001f258\u001f259\u001f260\u001f261\u001f262\u001f263\u001f264\u001f265\u001f266\u001f267\u001f268\u001f269\u001f270\u001f271\u001f272\u001f273\u001f274\u001f275\u001f276\u001f277\u001f278\u001f279\u001f280\u001f281\u001f282\u001f283\u001f284\u001f285\u001f286\u001f287\u001f288\u001f289\u001f290\u001f291\u001f292\u001f293\u001f294\u001f295\u001f296\u001f297\u001f298\u001f299\u001f300\u001f301\u001f302\u001f303\u001f304\u001f305\u001f306\u001f307\u001f308\u001f309\u001f310\u001f311\u001f312\u001f313\u001f314\u001f315\u001f316\u001f317\u001f318\u001f319\u001f320\u001f321\u001f322\u001f323\u001f324\u001f325\u001f326\u001f327\u001f328\u001f329\u001f330\u001f331\u001f332\u001f333\u001f334\u001f335\u001f336\u001f337\u001f338\u001f339\u001f340\u001f341\u001f342\u001f343\u001f344\u001f345\u001f346\u001f347\u001f348\u001f349\u001f350\u001f351\u001f352\u001f353\u001f354\u001f355\u001f356\u001f357\u001f358\u001f359\u001f360\u001f361\u001f362\u001f363\u001f364\u001f365\u001f366\u001f367\u001f368\u001f369\u001f370\u001f371\u001f372\u001f373\u001f374\u001f375\u001f376\u001f377\u001f378\u001f379\u001f380\u001f381\u001f382\u001f383\u001f384\u001f385\u001f386\u001f387\u001f388\u001f389\u001f390\u001f391\u001f392\u001f393\u001f394\u001f395\u001f396\u001f397\u001f398\u001f399\u001f400\u001f401\u001f402\u001f403\u001f404\u001f405\u001f406\u001f407\u001f408\u001f409\u001f410\u001f411\u001f412\u001f413\u001f414\u001f415\u001f416\u001f417\u001f418\u001f419\u001f420\u001f421\u001f422\u001f423\u001f424\u001f425\u001f426\u001f427\u001f428\u001f429\u001f430\u001f431\u001f432\u001f433\u001f434\u001f435\u001f436\u001f437\u001f438\u001f439\u001f440\u001f441\u001f442\u001f443\u001f444\u001f445\u001f446\u001f447\u001f448\u001f449\u001f450\u001f451\u001f452\u001f453\u001f454\u001f455\u001f456\u001f457\u001f458\u001f459\u001f460\u001f461\u001f462\u001f463\u001f464\u001f465\u001f466\u001f467\u001f468\u001f469\u001f470\u001f471\u001f472\u001f473\u001f474\u001f475\u001f476\u001f477\u001f478\u001f479\u001f480\u001f481\u001f482\u001f483\u001f484\u001f485\u001f486\u001f487\u001f488\u001f489\u001f490\u001f491\u001f492\u001f493\u001f494\u001f495\u001f496\u001f497\u001f498\u001f499\u001f500\u001f501\u001f502\u001f503\u001f504\u001f505\u001f506\u001f507\u001f508\u001f509\u001f510\u001f511\u001f512",
+"-256\u001f-255\u001f-254\u001f-253\u001f-252\u001f-251\u001f-250\u001f-249\u001f-248\u001f-247\u001f-246\u001f-245\u001f-244\u001f-243\u001f-242\u001f-241\u001f-240\u001f-239\u001f-238\u001f-237\u001f-236\u001f-235\u001f-234\u001f-233\u001f-232\u001f-231\u001f-230\u001f-229\u001f-228\u001f-227\u001f-226\u001f-225\u001f-224\u001f-223\u001f-222\u001f-221\u001f-220\u001f-219\u001f-218\u001f-217\u001f-216\u001f-215\u001f-214\u001f-213\u001f-212\u001f-211\u001f-210\u001f-209\u001f-208\u001f-207\u001f-206\u001f-205\u001f-204\u001f-203\u001f-202\u001f-201\u001f-200\u001f-199\u001f-198\u001f-197\u001f-196\u001f-195\u001f-194\u001f-193\u001f-192\u001f-191\u001f-190\u001f-189\u001f-188\u001f-187\u001f-186\u001f-185\u001f-184\u001f-183\u001f-182\u001f-181\u001f-180\u001f-179\u001f-178\u001f-177\u001f-176\u001f-175\u001f-174\u001f-173\u001f-172\u001f-171\u001f-170\u001f-169\u001f-168\u001f-167\u001f-166\u001f-165\u001f-164\u001f-163\u001f-162\u001f-161\u001f-160\u001f-159\u001f-158\u001f-157\u001f-156\u001f-155\u001f-154\u001f-153\u001f-152\u001f-151\u001f-150\u001f-149\u001f-148\u001f-147\u001f-146\u001f-145\u001f-144\u001f-143\u001f-142\u001f-141\u001f-140\u001f-139\u001f-138\u001f-137\u001f-136\u001f-135\u001f-134\u001f-133\u001f-132\u001f-131\u001f-130\u001f-129\u001f-128\u001f-127\u001f-126\u001f-125\u001f-124\u001f-123\u001f-122\u001f-121\u001f-120\u001f-119\u001f-118\u001f-117\u001f-116\u001f-115\u001f-114\u001f-113\u001f-112\u001f-111\u001f-110\u001f-109\u001f-108\u001f-107\u001f-106\u001f-105\u001f-104\u001f-103\u001f-102\u001f-101\u001f-100\u001f-99\u001f-98\u001f-97\u001f-96\u001f-95\u001f-94\u001f-93\u001f-92\u001f-91\u001f-90\u001f-89\u001f-88\u001f-87\u001f-86\u001f-85\u001f-84\u001f-83\u001f-82\u001f-81\u001f-80\u001f-79\u001f-78\u001f-77\u001f-76\u001f-75\u001f-74\u001f-73\u001f-72\u001f-71\u001f-70\u001f-69\u001f-68\u001f-67\u001f-66\u001f-65\u001f-64\u001f-63\u001f-62\u001f-61\u001f-60\u001f-59\u001f-58\u001f-57\u001f-56\u001f-55\u001f-54\u001f-53\u001f-52\u001f-51\u001f-50\u001f-49\u001f-48\u001f-47\u001f-46\u001f-45\u001f-44\u001f-43\u001f-42\u001f-41\u001f-40\u001f-39\u001f-38\u001f-37\u001f-36\u001f-35\u001f-34\u001f-33\u001f-32\u001f-31\u001f-30\u001f-29\u001f-28\u001f-27\u001f-26\u001f-25\u001f-24\u001f-23\u001f-22\u001f-21\u001f-20\u001f-19\u001f-18\u001f-17\u001f-16\u001f-15\u001f-14\u001f-13\u001f-12\u001f-11\u001f-10\u001f-9\u001f-8\u001f-7\u001f-6\u001f-5\u001f-4\u001f-3\u001f-2\u001f-1\u001f0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31\u001f32\u001f33\u001f34\u001f35\u001f36\u001f37\u001f38\u001f39\u001f40\u001f41\u001f42\u001f43\u001f44\u001f45\u001f46\u001f47\u001f48\u001f49\u001f50\u001f51\u001f52\u001f53\u001f54\u001f55\u001f56\u001f57\u001f58\u001f59\u001f60\u001f61\u001f62\u001f63\u001f64\u001f65\u001f66\u001f67\u001f68\u001f69\u001f70\u001f71\u001f72\u001f73\u001f74\u001f75\u001f76\u001f77\u001f78\u001f79\u001f80\u001f81\u001f82\u001f83\u001f84\u001f85\u001f86\u001f87\u001f88\u001f89\u001f90\u001f91\u001f92\u001f93\u001f94\u001f95\u001f96\u001f97\u001f98\u001f99\u001f100\u001f101\u001f102\u001f103\u001f104\u001f105\u001f106\u001f107\u001f108\u001f109\u001f110\u001f111\u001f112\u001f113\u001f114\u001f115\u001f116\u001f117\u001f118\u001f119\u001f120\u001f121\u001f122\u001f123\u001f124\u001f125\u001f126\u001f127\u001f128\u001f129\u001f130\u001f131\u001f132\u001f133\u001f134\u001f135\u001f136\u001f137\u001f138\u001f139\u001f140\u001f141\u001f142\u001f143\u001f144\u001f145\u001f146\u001f147\u001f148\u001f149\u001f150\u001f151\u001f152\u001f153\u001f154\u001f155\u001f156\u001f157\u001f158\u001f159\u001f160\u001f161\u001f162\u001f163\u001f164\u001f165\u001f166\u001f167\u001f168\u001f169\u001f170\u001f171\u001f172\u001f173\u001f174\u001f175\u001f176\u001f177\u001f178\u001f179\u001f180\u001f181\u001f182\u001f183\u001f184\u001f185\u001f186\u001f187\u001f188\u001f189\u001f190\u001f191\u001f192\u001f193\u001f194\u001f195\u001f196\u001f197\u001f198\u001f199\u001f200\u001f201\u001f202\u001f203\u001f204\u001f205\u001f206\u001f207\u001f208\u001f209\u001f210\u001f211\u001f212\u001f213\u001f214\u001f215\u001f216\u001f217\u001f218\u001f219\u001f220\u001f221\u001f222\u001f223\u001f224\u001f225\u001f226\u001f227\u001f228\u001f229\u001f230\u001f231\u001f232\u001f233\u001f234\u001f235\u001f236\u001f237\u001f238\u001f239\u001f240\u001f241\u001f242\u001f243\u001f244\u001f245\u001f246\u001f247\u001f248\u001f249\u001f250\u001f251\u001f252\u001f253\u001f254\u001f255\u001f256",
+"0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31\u001f32\u001f33\u001f34\u001f35\u001f36\u001f37\u001f38\u001f39\u001f40\u001f41\u001f42\u001f43\u001f44\u001f45\u001f46\u001f47\u001f48\u001f49\u001f50\u001f51\u001f52\u001f53\u001f54\u001f55\u001f56\u001f57\u001f58\u001f59\u001f60\u001f61\u001f62\u001f63\u001f64\u001f65\u001f66\u001f67\u001f68\u001f69\u001f70\u001f71\u001f72\u001f73\u001f74\u001f75\u001f76\u001f77\u001f78\u001f79\u001f80\u001f81\u001f82\u001f83\u001f84\u001f85\u001f86\u001f87\u001f88\u001f89\u001f90\u001f91\u001f92\u001f93\u001f94\u001f95\u001f96\u001f97\u001f98\u001f99\u001f100",
+"0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31\u001f32\u001f33\u001f34\u001f35\u001f36\u001f37\u001f38\u001f39\u001f40\u001f41\u001f42\u001f43\u001f44\u001f45\u001f46\u001f47\u001f48\u001f49\u001f50\u001f51\u001f52\u001f53\u001f54\u001f55\u001f56\u001f57\u001f58\u001f59\u001f60\u001f61\u001f62\u001f63\u001f64\u001f65\u001f66\u001f67\u001f68\u001f69\u001f70\u001f71\u001f72\u001f73\u001f74\u001f75\u001f76\u001f77\u001f78\u001f79\u001f80\u001f81\u001f82\u001f83\u001f84\u001f85\u001f86\u001f87\u001f88\u001f89\u001f90\u001f91\u001f92\u001f93\u001f94\u001f95\u001f96\u001f97\u001f98\u001f99\u001f100\u001f101\u001f102\u001f103\u001f104\u001f105\u001f106\u001f107\u001f108\u001f109\u001f110\u001f111\u001f112\u001f113\u001f114\u001f115\u001f116\u001f117\u001f118\u001f119\u001f120\u001f121\u001f122\u001f123\u001f124\u001f125\u001f126\u001f127\u001f128\u001f129\u001f130\u001f131\u001f132\u001f133\u001f134\u001f135\u001f136\u001f137\u001f138\u001f139\u001f140\u001f141\u001f142\u001f143\u001f144\u001f145\u001f146\u001f147\u001f148\u001f149\u001f150\u001f151\u001f152\u001f153\u001f154\u001f155\u001f156\u001f157\u001f158\u001f159\u001f160\u001f161\u001f162\u001f163\u001f164\u001f165\u001f166\u001f167\u001f168\u001f169\u001f170\u001f171\u001f172\u001f173\u001f174\u001f175\u001f176\u001f177\u001f178\u001f179\u001f180\u001f181\u001f182\u001f183\u001f184\u001f185\u001f186\u001f187\u001f188\u001f189\u001f190\u001f191\u001f192\u001f193\u001f194\u001f195\u001f196\u001f197\u001f198\u001f199\u001f200\u001f201\u001f202\u001f203\u001f204\u001f205\u001f206\u001f207\u001f208\u001f209\u001f210\u001f211\u001f212\u001f213\u001f214\u001f215\u001f216\u001f217\u001f218\u001f219\u001f220\u001f221\u001f222\u001f223\u001f224\u001f225\u001f226\u001f227\u001f228\u001f229\u001f230\u001f231\u001f232\u001f233\u001f234\u001f235\u001f236\u001f237\u001f238\u001f239\u001f240\u001f241\u001f242\u001f243\u001f244\u001f245\u001f246\u001f247\u001f248\u001f249\u001f250\u001f251\u001f252\u001f253\u001f254\u001f255\u001f256\u001f257\u001f258\u001f259\u001f260\u001f261\u001f262\u001f263\u001f264\u001f265\u001f266\u001f267\u001f268\u001f269\u001f270\u001f271\u001f272\u001f273\u001f274\u001f275\u001f276\u001f277\u001f278\u001f279\u001f280\u001f281\u001f282\u001f283\u001f284\u001f285\u001f286\u001f287\u001f288\u001f289\u001f290\u001f291\u001f292\u001f293\u001f294\u001f295\u001f296\u001f297\u001f298\u001f299\u001f300\u001f301\u001f302\u001f303\u001f304\u001f305\u001f306\u001f307\u001f308\u001f309\u001f310\u001f311\u001f312\u001f313\u001f314\u001f315\u001f316\u001f317\u001f318\u001f319\u001f320\u001f321\u001f322\u001f323\u001f324\u001f325\u001f326\u001f327\u001f328\u001f329\u001f330\u001f331\u001f332\u001f333\u001f334\u001f335\u001f336\u001f337\u001f338\u001f339\u001f340\u001f341\u001f342\u001f343\u001f344\u001f345\u001f346\u001f347\u001f348\u001f349\u001f350\u001f351\u001f352\u001f353\u001f354\u001f355\u001f356\u001f357\u001f358\u001f359\u001f360\u001f361\u001f362\u001f363\u001f364\u001f365\u001f366\u001f367\u001f368\u001f369\u001f370\u001f371\u001f372\u001f373\u001f374\u001f375\u001f376\u001f377\u001f378\u001f379\u001f380\u001f381\u001f382\u001f383\u001f384\u001f385\u001f386\u001f387\u001f388\u001f389\u001f390\u001f391\u001f392\u001f393\u001f394\u001f395\u001f396\u001f397\u001f398\u001f399\u001f400\u001f401\u001f402\u001f403\u001f404\u001f405\u001f406\u001f407\u001f408\u001f409\u001f410\u001f411\u001f412\u001f413\u001f414\u001f415\u001f416\u001f417\u001f418\u001f419\u001f420\u001f421\u001f422\u001f423\u001f424\u001f425\u001f426\u001f427\u001f428\u001f429\u001f430\u001f431\u001f432\u001f433\u001f434\u001f435\u001f436\u001f437\u001f438\u001f439\u001f440\u001f441\u001f442\u001f443\u001f444\u001f445\u001f446\u001f447\u001f448\u001f449\u001f450\u001f451\u001f452\u001f453\u001f454\u001f455\u001f456\u001f457\u001f458\u001f459\u001f460\u001f461\u001f462\u001f463\u001f464\u001f465\u001f466\u001f467\u001f468\u001f469\u001f470\u001f471\u001f472\u001f473\u001f474\u001f475\u001f476\u001f477\u001f478\u001f479\u001f480\u001f481\u001f482\u001f483\u001f484\u001f485\u001f486\u001f487\u001f488\u001f489\u001f490\u001f491\u001f492\u001f493\u001f494\u001f495\u001f496\u001f497\u001f498\u001f499\u001f500\u001f501\u001f502\u001f503\u001f504\u001f505\u001f506\u001f507\u001f508\u001f509\u001f510\u001f511\u001f512\u001f513\u001f514\u001f515\u001f516\u001f517\u001f518\u001f519\u001f520\u001f521\u001f522\u001f523\u001f524\u001f525\u001f526\u001f527\u001f528\u001f529\u001f530\u001f531\u001f532\u001f533\u001f534\u001f535\u001f536\u001f537\u001f538\u001f539\u001f540\u001f541\u001f542\u001f543\u001f544\u001f545\u001f546\u001f547\u001f548\u001f549\u001f550\u001f551\u001f552\u001f553\u001f554\u001f555\u001f556\u001f557\u001f558\u001f559\u001f560\u001f561\u001f562\u001f563\u001f564\u001f565\u001f566\u001f567\u001f568\u001f569\u001f570\u001f571\u001f572\u001f573\u001f574\u001f575\u001f576\u001f577\u001f578\u001f579\u001f580\u001f581\u001f582\u001f583\u001f584\u001f585\u001f586\u001f587\u001f588\u001f589\u001f590\u001f591\u001f592\u001f593\u001f594\u001f595\u001f596\u001f597\u001f598\u001f599\u001f600\u001f601\u001f602\u001f603\u001f604\u001f605\u001f606\u001f607\u001f608\u001f609\u001f610\u001f611\u001f612\u001f613\u001f614\u001f615\u001f616\u001f617\u001f618\u001f619\u001f620\u001f621\u001f622\u001f623\u001f624\u001f625\u001f626\u001f627\u001f628\u001f629\u001f630\u001f631\u001f632\u001f633\u001f634\u001f635\u001f636\u001f637\u001f638\u001f639\u001f640\u001f641\u001f642\u001f643\u001f644\u001f645\u001f646\u001f647\u001f648\u001f649\u001f650\u001f651\u001f652\u001f653\u001f654\u001f655\u001f656\u001f657\u001f658\u001f659\u001f660\u001f661\u001f662\u001f663\u001f664\u001f665\u001f666\u001f667\u001f668\u001f669\u001f670\u001f671\u001f672\u001f673\u001f674\u001f675\u001f676\u001f677\u001f678\u001f679\u001f680\u001f681\u001f682\u001f683\u001f684\u001f685\u001f686\u001f687\u001f688\u001f689\u001f690\u001f691\u001f692\u001f693\u001f694\u001f695\u001f696\u001f697\u001f698\u001f699\u001f700\u001f701\u001f702\u001f703\u001f704\u001f705\u001f706\u001f707\u001f708\u001f709\u001f710\u001f711\u001f712\u001f713\u001f714\u001f715\u001f716\u001f717\u001f718\u001f719\u001f720\u001f721\u001f722\u001f723\u001f724\u001f725\u001f726\u001f727\u001f728\u001f729\u001f730\u001f731\u001f732\u001f733\u001f734\u001f735\u001f736\u001f737\u001f738\u001f739\u001f740\u001f741\u001f742\u001f743\u001f744\u001f745\u001f746\u001f747\u001f748\u001f749\u001f750\u001f751\u001f752\u001f753\u001f754\u001f755\u001f756\u001f757\u001f758\u001f759\u001f760\u001f761\u001f762\u001f763\u001f764\u001f765\u001f766\u001f767\u001f768\u001f769\u001f770\u001f771\u001f772\u001f773\u001f774\u001f775\u001f776\u001f777\u001f778\u001f779\u001f780\u001f781\u001f782\u001f783\u001f784\u001f785\u001f786\u001f787\u001f788\u001f789\u001f790\u001f791\u001f792\u001f793\u001f794\u001f795\u001f796\u001f797\u001f798\u001f799\u001f800\u001f801\u001f802\u001f803\u001f804\u001f805\u001f806\u001f807\u001f808\u001f809\u001f810\u001f811\u001f812\u001f813\u001f814\u001f815\u001f816\u001f817\u001f818\u001f819\u001f820\u001f821\u001f822\u001f823\u001f824\u001f825\u001f826\u001f827\u001f828\u001f829\u001f830\u001f831\u001f832\u001f833\u001f834\u001f835\u001f836\u001f837\u001f838\u001f839\u001f840\u001f841\u001f842\u001f843\u001f844\u001f845\u001f846\u001f847\u001f848\u001f849\u001f850\u001f851\u001f852\u001f853\u001f854\u001f855\u001f856\u001f857\u001f858\u001f859\u001f860\u001f861\u001f862\u001f863\u001f864\u001f865\u001f866\u001f867\u001f868\u001f869\u001f870\u001f871\u001f872\u001f873\u001f874\u001f875\u001f876\u001f877\u001f878\u001f879\u001f880\u001f881\u001f882\u001f883\u001f884\u001f885\u001f886\u001f887\u001f888\u001f889\u001f890\u001f891\u001f892\u001f893\u001f894\u001f895\u001f896\u001f897\u001f898\u001f899\u001f900\u001f901\u001f902\u001f903\u001f904\u001f905\u001f906\u001f907\u001f908\u001f909\u001f910\u001f911\u001f912\u001f913\u001f914\u001f915\u001f916\u001f917\u001f918\u001f919\u001f920\u001f921\u001f922\u001f923\u001f924\u001f925\u001f926\u001f927\u001f928\u001f929\u001f930\u001f931\u001f932\u001f933\u001f934\u001f935\u001f936\u001f937\u001f938\u001f939\u001f940\u001f941\u001f942\u001f943\u001f944\u001f945\u001f946\u001f947\u001f948\u001f949\u001f950\u001f951\u001f952\u001f953\u001f954\u001f955\u001f956\u001f957\u001f958\u001f959\u001f960\u001f961\u001f962\u001f963\u001f964\u001f965\u001f966\u001f967\u001f968\u001f969\u001f970\u001f971\u001f972\u001f973\u001f974\u001f975\u001f976\u001f977\u001f978\u001f979\u001f980\u001f981\u001f982\u001f983\u001f984\u001f985\u001f986\u001f987\u001f988\u001f989\u001f990\u001f991\u001f992\u001f993\u001f994\u001f995\u001f996\u001f997\u001f998\u001f999\u001f1000",
+"FOLD\u001fCLIP\u001fWRAP",
+"WEIER\u001fTAKAGI\u001fCANTOR\u001fRIEMANN\u001fFBM\u001fMANDEL\u001fJULIA\u001fSHIP\u001fSINE\u001fTRI\u001fSAW\u001fSQUARE\u001fSTAIRS\u001fNOISE\u001fSKETCH\u001fSTRING\u001fCHAOS",
+"WEIER\u001fTAKAGI\u001fCANTOR\u001fRIEMANN\u001fFBM\u001fMANDEL\u001fJULIA\u001fSHIP\u001fSINE\u001fTRI\u001fSAW\u001fSQUARE\u001fSTAIRS\u001fNOISE\u001fSKETCH",
+"LOW\u001fHIGH\u001fBAND\u001fNOTCH\u001fPEAK\u001fLOW24",
+"1/2\u001f1/4\u001f1/4T\u001f1/8\u001f1/8T\u001f1/16\u001f1/16T\u001f1/32",
+"CHORUS\u001fFLANGER",
+"0.05 HZ\u001f0.05 HZ\u001f0.05 HZ\u001f0.06 HZ\u001f0.06 HZ\u001f0.06 HZ\u001f0.07 HZ\u001f0.07 HZ\u001f0.07 HZ\u001f0.08 HZ\u001f0.08 HZ\u001f0.08 HZ\u001f0.09 HZ\u001f0.09 HZ\u001f0.10 HZ\u001f0.10 HZ\u001f0.11 HZ\u001f0.11 HZ\u001f0.12 HZ\u001f0.12 HZ\u001f0.13 HZ\u001f0.14 HZ\u001f0.14 HZ\u001f0.15 HZ\u001f0.16 HZ\u001f0.16 HZ\u001f0.17 HZ\u001f0.18 HZ\u001f0.19 HZ\u001f0.20 HZ\u001f0.21 HZ\u001f0.22 HZ\u001f0.23 HZ\u001f0.24 HZ\u001f0.25 HZ\u001f0.26 HZ\u001f0.28 HZ\u001f0.29 HZ\u001f0.30 HZ\u001f0.32 HZ\u001f0.33 HZ\u001f0.35 HZ\u001f0.37 HZ\u001f0.39 HZ\u001f0.40 HZ\u001f0.42 HZ\u001f0.44 HZ\u001f0.47 HZ\u001f0.49 HZ\u001f0.51 HZ\u001f0.54 HZ\u001f0.56 HZ\u001f0.59 HZ\u001f0.62 HZ\u001f0.65 HZ\u001f0.68 HZ\u001f0.71 HZ\u001f0.75 HZ\u001f0.78 HZ\u001f0.82 HZ\u001f0.86 HZ\u001f0.91 HZ\u001f0.95 HZ\u001f1.00 HZ\u001f1.04 HZ\u001f1.09 HZ\u001f1.15 HZ\u001f1.20 HZ\u001f1.26 HZ\u001f1.32 HZ\u001f1.39 HZ\u001f1.46 HZ\u001f1.53 HZ\u001f1.60 HZ\u001f1.68 HZ\u001f1.76 HZ\u001f1.84 HZ\u001f1.93 HZ\u001f2.03 HZ\u001f2.13 HZ\u001f2.23 HZ\u001f2.34 HZ\u001f2.45 HZ\u001f2.57 HZ\u001f2.70 HZ\u001f2.83 HZ\u001f2.97 HZ\u001f3.11 HZ\u001f3.26 HZ\u001f3.42 HZ\u001f3.59 HZ\u001f3.76 HZ\u001f3.94 HZ\u001f4.14 HZ\u001f4.34 HZ\u001f4.55 HZ\u001f4.77 HZ\u001f5.00 HZ\u001f5.24 HZ\u001f5.50 HZ\u001f5.77 HZ\u001f6.05 HZ\u001f6.34 HZ\u001f6.65 HZ\u001f6.97 HZ\u001f7.31 HZ\u001f7.67 HZ\u001f8.04 HZ",
+"FREE\u001fNOTE\u001fFIRST",
+"0 DEG\u001f5 DEG\u001f10 DEG\u001f15 DEG\u001f20 DEG\u001f25 DEG\u001f30 DEG\u001f35 DEG\u001f40 DEG\u001f45 DEG\u001f50 DEG\u001f55 DEG\u001f60 DEG\u001f65 DEG\u001f70 DEG\u001f75 DEG\u001f80 DEG\u001f85 DEG\u001f90 DEG\u001f95 DEG\u001f100 DEG\u001f105 DEG\u001f110 DEG\u001f115 DEG\u001f120 DEG\u001f125 DEG\u001f130 DEG\u001f135 DEG\u001f140 DEG\u001f145 DEG\u001f150 DEG\u001f155 DEG\u001f160 DEG\u001f165 DEG\u001f170 DEG\u001f175 DEG\u001f180 DEG\u001f185 DEG\u001f190 DEG\u001f195 DEG\u001f200 DEG\u001f205 DEG\u001f210 DEG\u001f215 DEG\u001f220 DEG\u001f225 DEG\u001f230 DEG\u001f235 DEG\u001f240 DEG\u001f245 DEG\u001f250 DEG\u001f255 DEG\u001f260 DEG\u001f265 DEG\u001f270 DEG\u001f275 DEG\u001f280 DEG\u001f285 DEG\u001f290 DEG\u001f295 DEG\u001f300 DEG\u001f305 DEG\u001f310 DEG\u001f315 DEG\u001f320 DEG\u001f325 DEG\u001f330 DEG\u001f335 DEG\u001f340 DEG\u001f345 DEG\u001f350 DEG\u001f355 DEG",
+"-100%\u001f-99%\u001f-98%\u001f-97%\u001f-96%\u001f-95%\u001f-94%\u001f-93%\u001f-92%\u001f-91%\u001f-90%\u001f-89%\u001f-88%\u001f-87%\u001f-86%\u001f-85%\u001f-84%\u001f-83%\u001f-82%\u001f-81%\u001f-80%\u001f-79%\u001f-78%\u001f-77%\u001f-76%\u001f-75%\u001f-74%\u001f-73%\u001f-72%\u001f-71%\u001f-70%\u001f-69%\u001f-68%\u001f-67%\u001f-66%\u001f-65%\u001f-64%\u001f-63%\u001f-62%\u001f-61%\u001f-60%\u001f-59%\u001f-58%\u001f-57%\u001f-56%\u001f-55%\u001f-54%\u001f-53%\u001f-52%\u001f-51%\u001f-50%\u001f-49%\u001f-48%\u001f-47%\u001f-46%\u001f-45%\u001f-44%\u001f-43%\u001f-42%\u001f-41%\u001f-40%\u001f-39%\u001f-38%\u001f-37%\u001f-36%\u001f-35%\u001f-34%\u001f-33%\u001f-32%\u001f-31%\u001f-30%\u001f-29%\u001f-28%\u001f-27%\u001f-26%\u001f-25%\u001f-24%\u001f-23%\u001f-22%\u001f-21%\u001f-20%\u001f-19%\u001f-18%\u001f-17%\u001f-16%\u001f-15%\u001f-14%\u001f-13%\u001f-12%\u001f-11%\u001f-10%\u001f-9%\u001f-8%\u001f-7%\u001f-6%\u001f-5%\u001f-4%\u001f-3%\u001f-2%\u001f-1%\u001f0%\u001f+1%\u001f+2%\u001f+3%\u001f+4%\u001f+5%\u001f+6%\u001f+7%\u001f+8%\u001f+9%\u001f+10%\u001f+11%\u001f+12%\u001f+13%\u001f+14%\u001f+15%\u001f+16%\u001f+17%\u001f+18%\u001f+19%\u001f+20%\u001f+21%\u001f+22%\u001f+23%\u001f+24%\u001f+25%\u001f+26%\u001f+27%\u001f+28%\u001f+29%\u001f+30%\u001f+31%\u001f+32%\u001f+33%\u001f+34%\u001f+35%\u001f+36%\u001f+37%\u001f+38%\u001f+39%\u001f+40%\u001f+41%\u001f+42%\u001f+43%\u001f+44%\u001f+45%\u001f+46%\u001f+47%\u001f+48%\u001f+49%\u001f+50%\u001f+51%\u001f+52%\u001f+53%\u001f+54%\u001f+55%\u001f+56%\u001f+57%\u001f+58%\u001f+59%\u001f+60%\u001f+61%\u001f+62%\u001f+63%\u001f+64%\u001f+65%\u001f+66%\u001f+67%\u001f+68%\u001f+69%\u001f+70%\u001f+71%\u001f+72%\u001f+73%\u001f+74%\u001f+75%\u001f+76%\u001f+77%\u001f+78%\u001f+79%\u001f+80%\u001f+81%\u001f+82%\u001f+83%\u001f+84%\u001f+85%\u001f+86%\u001f+87%\u001f+88%\u001f+89%\u001f+90%\u001f+91%\u001f+92%\u001f+93%\u001f+94%\u001f+95%\u001f+96%\u001f+97%\u001f+98%\u001f+99%\u001f+100%",
+"FRACTAL\u001fFRAC CHG\u001fUP\u001fDOWN\u001fUP-DOWN\u001fCONVERGE\u001fDIVERGE\u001fRANDOM",
+"MIX\u001fRING\u001fPM\u001fFEED",
+"-24 ST\u001f-23 ST\u001f-22 ST\u001f-21 ST\u001f-20 ST\u001f-19 ST\u001f-18 ST\u001f-17 ST\u001f-16 ST\u001f-15 ST\u001f-14 ST\u001f-13 ST\u001f-12 ST\u001f-11 ST\u001f-10 ST\u001f-9 ST\u001f-8 ST\u001f-7 ST\u001f-6 ST\u001f-5 ST\u001f-4 ST\u001f-3 ST\u001f-2 ST\u001f-1 ST\u001f0 ST\u001f+1 ST\u001f+2 ST\u001f+3 ST\u001f+4 ST\u001f+5 ST\u001f+6 ST\u001f+7 ST\u001f+8 ST\u001f+9 ST\u001f+10 ST\u001f+11 ST\u001f+12 ST\u001f+13 ST\u001f+14 ST\u001f+15 ST\u001f+16 ST\u001f+17 ST\u001f+18 ST\u001f+19 ST\u001f+20 ST\u001f+21 ST\u001f+22 ST\u001f+23 ST\u001f+24 ST",
+"-50 CT\u001f-49 CT\u001f-48 CT\u001f-47 CT\u001f-46 CT\u001f-45 CT\u001f-44 CT\u001f-43 CT\u001f-42 CT\u001f-41 CT\u001f-40 CT\u001f-39 CT\u001f-38 CT\u001f-37 CT\u001f-36 CT\u001f-35 CT\u001f-34 CT\u001f-33 CT\u001f-32 CT\u001f-31 CT\u001f-30 CT\u001f-29 CT\u001f-28 CT\u001f-27 CT\u001f-26 CT\u001f-25 CT\u001f-24 CT\u001f-23 CT\u001f-22 CT\u001f-21 CT\u001f-20 CT\u001f-19 CT\u001f-18 CT\u001f-17 CT\u001f-16 CT\u001f-15 CT\u001f-14 CT\u001f-13 CT\u001f-12 CT\u001f-11 CT\u001f-10 CT\u001f-9 CT\u001f-8 CT\u001f-7 CT\u001f-6 CT\u001f-5 CT\u001f-4 CT\u001f-3 CT\u001f-2 CT\u001f-1 CT\u001f0 CT\u001f+1 CT\u001f+2 CT\u001f+3 CT\u001f+4 CT\u001f+5 CT\u001f+6 CT\u001f+7 CT\u001f+8 CT\u001f+9 CT\u001f+10 CT\u001f+11 CT\u001f+12 CT\u001f+13 CT\u001f+14 CT\u001f+15 CT\u001f+16 CT\u001f+17 CT\u001f+18 CT\u001f+19 CT\u001f+20 CT\u001f+21 CT\u001f+22 CT\u001f+23 CT\u001f+24 CT\u001f+25 CT\u001f+26 CT\u001f+27 CT\u001f+28 CT\u001f+29 CT\u001f+30 CT\u001f+31 CT\u001f+32 CT\u001f+33 CT\u001f+34 CT\u001f+35 CT\u001f+36 CT\u001f+37 CT\u001f+38 CT\u001f+39 CT\u001f+40 CT\u001f+41 CT\u001f+42 CT\u001f+43 CT\u001f+44 CT\u001f+45 CT\u001f+46 CT\u001f+47 CT\u001f+48 CT\u001f+49 CT\u001f+50 CT",
+"WINDOW\u001fRECORD",
+"FRACTAL\u001fSTRING\u001fCHAOS\u001fDRUMS",
+"0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31\u001f32\u001f33\u001f34\u001f35\u001f36\u001f37\u001f38\u001f39\u001f40\u001f41\u001f42\u001f43\u001f44\u001f45\u001f46\u001f47\u001f48\u001f49\u001f50\u001f51\u001f52\u001f53\u001f54\u001f55\u001f56\u001f57\u001f58\u001f59\u001f60\u001f61\u001f62\u001f63\u001f64\u001f65\u001f66\u001f67\u001f68\u001f69\u001f70\u001f71\u001f72\u001f73\u001f74\u001f75\u001f76\u001f77\u001f78\u001f79\u001f80\u001f81\u001f82\u001f83\u001f84\u001f85\u001f86\u001f87\u001f88\u001f89\u001f90\u001f91\u001f92\u001f93\u001f94\u001f95\u001f96\u001f97\u001f98\u001f99\u001f100\u001f101\u001f102\u001f103\u001f104\u001f105\u001f106\u001f107\u001f108\u001f109\u001f110\u001f111\u001f112\u001f113\u001f114\u001f115\u001f116\u001f117\u001f118\u001f119\u001f120\u001f121\u001f122\u001f123\u001f124\u001f125\u001f126\u001f127",
+"OFF\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f6 MS\u001f6 MS\u001f6 MS\u001f6 MS\u001f6 MS\u001f7 MS\u001f7 MS\u001f7 MS\u001f7 MS\u001f8 MS\u001f8 MS\u001f8 MS\u001f8 MS\u001f9 MS\u001f9 MS\u001f9 MS\u001f10 MS\u001f10 MS\u001f10 MS\u001f11 MS\u001f11 MS\u001f12 MS\u001f12 MS\u001f12 MS\u001f13 MS\u001f13 MS\u001f14 MS\u001f14 MS\u001f15 MS\u001f15 MS\u001f16 MS\u001f16 MS\u001f17 MS\u001f17 MS\u001f18 MS\u001f19 MS\u001f19 MS\u001f20 MS\u001f21 MS\u001f21 MS\u001f22 MS\u001f23 MS\u001f24 MS\u001f25 MS\u001f25 MS\u001f26 MS\u001f27 MS\u001f28 MS\u001f29 MS\u001f30 MS\u001f31 MS\u001f32 MS\u001f33 MS\u001f35 MS\u001f36 MS\u001f37 MS\u001f38 MS\u001f40 MS\u001f41 MS\u001f43 MS\u001f44 MS\u001f46 MS\u001f47 MS\u001f49 MS\u001f51 MS\u001f52 MS\u001f54 MS\u001f56 MS\u001f58 MS\u001f60 MS",
+"DOWN\u001fUP\u001fALTERNATE\u001fFRACTAL",
+"NOTE\u001fTRIAD\u001fSEVENTH\u001fPOWER",
+"FUZZ\u001fFOLD\u001fCRUSH",
+"0.1 MS\u001f0.1 MS\u001f0.1 MS\u001f0.1 MS\u001f0.1 MS\u001f0.1 MS\u001f0.1 MS\u001f0.2 MS\u001f0.2 MS\u001f0.2 MS\u001f0.2 MS\u001f0.2 MS\u001f0.2 MS\u001f0.2 MS\u001f0.2 MS\u001f0.3 MS\u001f0.3 MS\u001f0.3 MS\u001f0.3 MS\u001f0.3 MS\u001f0.3 MS\u001f0.4 MS\u001f0.4 MS\u001f0.4 MS\u001f0.4 MS\u001f0.5 MS\u001f0.5 MS\u001f0.5 MS\u001f0.6 MS\u001f0.6 MS\u001f0.6 MS\u001f0.7 MS\u001f0.7 MS\u001f0.8 MS\u001f0.8 MS\u001f0.9 MS\u001f0.9 MS\u001f1.0 MS\u001f1.1 MS\u001f1.1 MS\u001f1.2 MS\u001f1.3 MS\u001f1.4 MS\u001f1.4 MS\u001f1.5 MS\u001f1.6 MS\u001f1.7 MS\u001f1.9 MS\u001f2.0 MS\u001f2.1 MS\u001f2.2 MS\u001f2.4 MS\u001f2.5 MS\u001f2.7 MS\u001f2.9 MS\u001f3.1 MS\u001f3.2 MS\u001f3.5 MS\u001f3.7 MS\u001f3.9 MS\u001f4.2 MS\u001f4.4 MS\u001f4.7 MS\u001f5.0 MS\u001f5.3 MS\u001f5.7 MS\u001f6.0 MS\u001f6.4 MS\u001f6.8 MS\u001f7.3 MS\u001f7.8 MS\u001f8.2 MS\u001f8.8 MS\u001f9.3 MS\u001f9.9 MS\u001f11 MS\u001f11 MS\u001f12 MS\u001f13 MS\u001f14 MS\u001f14 MS\u001f15 MS\u001f16 MS\u001f17 MS\u001f19 MS\u001f20 MS\u001f21 MS\u001f22 MS\u001f24 MS\u001f25 MS\u001f27 MS\u001f29 MS\u001f30 MS\u001f32 MS\u001f34 MS\u001f37 MS\u001f39 MS\u001f42 MS\u001f44 MS\u001f47 MS\u001f50 MS",
+"20 MS\u001f21 MS\u001f22 MS\u001f22 MS\u001f23 MS\u001f24 MS\u001f25 MS\u001f26 MS\u001f27 MS\u001f28 MS\u001f30 MS\u001f31 MS\u001f32 MS\u001f33 MS\u001f35 MS\u001f36 MS\u001f37 MS\u001f39 MS\u001f40 MS\u001f42 MS\u001f44 MS\u001f45 MS\u001f47 MS\u001f49 MS\u001f51 MS\u001f53 MS\u001f55 MS\u001f58 MS\u001f60 MS\u001f62 MS\u001f65 MS\u001f67 MS\u001f70 MS\u001f73 MS\u001f76 MS\u001f79 MS\u001f82 MS\u001f85 MS\u001f88 MS\u001f92 MS\u001f96 MS\u001f99 MS\u001f103 MS\u001f108 MS\u001f112 MS\u001f116 MS\u001f121 MS\u001f126 MS\u001f131 MS\u001f136 MS\u001f141 MS\u001f147 MS\u001f153 MS\u001f159 MS\u001f165 MS\u001f172 MS\u001f179 MS\u001f186 MS\u001f193 MS\u001f201 MS\u001f209 MS\u001f217 MS\u001f226 MS\u001f235 MS\u001f245 MS\u001f254 MS\u001f264 MS\u001f275 MS\u001f286 MS\u001f297 MS\u001f309 MS\u001f322 MS\u001f334 MS\u001f348 MS\u001f362 MS\u001f376 MS\u001f391 MS\u001f407 MS\u001f423 MS\u001f440 MS\u001f457 MS\u001f476 MS\u001f495 MS\u001f514 MS\u001f535 MS\u001f556 MS\u001f578 MS\u001f601 MS\u001f625 MS\u001f650 MS\u001f676 MS\u001f703 MS\u001f731 MS\u001f761 MS\u001f791 MS\u001f822 MS\u001f855 MS\u001f889 MS\u001f925 MS\u001f962 MS\u001f1000 MS",
+"RECORD\u001fEUCLID\u001fWEIER\u001fTAKAGI\u001fCANTOR\u001fRIEMANN\u001fFBM\u001fMANDEL\u001fJULIA\u001fSHIP\u001fSINE\u001fTRI\u001fSAW\u001fSQUARE\u001fSTAIRS\u001fNOISE",
+"0\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16\u001f17\u001f18\u001f19\u001f20\u001f21\u001f22\u001f23\u001f24\u001f25\u001f26\u001f27\u001f28\u001f29\u001f30\u001f31",
+"INTERNAL\u001fSEND\u001fFOLLOW",
+"OFF\u001fIN\u001fIN + OUT",
+"OFF\u001f128\u001fSLOT",
+"OFF\u001f1\u001f2\u001f3\u001f4\u001f5\u001f6\u001f7\u001f8\u001f9\u001f10\u001f11\u001f12\u001f13\u001f14\u001f15\u001f16",
+"0.3 S\u001f0.4 S\u001f0.5 S\u001f0.6 S\u001f0.7 S\u001f0.8 S\u001f0.9 S\u001f1.0 S\u001f1.1 S\u001f1.2 S\u001f1.3 S\u001f1.4 S\u001f1.5 S\u001f1.6 S\u001f1.7 S\u001f1.8 S\u001f1.9 S\u001f2.0 S\u001f2.1 S\u001f2.2 S\u001f2.3 S\u001f2.4 S\u001f2.5 S\u001f2.6 S\u001f2.7 S\u001f2.8 S\u001f2.9 S\u001f3.0 S\u001f3.1 S\u001f3.2 S\u001f3.3 S\u001f3.4 S\u001f3.5 S\u001f3.6 S\u001f3.7 S\u001f3.8 S\u001f3.9 S\u001f4.0 S\u001f4.1 S\u001f4.2 S\u001f4.3 S\u001f4.4 S\u001f4.5 S\u001f4.6 S\u001f4.7 S\u001f4.8 S\u001f4.9 S\u001f5.0 S\u001f5.1 S\u001f5.2 S\u001f5.3 S\u001f5.4 S\u001f5.5 S\u001f5.6 S\u001f5.7 S\u001f5.8 S\u001f5.9 S\u001f6.0 S",
+"-50%\u001f-49%\u001f-48%\u001f-47%\u001f-46%\u001f-45%\u001f-44%\u001f-43%\u001f-42%\u001f-41%\u001f-40%\u001f-39%\u001f-38%\u001f-37%\u001f-36%\u001f-35%\u001f-34%\u001f-33%\u001f-32%\u001f-31%\u001f-30%\u001f-29%\u001f-28%\u001f-27%\u001f-26%\u001f-25%\u001f-24%\u001f-23%\u001f-22%\u001f-21%\u001f-20%\u001f-19%\u001f-18%\u001f-17%\u001f-16%\u001f-15%\u001f-14%\u001f-13%\u001f-12%\u001f-11%\u001f-10%\u001f-9%\u001f-8%\u001f-7%\u001f-6%\u001f-5%\u001f-4%\u001f-3%\u001f-2%\u001f-1%\u001f0%\u001f+1%\u001f+2%\u001f+3%\u001f+4%\u001f+5%\u001f+6%\u001f+7%\u001f+8%\u001f+9%\u001f+10%\u001f+11%\u001f+12%\u001f+13%\u001f+14%\u001f+15%\u001f+16%\u001f+17%\u001f+18%\u001f+19%\u001f+20%\u001f+21%\u001f+22%\u001f+23%\u001f+24%\u001f+25%\u001f+26%\u001f+27%\u001f+28%\u001f+29%\u001f+30%\u001f+31%\u001f+32%\u001f+33%\u001f+34%\u001f+35%\u001f+36%\u001f+37%\u001f+38%\u001f+39%\u001f+40%\u001f+41%\u001f+42%\u001f+43%\u001f+44%\u001f+45%\u001f+46%\u001f+47%\u001f+48%\u001f+49%\u001f+50%",
+"STEREO\u001fMONO\u001fMONO INV",
+"0"],
+"params":[
+{"id":0,"n":"ATTACK","pg":"ENV1","lo":0,"hi":127,"def":24,"sc":0,"t":0,"x":0},
+{"id":1,"n":"DECAY","pg":"ENV1","lo":0,"hi":127,"def":85,"sc":0,"t":0,"x":0},
+{"id":2,"n":"SUSTAIN","pg":"ENV1","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
+{"id":3,"n":"RELEASE","pg":"ENV1","lo":0,"hi":127,"def":82,"sc":0,"t":0,"x":0},
+{"id":4,"n":"CUTOFF","pg":"FX1","lo":0,"hi":127,"def":100,"sc":0,"t":2,"x":0},
+{"id":5,"n":"RESO","pg":"FX1","lo":0,"hi":100,"def":20,"sc":0,"t":1,"x":0},
+{"id":6,"n":"ATTACK","pg":"ENV3","lo":0,"hi":127,"def":24,"sc":0,"t":0,"x":0},
+{"id":7,"n":"DRIVE","pg":"FX1","lo":0,"hi":100,"def":10,"sc":0,"t":1,"x":0},
+{"id":8,"n":"TIME","pg":"FX2","lo":0,"hi":202,"def":60,"sc":0,"t":3,"x":0},
+{"id":9,"n":"REPEAT","pg":"FX2","lo":0,"hi":95,"def":35,"sc":0,"t":4,"x":0},
+{"id":10,"n":"MIX","pg":"FX2","lo":0,"hi":100,"def":20,"sc":0,"t":1,"x":0},
+{"id":11,"n":"RATE","pg":"LFO1","lo":0,"hi":200,"def":121,"sc":0,"t":5,"x":0},
+{"id":12,"n":"DECAY","pg":"ENV3","lo":0,"hi":127,"def":85,"sc":0,"t":0,"x":0},
+{"id":13,"n":"SUSTAIN","pg":"ENV3","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
+{"id":14,"n":"SYNC","pg":"LFO1","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":15,"n":"RATE","pg":"LFO1","lo":0,"hi":14,"def":7,"sc":0,"t":7,"x":0},
+{"id":16,"n":"RELEASE","pg":"ENV3","lo":0,"hi":127,"def":82,"sc":0,"t":0,"x":0},
+{"id":17,"n":"RATE","pg":"ARP","lo":2,"hi":10,"def":8,"sc":0,"t":8,"x":0},
+{"id":18,"n":"OCTAVES","pg":"ARP","lo":1,"hi":4,"def":2,"sc":0,"t":9,"x":0},
+{"id":19,"n":"GATE","pg":"ARP","lo":5,"hi":100,"def":60,"sc":0,"t":10,"x":0},
+{"id":20,"n":"STEPS","pg":"ARP","lo":2,"hi":32,"def":8,"sc":0,"t":11,"x":0},
+{"id":21,"n":"STEPS","pg":"SEQ","lo":2,"hi":32,"def":16,"sc":0,"t":11,"x":0},
+{"id":22,"n":"RATE","pg":"SEQ","lo":2,"hi":10,"def":8,"sc":0,"t":8,"x":0},
+{"id":23,"n":"RANGE","pg":"SEQ","lo":1,"hi":4,"def":2,"sc":0,"t":12,"x":0},
+{"id":24,"n":"DENSITY","pg":"SEQ","lo":0,"hi":100,"def":75,"sc":0,"t":1,"x":0},
+{"id":25,"n":"GATE","pg":"REC","lo":5,"hi":100,"def":50,"sc":0,"t":10,"x":0},
+{"id":26,"n":"KEYS","pg":"REC","lo":0,"hi":1,"def":0,"sc":0,"t":13,"x":0},
+{"id":27,"n":"SCALE","pg":"GLO1","lo":0,"hi":39,"def":1,"sc":0,"t":14,"x":0},
+{"id":28,"n":"ROOT","pg":"GLO1","lo":0,"hi":11,"def":0,"sc":0,"t":15,"x":0},
+{"id":29,"n":"TEMPO","pg":"GLO1","lo":30,"hi":300,"def":120,"sc":1,"t":16,"x":0},
+{"id":30,"n":"KEY LOCK","pg":"ARP","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":31,"n":"SWING","pg":"GLO2","lo":0,"hi":100,"def":0,"sc":1,"t":1,"x":0},
+{"id":32,"n":"SCALE","pg":"GLO1","lo":0,"hi":39,"def":1,"sc":1,"t":14,"x":0},
+{"id":33,"n":"THEME","pg":"GLO2","lo":0,"hi":4,"def":2,"sc":1,"t":17,"x":0},
+{"id":34,"n":"OCTAVE","pg":"HOME","lo":-3,"hi":3,"def":0,"sc":0,"t":18,"x":0},
+{"id":35,"n":"ARP","pg":"ARP","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":36,"n":"SEQ","pg":"SEQ","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":37,"n":"FILTER","pg":"FX1","lo":0,"hi":1,"def":1,"sc":0,"t":6,"x":0},
+{"id":38,"n":"DELAY","pg":"FX2","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":39,"n":"CHORUS","pg":"FX3","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":40,"n":"MATRIX","pg":"MATRIX","lo":0,"hi":1,"def":1,"sc":0,"t":6,"x":0},
+{"id":41,"n":"ENV2","pg":"ENV2","lo":0,"hi":1,"def":1,"sc":0,"t":6,"x":1},
+{"id":42,"n":"LFO1","pg":"LFO1","lo":0,"hi":1,"def":1,"sc":0,"t":6,"x":1},
+{"id":43,"n":"LFO2","pg":"LFO2","lo":0,"hi":1,"def":1,"sc":0,"t":6,"x":1},
+{"id":44,"n":"SCALE","pg":"GLO1","lo":0,"hi":1,"def":1,"sc":0,"t":6,"x":0},
+{"id":45,"n":"LATCH","pg":"ARP","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":46,"n":"LEVEL","pg":"HOME","lo":0,"hi":100,"def":80,"sc":0,"t":1,"x":0},
+{"id":47,"n":"PAN","pg":"HOME","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":48,"n":"GLIDE","pg":"HOME","lo":0,"hi":127,"def":0,"sc":0,"t":20,"x":0},
+{"id":49,"n":"PITCH","pg":"VOICE","lo":-24,"hi":24,"def":0,"sc":3,"t":21,"x":1},
+{"id":50,"n":"AMP","pg":"VOICE","lo":0,"hi":200,"def":100,"sc":3,"t":22,"x":1},
+{"id":51,"n":"WARP","pg":"VOICE","lo":-100,"hi":100,"def":0,"sc":3,"t":23,"x":1},
+{"id":52,"n":"ZOOM","pg":"OSC1","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":53,"n":"X","pg":"OSC1","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":54,"n":"Y","pg":"OSC1","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":55,"n":"DETAIL","pg":"OSC1","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":56,"n":"MORPH","pg":"OSC1","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":57,"n":"MORPH2","pg":"OSC1","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":58,"n":"EDGE","pg":"OSC1","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":59,"n":"FUNCTION","pg":"OSC1","lo":0,"hi":16,"def":0,"sc":2,"t":30,"x":1},
+{"id":60,"n":"ZOOM","pg":"LFO1","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":61,"n":"X","pg":"LFO1","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":62,"n":"Y","pg":"LFO1","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":63,"n":"DETAIL","pg":"LFO1","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":64,"n":"MORPH","pg":"LFO1","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":65,"n":"MORPH2","pg":"LFO1","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":66,"n":"EDGE","pg":"LFO1","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":67,"n":"FUNCTION","pg":"LFO1","lo":0,"hi":14,"def":0,"sc":2,"t":31,"x":1},
+{"id":68,"n":"ZOOM","pg":"LFO2","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":69,"n":"X","pg":"LFO2","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":70,"n":"Y","pg":"LFO2","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":71,"n":"DETAIL","pg":"LFO2","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":72,"n":"MORPH","pg":"LFO2","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":73,"n":"MORPH2","pg":"LFO2","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":74,"n":"EDGE","pg":"LFO2","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":75,"n":"FUNCTION","pg":"LFO2","lo":0,"hi":14,"def":0,"sc":2,"t":31,"x":1},
+{"id":76,"n":"ZOOM","pg":"ARP","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":77,"n":"X","pg":"ARP","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":78,"n":"Y","pg":"ARP","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":79,"n":"DETAIL","pg":"ARP","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":80,"n":"MORPH","pg":"ARP","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":81,"n":"MORPH2","pg":"ARP","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":82,"n":"EDGE","pg":"ARP","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":83,"n":"FUNCTION","pg":"ARP","lo":0,"hi":14,"def":0,"sc":2,"t":31,"x":1},
+{"id":84,"n":"ZOOM","pg":"SEQ","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":85,"n":"X","pg":"SEQ","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":86,"n":"Y","pg":"SEQ","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":87,"n":"DETAIL","pg":"SEQ","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":88,"n":"MORPH","pg":"SEQ","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":89,"n":"MORPH2","pg":"SEQ","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":90,"n":"EDGE","pg":"SEQ","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":91,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":14,"def":0,"sc":2,"t":31,"x":1},
+{"id":92,"n":"TYPE","pg":"FX1","lo":0,"hi":5,"def":0,"sc":0,"t":32,"x":0},
+{"id":93,"n":"SYNC","pg":"FX2","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":94,"n":"TIME","pg":"FX2","lo":3,"hi":10,"def":6,"sc":0,"t":33,"x":0},
+{"id":95,"n":"TYPE","pg":"FX3","lo":0,"hi":1,"def":0,"sc":0,"t":34,"x":0},
+{"id":96,"n":"RATE","pg":"FX3","lo":0,"hi":107,"def":30,"sc":0,"t":35,"x":0},
+{"id":97,"n":"DEPTH","pg":"FX3","lo":0,"hi":100,"def":40,"sc":0,"t":1,"x":0},
+{"id":98,"n":"MIX","pg":"FX3","lo":0,"hi":100,"def":30,"sc":0,"t":1,"x":0},
+{"id":99,"n":"ATTACK","pg":"ENV2","lo":0,"hi":127,"def":24,"sc":0,"t":0,"x":0},
+{"id":100,"n":"DECAY","pg":"ENV2","lo":0,"hi":127,"def":85,"sc":0,"t":0,"x":0},
+{"id":101,"n":"SUSTAIN","pg":"ENV2","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
+{"id":102,"n":"RELEASE","pg":"ENV2","lo":0,"hi":127,"def":82,"sc":0,"t":0,"x":0},
+{"id":103,"n":"RETRIG","pg":"LFO1","lo":0,"hi":2,"def":0,"sc":0,"t":36,"x":0},
+{"id":104,"n":"PHASE","pg":"LFO1","lo":0,"hi":71,"def":0,"sc":0,"t":37,"x":0},
+{"id":105,"n":"RATE","pg":"LFO2","lo":0,"hi":200,"def":109,"sc":0,"t":5,"x":0},
+{"id":106,"n":"SYNC","pg":"LFO2","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":107,"n":"RATE","pg":"LFO2","lo":0,"hi":14,"def":5,"sc":0,"t":7,"x":0},
+{"id":108,"n":"RETRIG","pg":"LFO2","lo":0,"hi":2,"def":0,"sc":0,"t":36,"x":0},
+{"id":109,"n":"PHASE","pg":"LFO2","lo":0,"hi":71,"def":0,"sc":0,"t":37,"x":0},
+{"id":110,"n":"DEPTH1","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":111,"n":"DEPTH2","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":112,"n":"DEPTH3","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":113,"n":"DEPTH4","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":114,"n":"DEPTH5","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":115,"n":"DEPTH6","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":116,"n":"DEPTH7","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":117,"n":"DEPTH8","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
+{"id":118,"n":"MODE","pg":"ARP","lo":0,"hi":7,"def":0,"sc":0,"t":39,"x":0},
+{"id":119,"n":"ZOOM","pg":"OSC2","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":120,"n":"X","pg":"OSC2","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":121,"n":"Y","pg":"OSC2","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":122,"n":"DETAIL","pg":"OSC2","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":123,"n":"MORPH","pg":"OSC2","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":124,"n":"MORPH2","pg":"OSC2","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":125,"n":"EDGE","pg":"OSC2","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":126,"n":"FUNCTION","pg":"OSC2","lo":0,"hi":16,"def":0,"sc":2,"t":30,"x":1},
+{"id":127,"n":"LEVEL","pg":"OSC2","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":128,"n":"MODE","pg":"OSC2","lo":0,"hi":3,"def":0,"sc":0,"t":40,"x":0},
+{"id":129,"n":"PITCH","pg":"OSC2","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":130,"n":"DETUNE","pg":"OSC2","lo":-50,"hi":50,"def":0,"sc":0,"t":42,"x":0},
+{"id":131,"n":"SOURCE","pg":"SEQ","lo":0,"hi":1,"def":0,"sc":0,"t":43,"x":1},
+{"id":132,"n":"ENGINE","pg":"HOME","lo":0,"hi":3,"def":0,"sc":0,"t":44,"x":1},
+{"id":133,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":0,"sc":0,"t":45,"x":0},
+{"id":134,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":16,"sc":0,"t":45,"x":0},
+{"id":135,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":32,"sc":0,"t":45,"x":0},
+{"id":136,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":48,"sc":0,"t":45,"x":0},
+{"id":137,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":64,"sc":0,"t":45,"x":0},
+{"id":138,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":80,"sc":0,"t":45,"x":0},
+{"id":139,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":96,"sc":0,"t":45,"x":0},
+{"id":140,"n":"X","pg":"SEQ","lo":0,"hi":127,"def":112,"sc":0,"t":45,"x":0},
+{"id":141,"n":"ROOT","pg":"GLO1","lo":0,"hi":11,"def":0,"sc":1,"t":15,"x":0},
+{"id":142,"n":"STRUM","pg":"ARP","lo":0,"hi":100,"def":0,"sc":0,"t":46,"x":0},
+{"id":143,"n":"STROKE","pg":"ARP","lo":0,"hi":3,"def":0,"sc":0,"t":47,"x":0},
+{"id":144,"n":"CHORD","pg":"ARP","lo":0,"hi":3,"def":0,"sc":0,"t":48,"x":0},
+{"id":145,"n":"RING","pg":"ARP","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":146,"n":"TYPE","pg":"FX4","lo":0,"hi":2,"def":0,"sc":0,"t":49,"x":0},
+{"id":147,"n":"AMOUNT","pg":"FX4","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":148,"n":"TONE","pg":"FX4","lo":0,"hi":100,"def":70,"sc":0,"t":1,"x":0},
+{"id":149,"n":"MIX","pg":"FX4","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":150,"n":"AMOUNT","pg":"FX5","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":151,"n":"ATTACK","pg":"FX5","lo":0,"hi":100,"def":41,"sc":0,"t":50,"x":0},
+{"id":152,"n":"RELEASE","pg":"FX5","lo":0,"hi":100,"def":51,"sc":0,"t":51,"x":0},
+{"id":153,"n":"MIX","pg":"FX5","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":154,"n":"TUNE","pg":"KICK","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":155,"n":"TUNE","pg":"SNARE","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":156,"n":"TUNE","pg":"CLAP","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":157,"n":"TUNE","pg":"C-HAT","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":158,"n":"TUNE","pg":"O-HAT","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":159,"n":"TUNE","pg":"TOM","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":160,"n":"TUNE","pg":"PERC","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":161,"n":"TUNE","pg":"FRACTAL","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":162,"n":"DECAY","pg":"KICK","lo":0,"hi":100,"def":50,"sc":0,"t":1,"x":0},
+{"id":163,"n":"DECAY","pg":"SNARE","lo":0,"hi":100,"def":40,"sc":0,"t":1,"x":0},
+{"id":164,"n":"DECAY","pg":"CLAP","lo":0,"hi":100,"def":40,"sc":0,"t":1,"x":0},
+{"id":165,"n":"DECAY","pg":"C-HAT","lo":0,"hi":100,"def":30,"sc":0,"t":1,"x":0},
+{"id":166,"n":"DECAY","pg":"O-HAT","lo":0,"hi":100,"def":40,"sc":0,"t":1,"x":0},
+{"id":167,"n":"DECAY","pg":"TOM","lo":0,"hi":100,"def":50,"sc":0,"t":1,"x":0},
+{"id":168,"n":"DECAY","pg":"PERC","lo":0,"hi":100,"def":40,"sc":0,"t":1,"x":0},
+{"id":169,"n":"DECAY","pg":"FRACTAL","lo":0,"hi":100,"def":40,"sc":0,"t":1,"x":0},
+{"id":170,"n":"TONE","pg":"KICK","lo":0,"hi":100,"def":40,"sc":0,"t":1,"x":0},
+{"id":171,"n":"TONE","pg":"SNARE","lo":0,"hi":100,"def":50,"sc":0,"t":1,"x":0},
+{"id":172,"n":"TONE","pg":"CLAP","lo":0,"hi":100,"def":50,"sc":0,"t":1,"x":0},
+{"id":173,"n":"TONE","pg":"C-HAT","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
+{"id":174,"n":"TONE","pg":"O-HAT","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
+{"id":175,"n":"TONE","pg":"TOM","lo":0,"hi":100,"def":30,"sc":0,"t":1,"x":0},
+{"id":176,"n":"TONE","pg":"PERC","lo":0,"hi":100,"def":30,"sc":0,"t":1,"x":0},
+{"id":177,"n":"TONE","pg":"FRACTAL","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
+{"id":178,"n":"LEVEL","pg":"KICK","lo":0,"hi":100,"def":90,"sc":0,"t":1,"x":0},
+{"id":179,"n":"LEVEL","pg":"SNARE","lo":0,"hi":100,"def":75,"sc":0,"t":1,"x":0},
+{"id":180,"n":"LEVEL","pg":"CLAP","lo":0,"hi":100,"def":70,"sc":0,"t":1,"x":0},
+{"id":181,"n":"LEVEL","pg":"C-HAT","lo":0,"hi":100,"def":55,"sc":0,"t":1,"x":0},
+{"id":182,"n":"LEVEL","pg":"O-HAT","lo":0,"hi":100,"def":50,"sc":0,"t":1,"x":0},
+{"id":183,"n":"LEVEL","pg":"TOM","lo":0,"hi":100,"def":70,"sc":0,"t":1,"x":0},
+{"id":184,"n":"LEVEL","pg":"PERC","lo":0,"hi":100,"def":55,"sc":0,"t":1,"x":0},
+{"id":185,"n":"LEVEL","pg":"FRACTAL","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
+{"id":186,"n":"PAN","pg":"KICK","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":187,"n":"PAN","pg":"SNARE","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":188,"n":"PAN","pg":"CLAP","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":189,"n":"PAN","pg":"C-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":190,"n":"PAN","pg":"O-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":191,"n":"PAN","pg":"TOM","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":192,"n":"PAN","pg":"PERC","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":193,"n":"PAN","pg":"FRACTAL","lo":-50,"hi":50,"def":0,"sc":0,"t":19,"x":0},
+{"id":194,"n":"DRIVE","pg":"KICK","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":195,"n":"DRIVE","pg":"SNARE","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":196,"n":"DRIVE","pg":"CLAP","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":197,"n":"DRIVE","pg":"C-HAT","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":198,"n":"DRIVE","pg":"O-HAT","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":199,"n":"DRIVE","pg":"TOM","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":200,"n":"DRIVE","pg":"PERC","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":201,"n":"DRIVE","pg":"FRACTAL","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":202,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":203,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":204,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":205,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":206,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":207,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":208,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":209,"n":"FUNCTION","pg":"SEQ","lo":0,"hi":15,"def":0,"sc":0,"t":52,"x":0},
+{"id":210,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":211,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":212,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":213,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":214,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":215,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":216,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":217,"n":"ZOOM","pg":"SEQ","lo":0,"hi":100,"def":50,"sc":0,"t":27,"x":0},
+{"id":218,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":219,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":220,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":221,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":222,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":223,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":224,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":225,"n":"ROTATE","pg":"SEQ","lo":0,"hi":31,"def":0,"sc":0,"t":53,"x":0},
+{"id":226,"n":"CLOCK","pg":"GLO5","lo":0,"hi":2,"def":0,"sc":1,"t":54,"x":0},
+{"id":227,"n":"CC","pg":"GLO5","lo":0,"hi":2,"def":1,"sc":1,"t":55,"x":0},
+{"id":228,"n":"PROGRAM","pg":"GLO5","lo":0,"hi":2,"def":1,"sc":1,"t":56,"x":0},
+{"id":229,"n":"DRUMS","pg":"GLO4","lo":0,"hi":16,"def":10,"sc":1,"t":57,"x":0},
+{"id":230,"n":"SEND","pg":"FX6","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":231,"n":"SIZE","pg":"FX6","lo":3,"hi":60,"def":20,"sc":1,"t":58,"x":0},
+{"id":232,"n":"TONE","pg":"FX6","lo":0,"hi":100,"def":50,"sc":1,"t":1,"x":0},
+{"id":233,"n":"SWEEP","pg":"KICK","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":234,"n":"SWEEP","pg":"SNARE","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":235,"n":"SWEEP","pg":"CLAP","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":236,"n":"SWEEP","pg":"C-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":237,"n":"SWEEP","pg":"O-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":238,"n":"SWEEP","pg":"TOM","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":239,"n":"SWEEP","pg":"PERC","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":240,"n":"SWEEP","pg":"FRACTAL","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":241,"n":"BEND","pg":"KICK","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":242,"n":"BEND","pg":"SNARE","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":243,"n":"BEND","pg":"CLAP","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":244,"n":"BEND","pg":"C-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":245,"n":"BEND","pg":"O-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":246,"n":"BEND","pg":"TOM","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":247,"n":"BEND","pg":"PERC","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":248,"n":"BEND","pg":"FRACTAL","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":249,"n":"SNAP","pg":"KICK","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":250,"n":"SNAP","pg":"SNARE","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":251,"n":"SNAP","pg":"CLAP","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":252,"n":"SNAP","pg":"C-HAT","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":253,"n":"SNAP","pg":"O-HAT","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":254,"n":"SNAP","pg":"TOM","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":255,"n":"SNAP","pg":"PERC","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":256,"n":"SNAP","pg":"FRACTAL","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":257,"n":"NOISE","pg":"KICK","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":258,"n":"NOISE","pg":"SNARE","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":259,"n":"NOISE","pg":"CLAP","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":260,"n":"NOISE","pg":"C-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":261,"n":"NOISE","pg":"O-HAT","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":262,"n":"NOISE","pg":"TOM","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":263,"n":"NOISE","pg":"PERC","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":264,"n":"NOISE","pg":"FRACTAL","lo":-50,"hi":50,"def":0,"sc":0,"t":59,"x":0},
+{"id":265,"n":"ATTACK","pg":"KICK","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":266,"n":"ATTACK","pg":"SNARE","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":267,"n":"ATTACK","pg":"CLAP","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":268,"n":"ATTACK","pg":"C-HAT","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":269,"n":"ATTACK","pg":"O-HAT","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":270,"n":"ATTACK","pg":"TOM","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":271,"n":"ATTACK","pg":"PERC","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":272,"n":"ATTACK","pg":"FRACTAL","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":273,"n":"VELO","pg":"KICK","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":274,"n":"VELO","pg":"SNARE","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":275,"n":"VELO","pg":"CLAP","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":276,"n":"VELO","pg":"C-HAT","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":277,"n":"VELO","pg":"O-HAT","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":278,"n":"VELO","pg":"TOM","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":279,"n":"VELO","pg":"PERC","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":280,"n":"VELO","pg":"FRACTAL","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":281,"n":"ZOOM","pg":"OSC3","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":282,"n":"X","pg":"OSC3","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":283,"n":"Y","pg":"OSC3","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":284,"n":"DETAIL","pg":"OSC3","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":285,"n":"MORPH","pg":"OSC3","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":286,"n":"MORPH2","pg":"OSC3","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":287,"n":"EDGE","pg":"OSC3","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":288,"n":"FUNCTION","pg":"OSC3","lo":0,"hi":16,"def":0,"sc":2,"t":30,"x":1},
+{"id":289,"n":"ZOOM","pg":"OSC4","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":290,"n":"X","pg":"OSC4","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":291,"n":"Y","pg":"OSC4","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":292,"n":"DETAIL","pg":"OSC4","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":293,"n":"MORPH","pg":"OSC4","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":294,"n":"MORPH2","pg":"OSC4","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":295,"n":"EDGE","pg":"OSC4","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":296,"n":"FUNCTION","pg":"OSC4","lo":0,"hi":16,"def":0,"sc":2,"t":30,"x":1},
+{"id":297,"n":"LEVEL","pg":"OSC1","lo":0,"hi":100,"def":100,"sc":0,"t":1,"x":0},
+{"id":298,"n":"PITCH","pg":"OSC1","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":299,"n":"DETUNE","pg":"OSC1","lo":-50,"hi":50,"def":0,"sc":0,"t":42,"x":0},
+{"id":300,"n":"LEVEL","pg":"OSC3","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":301,"n":"PITCH","pg":"OSC3","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":302,"n":"DETUNE","pg":"OSC3","lo":-50,"hi":50,"def":0,"sc":0,"t":42,"x":0},
+{"id":303,"n":"MODE","pg":"OSC3","lo":0,"hi":3,"def":0,"sc":0,"t":40,"x":0},
+{"id":304,"n":"LEVEL","pg":"OSC4","lo":0,"hi":100,"def":0,"sc":0,"t":1,"x":0},
+{"id":305,"n":"PITCH","pg":"OSC4","lo":-24,"hi":24,"def":0,"sc":0,"t":41,"x":0},
+{"id":306,"n":"DETUNE","pg":"OSC4","lo":-50,"hi":50,"def":0,"sc":0,"t":42,"x":0},
+{"id":307,"n":"MODE","pg":"OSC4","lo":0,"hi":3,"def":0,"sc":0,"t":40,"x":0},
+{"id":308,"n":"SPEAKER","pg":"GLO3","lo":0,"hi":2,"def":0,"sc":1,"t":60,"x":0},
+{"id":309,"n":"SLOT 1","pg":"GLO4","lo":0,"hi":16,"def":1,"sc":1,"t":57,"x":0},
+{"id":310,"n":"SLOT 2","pg":"GLO4","lo":0,"hi":16,"def":2,"sc":1,"t":57,"x":0},
+{"id":311,"n":"SLOT 3","pg":"GLO4","lo":0,"hi":16,"def":3,"sc":1,"t":57,"x":0},
+{"id":312,"n":"ZOOM","pg":"LFO3","lo":0,"hi":384,"def":0,"sc":2,"t":24,"x":1},
+{"id":313,"n":"X","pg":"LFO3","lo":-512,"hi":512,"def":0,"sc":2,"t":25,"x":1},
+{"id":314,"n":"Y","pg":"LFO3","lo":-256,"hi":256,"def":0,"sc":2,"t":26,"x":1},
+{"id":315,"n":"DETAIL","pg":"LFO3","lo":0,"hi":100,"def":60,"sc":2,"t":27,"x":1},
+{"id":316,"n":"MORPH","pg":"LFO3","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":317,"n":"RATE","pg":"LFO3","lo":0,"hi":200,"def":121,"sc":0,"t":5,"x":0},
+{"id":318,"n":"SYNC","pg":"LFO3","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
+{"id":319,"n":"RATE","pg":"LFO3","lo":0,"hi":14,"def":7,"sc":0,"t":7,"x":0},
+{"id":320,"n":"RETRIG","pg":"LFO3","lo":0,"hi":2,"def":0,"sc":0,"t":36,"x":0},
+{"id":321,"n":"MORPH2","pg":"LFO3","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
+{"id":322,"n":"EDGE","pg":"LFO3","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},
+{"id":323,"n":"FUNCTION","pg":"LFO3","lo":0,"hi":14,"def":0,"sc":2,"t":31,"x":1},
+{"id":324,"n":"WINDOW","pg":"OLD","lo":0,"hi":0,"def":0,"sc":2,"t":61,"x":1},
+{"id":325,"n":"PHASE","pg":"LFO3","lo":0,"hi":71,"def":0,"sc":0,"t":37,"x":0}],
+"funcs":[
+{"n":"WEIERSTRASS","s":"WEIER","re":0,"d2":0,"basic":0,"live":0,"zmin":0,"zmax":384,"lab":["","","",""],"m":["",""]},
+{"n":"TAKAGI","s":"TAKAGI","re":0,"d2":0,"basic":0,"live":0,"zmin":0,"zmax":256,"lab":["","","",""],"m":["",""]},
+{"n":"CANTOR","s":"CANTOR","re":0,"d2":0,"basic":0,"live":0,"zmin":0,"zmax":192,"lab":["","","",""],"m":["",""]},
+{"n":"RIEMANN","s":"RIEMANN","re":0,"d2":0,"basic":0,"live":0,"zmin":0,"zmax":256,"lab":["","","",""],"m":["",""]},
+{"n":"FBM","s":"FBM","re":0,"d2":0,"basic":0,"live":0,"zmin":0,"zmax":320,"lab":["","","",""],"m":["",""]},
+{"n":"MANDELBROT","s":"MANDEL","re":-0.75,"d2":1,"basic":0,"live":0,"zmin":0,"zmax":192,"lab":["","","",""],"m":["",""]},
+{"n":"JULIA","s":"JULIA","re":0,"d2":1,"basic":0,"live":0,"zmin":0,"zmax":192,"lab":["","","",""],"m":["",""]},
+{"n":"BURNING SHIP","s":"SHIP","re":-0.5,"d2":1,"basic":0,"live":0,"zmin":0,"zmax":192,"lab":["","","",""],"m":["",""]},
+{"n":"SINE","s":"SINE","re":0,"d2":0,"basic":1,"live":0,"zmin":-48,"zmax":96,"lab":["","","",""],"m":["BEND","FOLD"]},
+{"n":"TRIANGLE","s":"TRI","re":0,"d2":0,"basic":1,"live":0,"zmin":-48,"zmax":96,"lab":["","","",""],"m":["SKEW","FOLD"]},
+{"n":"SAW","s":"SAW","re":0,"d2":0,"basic":1,"live":0,"zmin":-48,"zmax":96,"lab":["","","",""],"m":["SYNC","FOLD"]},
+{"n":"SQUARE","s":"SQUARE","re":0,"d2":0,"basic":1,"live":0,"zmin":-48,"zmax":96,"lab":["","","",""],"m":["PWM","FOLD"]},
+{"n":"STAIRS","s":"STAIRS","re":0,"d2":0,"basic":1,"live":0,"zmin":-48,"zmax":96,"lab":["","","",""],"m":["STEPS","FOLD"]},
+{"n":"NOISE","s":"NOISE","re":0,"d2":0,"basic":1,"live":0,"zmin":-48,"zmax":96,"lab":["","","",""],"m":["RATE","SEED"]},
+{"n":"ETCHSKETCH","s":"SKETCH","re":0,"d2":0,"basic":1,"live":0,"zmin":0,"zmax":0,"lab":["PEN X","PEN Y","SMOOTH","SHAKE"],"m":["RANDOM","RESET"]},
+{"n":"STRING","s":"STRING","re":0,"d2":0,"basic":0,"live":1,"zmin":0,"zmax":0,"lab":["-","POSITION","DRIVE","PLUCK"],"m":["DECAY","DAMP"]},
+{"n":"CHAOS","s":"CHAOS","re":0,"d2":0,"basic":0,"live":1,"zmin":0,"zmax":0,"lab":["-","SEED","DRIVE","TEXTURE"],"m":["CHAOS","SHAPE"]}],
+"nwin":15,"chaos":16,"sketch":14,"edges":["FOLD","CLIP","WRAP"],"zoomPerOct":16,"morphMax":1000,"detailMax":100,
+"views":[{"v":0,"pw":0,"n":"OSC1","kind":"osc"},{"v":1,"pw":1,"n":"LFO1","kind":"lfo"},{"v":2,"pw":2,"n":"LFO2","kind":"lfo"},{"v":3,"pw":3,"n":"ARP","kind":"arp"},{"v":4,"pw":4,"n":"SEQ","kind":"seq"},{"v":5,"pw":5,"n":"OSC2","kind":"osc"},{"v":6,"pw":6,"n":"OSC3","kind":"osc"},{"v":7,"pw":7,"n":"OSC4","kind":"osc"},{"v":8,"pw":8,"n":"LFO3","kind":"lfo"}],
+"sources":[[0,"OFF"],[8,"VEL"],[9,"KEY"],[10,"PRESS"],[1,"ENV1"],[2,"ENV2"],[15,"ENV3"],[3,"LFO1"],[4,"LFO2"],[13,"LFO3"],[12,"WHEEL"],[11,"RAND"],[5,"ARP"],[6,"SEQ1"],[7,"SEQ2"]],
+"tracks":["KICK","SNARE","CLAP","C-HAT","O-HAT","TOM","PERC","FRACTAL"],"omodes":["MIX","RING","PM","FEED"],"osc":[[297,298,299,-1,0],[127,129,130,128,5],[300,301,302,303,6],[304,305,306,307,7]],
+"dests":[[[49,"VOICE:PITCH"],[50,"VOICE:AMP"],[51,"VOICE:WARP"],[52,"OSC1:ZOOM"],[53,"OSC1:X"],[54,"OSC1:Y"],[55,"OSC1:DETAIL"],[56,"OSC1:MORPH"],[57,"OSC1:MORPH2"],[58,"OSC1:EDGE"],[59,"OSC1:FUNCTION"],[297,"OSC1:LEVEL"],[298,"OSC1:PITCH"],[119,"OSC2:ZOOM"],[120,"OSC2:X"],[121,"OSC2:Y"],[122,"OSC2:DETAIL"],[123,"OSC2:MORPH"],[124,"OSC2:MORPH2"],[125,"OSC2:EDGE"],[126,"OSC2:FUNCTION"],[127,"OSC2:LEVEL"],[129,"OSC2:PITCH"],[281,"OSC3:ZOOM"],[282,"OSC3:X"],[283,"OSC3:Y"],[284,"OSC3:DETAIL"],[285,"OSC3:MORPH"],[286,"OSC3:MORPH2"],[287,"OSC3:EDGE"],[288,"OSC3:FUNCTION"],[300,"OSC3:LEVEL"],[301,"OSC3:PITCH"],[289,"OSC4:ZOOM"],[290,"OSC4:X"],[291,"OSC4:Y"],[292,"OSC4:DETAIL"],[293,"OSC4:MORPH"],[294,"OSC4:MORPH2"],[295,"OSC4:EDGE"],[296,"OSC4:FUNCTION"],[304,"OSC4:LEVEL"],[305,"OSC4:PITCH"],[11,"LFO1:RATE"],[60,"LFO1:ZOOM"],[61,"LFO1:X"],[62,"LFO1:Y"],[63,"LFO1:DETAIL"],[64,"LFO1:MORPH"],[65,"LFO1:MORPH2"],[66,"LFO1:EDGE"],[67,"LFO1:FUNCTION"],[104,"LFO1:PHASE"],[68,"LFO2:ZOOM"],[69,"LFO2:X"],[70,"LFO2:Y"],[71,"LFO2:DETAIL"],[72,"LFO2:MORPH"],[73,"LFO2:MORPH2"],[74,"LFO2:EDGE"],[75,"LFO2:FUNCTION"],[105,"LFO2:RATE"],[109,"LFO2:PHASE"],[312,"LFO3:ZOOM"],[313,"LFO3:X"],[314,"LFO3:Y"],[315,"LFO3:DETAIL"],[316,"LFO3:MORPH"],[317,"LFO3:RATE"],[321,"LFO3:MORPH2"],[322,"LFO3:EDGE"],[323,"LFO3:FUNCTION"],[325,"LFO3:PHASE"],[17,"ARP:RATE"],[19,"ARP:GATE"],[20,"ARP:STEPS"],[76,"ARP:ZOOM"],[77,"ARP:X"],[78,"ARP:Y"],[79,"ARP:DETAIL"],[80,"ARP:MORPH"],[81,"ARP:MORPH2"],[82,"ARP:EDGE"],[83,"ARP:FUNCTION"],[21,"SEQ:STEPS"],[22,"SEQ:RATE"],[23,"SEQ:RANGE"],[24,"SEQ:DENSITY"],[84,"SEQ:ZOOM"],[85,"SEQ:X"],[86,"SEQ:Y"],[87,"SEQ:DETAIL"],[88,"SEQ:MORPH"],[89,"SEQ:MORPH2"],[90,"SEQ:EDGE"],[91,"SEQ:FUNCTION"],[25,"REC:GATE"],[4,"FX1:CUTOFF"],[5,"FX1:RESO"],[7,"FX1:DRIVE"],[92,"FX1:TYPE"],[8,"FX2:TIME"],[9,"FX2:REPEAT"],[10,"FX2:MIX"],[96,"FX3:RATE"],[97,"FX3:DEPTH"],[98,"FX3:MIX"],[0,"ENV1:ATTACK"],[1,"ENV1:DECAY"],[2,"ENV1:SUSTAIN"],[3,"ENV1:RELEASE"],[99,"ENV2:ATTACK"],[100,"ENV2:DECAY"],[101,"ENV2:SUSTAIN"],[102,"ENV2:RELEASE"],[46,"HOME:LEVEL"],[47,"HOME:PAN"],[48,"HOME:GLIDE"],[27,"GLO1:SCALE"],[28,"GLO1:ROOT"],[110,"M1:DEPTH"],[111,"M2:DEPTH"],[112,"M3:DEPTH"],[113,"M4:DEPTH"],[114,"M5:DEPTH"],[115,"M6:DEPTH"],[116,"M7:DEPTH"],[117,"M8:DEPTH"]],[[49,"VOICE:PITCH"],[50,"VOICE:AMP"],[154,"KICK:TUNE"],[162,"KICK:DECAY"],[170,"KICK:TONE"],[178,"KICK:LEVEL"],[155,"SNARE:TUNE"],[163,"SNARE:DECAY"],[171,"SNARE:TONE"],[179,"SNARE:LEVEL"],[156,"CLAP:TUNE"],[164,"CLAP:DECAY"],[172,"CLAP:TONE"],[180,"CLAP:LEVEL"],[157,"C-HAT:TUNE"],[165,"C-HAT:DECAY"],[173,"C-HAT:TONE"],[181,"C-HAT:LEVEL"],[158,"O-HAT:TUNE"],[166,"O-HAT:DECAY"],[174,"O-HAT:TONE"],[182,"O-HAT:LEVEL"],[159,"TOM:TUNE"],[167,"TOM:DECAY"],[175,"TOM:TONE"],[183,"TOM:LEVEL"],[160,"PERC:TUNE"],[168,"PERC:DECAY"],[176,"PERC:TONE"],[184,"PERC:LEVEL"],[161,"FRACTAL:TUNE"],[169,"FRACTAL:DECAY"],[177,"FRACTAL:TONE"],[185,"FRACTAL:LEVEL"],[11,"LFO1:RATE"],[60,"LFO1:ZOOM"],[61,"LFO1:X"],[62,"LFO1:Y"],[63,"LFO1:DETAIL"],[64,"LFO1:MORPH"],[65,"LFO1:MORPH2"],[66,"LFO1:EDGE"],[67,"LFO1:FUNCTION"],[104,"LFO1:PHASE"],[68,"LFO2:ZOOM"],[69,"LFO2:X"],[70,"LFO2:Y"],[71,"LFO2:DETAIL"],[72,"LFO2:MORPH"],[73,"LFO2:MORPH2"],[74,"LFO2:EDGE"],[75,"LFO2:FUNCTION"],[105,"LFO2:RATE"],[109,"LFO2:PHASE"],[312,"LFO3:ZOOM"],[313,"LFO3:X"],[314,"LFO3:Y"],[315,"LFO3:DETAIL"],[316,"LFO3:MORPH"],[317,"LFO3:RATE"],[321,"LFO3:MORPH2"],[322,"LFO3:EDGE"],[323,"LFO3:FUNCTION"],[325,"LFO3:PHASE"],[4,"FX1:CUTOFF"],[5,"FX1:RESO"],[7,"FX1:DRIVE"],[92,"FX1:TYPE"],[8,"FX2:TIME"],[9,"FX2:REPEAT"],[10,"FX2:MIX"],[96,"FX3:RATE"],[97,"FX3:DEPTH"],[98,"FX3:MIX"],[46,"HOME:LEVEL"],[47,"HOME:PAN"],[48,"HOME:GLIDE"],[27,"GLO1:SCALE"],[28,"GLO1:ROOT"],[110,"M1:DEPTH"],[111,"M2:DEPTH"],[112,"M3:DEPTH"],[113,"M4:DEPTH"],[114,"M5:DEPTH"],[115,"M6:DEPTH"],[116,"M7:DEPTH"],[117,"M8:DEPTH"]]],
+"sections":[[
+{"t":"HOME1","s":"MAIN","sw":-1,"items":[{"k":"p","a":46,"b":0},{"k":"p","a":47,"b":0},{"k":"p","a":34,"b":0},{"k":"p","a":48,"b":0}],"g":0},
+{"t":"HOME2","s":"LEVELS","sw":-1,"items":[{"k":"p","a":297,"b":0},{"k":"p","a":127,"b":0},{"k":"p","a":300,"b":0},{"k":"p","a":304,"b":0}],"g":0},
+{"t":"HOME3","s":"TUNING","sw":-1,"items":[{"k":"oscs","a":0,"b":0}],"g":0},
+{"t":"ARP","s":"ARP","sw":35,"items":[{"k":"win","a":3,"b":3}],"g":0},
+{"t":"ARP","s":"SETTINGS","sw":35,"items":[{"k":"p","a":17,"b":0},{"k":"p","a":19,"b":0},{"k":"p","a":20,"b":0},{"k":"p","a":118,"b":0}],"g":0},
+{"t":"ARP","s":"STRUM","sw":-1,"items":[{"k":"p","a":142,"b":0},{"k":"p","a":143,"b":0},{"k":"p","a":144,"b":0},{"k":"p","a":145,"b":0}],"g":0},
+{"t":"SEQ","s":"SEQ","sw":-1,"items":[{"k":"win","a":4,"b":4}],"g":0},
+{"t":"SEQ","s":"SETTINGS","sw":-1,"items":[{"k":"p","a":21,"b":0},{"k":"p","a":22,"b":0},{"k":"p","a":23,"b":0},{"k":"p","a":24,"b":0}],"g":0},
+{"t":"REC","s":"RECORD","sw":-1,"items":[{"k":"steps","a":0,"b":0},{"k":"p","a":25,"b":0},{"k":"p","a":26,"b":0}],"g":0},
+{"t":"FX1","s":"FILTER","sw":37,"items":[{"k":"p","a":4,"b":0},{"k":"p","a":5,"b":0},{"k":"p","a":7,"b":0},{"k":"p","a":92,"b":0}],"g":0},
+{"t":"FX2","s":"DELAY","sw":38,"items":[{"k":"p","a":8,"b":-94},{"k":"p","a":94,"b":94},{"k":"p","a":9,"b":0},{"k":"p","a":10,"b":0},{"k":"p","a":93,"b":0}],"g":0},
+{"t":"FX3","s":"CHORUS","sw":39,"items":[{"k":"p","a":95,"b":0},{"k":"p","a":96,"b":0},{"k":"p","a":97,"b":0},{"k":"p","a":98,"b":0}],"g":0},
+{"t":"FX4","s":"DIST","sw":-1,"items":[{"k":"p","a":146,"b":0},{"k":"p","a":147,"b":0},{"k":"p","a":148,"b":0},{"k":"p","a":149,"b":0}],"g":0},
+{"t":"FX5","s":"COMP","sw":-1,"items":[{"k":"p","a":150,"b":0},{"k":"p","a":151,"b":0},{"k":"p","a":152,"b":0},{"k":"p","a":153,"b":0}],"g":0},
+{"t":"FX6","s":"REVERB","sw":-1,"items":[{"k":"p","a":230,"b":0},{"k":"p","a":231,"b":0},{"k":"p","a":232,"b":0}],"g":0},
+{"t":"OSC1","s":"FUNCTION","sw":-1,"items":[{"k":"win","a":0,"b":0}],"g":0},
+{"t":"OSC2","s":"FUNCTION","sw":-1,"items":[{"k":"win","a":5,"b":5}],"g":0},
+{"t":"OSC3","s":"FUNCTION","sw":-1,"items":[{"k":"win","a":6,"b":6}],"g":0},
+{"t":"OSC4","s":"FUNCTION","sw":-1,"items":[{"k":"win","a":7,"b":7}],"g":0},
+{"t":"ENV1","s":"AMP","sw":-1,"items":[{"k":"p","a":0,"b":0},{"k":"p","a":1,"b":0},{"k":"p","a":2,"b":0},{"k":"p","a":3,"b":0}],"g":0},
+{"t":"ENV2","s":"MOD","sw":-1,"items":[{"k":"p","a":99,"b":0},{"k":"p","a":100,"b":0},{"k":"p","a":101,"b":0},{"k":"p","a":102,"b":0}],"g":0},
+{"t":"ENV3","s":"MOD","sw":-1,"items":[{"k":"p","a":6,"b":0},{"k":"p","a":12,"b":0},{"k":"p","a":13,"b":0},{"k":"p","a":16,"b":0}],"g":0},
+{"t":"LFO1","s":"LFO1","sw":-1,"items":[{"k":"win","a":1,"b":1}],"g":0},
+{"t":"LFO1","s":"SETTINGS","sw":-1,"items":[{"k":"p","a":11,"b":-15},{"k":"p","a":15,"b":15},{"k":"p","a":14,"b":0},{"k":"p","a":103,"b":0},{"k":"p","a":104,"b":0}],"g":0},
+{"t":"LFO2","s":"LFO2","sw":-1,"items":[{"k":"win","a":2,"b":2}],"g":0},
+{"t":"LFO2","s":"SETTINGS","sw":-1,"items":[{"k":"p","a":105,"b":-107},{"k":"p","a":107,"b":107},{"k":"p","a":106,"b":0},{"k":"p","a":108,"b":0},{"k":"p","a":109,"b":0}],"g":0},
+{"t":"LFO3","s":"LFO3","sw":-1,"items":[{"k":"win","a":8,"b":8}],"g":0},
+{"t":"LFO3","s":"SETTINGS","sw":-1,"items":[{"k":"p","a":317,"b":-319},{"k":"p","a":319,"b":319},{"k":"p","a":318,"b":0},{"k":"p","a":320,"b":0},{"k":"p","a":325,"b":0}],"g":0},
+{"t":"MATRIX","s":"MODULATION","sw":40,"items":[{"k":"mtx","a":0,"b":0}],"g":0},
+{"t":"GLO1","s":"GLOBAL","sw":44,"items":[{"k":"p","a":32,"b":0},{"k":"p","a":141,"b":0},{"k":"p","a":29,"b":0},{"k":"p","a":31,"b":0}],"g":1},
+{"t":"GLO3","s":"COLOURS","sw":-1,"items":[{"k":"p","a":308,"b":0}],"g":1},
+{"t":"GLO4","s":"MIDI","sw":-1,"items":[{"k":"p","a":309,"b":0},{"k":"p","a":310,"b":0},{"k":"p","a":311,"b":0},{"k":"p","a":229,"b":0}],"g":1},
+{"t":"GLO5","s":"SYNC","sw":-1,"items":[{"k":"p","a":226,"b":0},{"k":"p","a":227,"b":0},{"k":"p","a":228,"b":0}],"g":1},
+{"t":"MORE","s":"","sw":-1,"items":[{"k":"p","a":18,"b":0},{"k":"p","a":30,"b":0},{"k":"p","a":36,"b":0},{"k":"p","a":45,"b":0}],"g":0}],
+[
+{"t":"HOME1","s":"MAIN","sw":-1,"items":[{"k":"p","a":46,"b":0},{"k":"p","a":47,"b":0},{"k":"p","a":34,"b":0},{"k":"p","a":48,"b":0}],"g":0},
+{"t":"SEQ","s":"SEQUENCE","sw":-1,"items":[{"k":"p","a":21,"b":0},{"k":"p","a":22,"b":0},{"k":"p","a":24,"b":0},{"k":"p","a":31,"b":0}],"g":0},
+{"t":"SEQ","s":"DRUM","sw":-1,"items":[{"k":"tracks","a":202,"b":0},{"k":"tracks","a":210,"b":0},{"k":"tracks","a":133,"b":0},{"k":"tracks","a":218,"b":0}],"g":0},
+{"t":"REC","s":"RECORD","sw":-1,"items":[{"k":"grid","a":0,"b":0}],"g":0},
+{"t":"FX1","s":"FILTER","sw":37,"items":[{"k":"p","a":4,"b":0},{"k":"p","a":5,"b":0},{"k":"p","a":7,"b":0},{"k":"p","a":92,"b":0}],"g":0},
+{"t":"FX2","s":"DELAY","sw":38,"items":[{"k":"p","a":8,"b":-94},{"k":"p","a":94,"b":94},{"k":"p","a":9,"b":0},{"k":"p","a":10,"b":0},{"k":"p","a":93,"b":0}],"g":0},
+{"t":"FX3","s":"CHORUS","sw":39,"items":[{"k":"p","a":95,"b":0},{"k":"p","a":96,"b":0},{"k":"p","a":97,"b":0},{"k":"p","a":98,"b":0}],"g":0},
+{"t":"FX4","s":"DIST","sw":-1,"items":[{"k":"p","a":146,"b":0},{"k":"p","a":147,"b":0},{"k":"p","a":148,"b":0},{"k":"p","a":149,"b":0}],"g":0},
+{"t":"FX5","s":"COMP","sw":-1,"items":[{"k":"p","a":150,"b":0},{"k":"p","a":151,"b":0},{"k":"p","a":152,"b":0},{"k":"p","a":153,"b":0}],"g":0},
+{"t":"FX6","s":"REVERB","sw":-1,"items":[{"k":"p","a":230,"b":0},{"k":"p","a":231,"b":0},{"k":"p","a":232,"b":0}],"g":0},
+{"t":"EDIT1","s":"KIT","sw":-1,"items":[{"k":"tracks","a":154,"b":0},{"k":"tracks","a":162,"b":0},{"k":"tracks","a":170,"b":0}],"g":0},
+{"t":"EDIT2","s":"MIX","sw":-1,"items":[{"k":"tracks","a":178,"b":0},{"k":"tracks","a":186,"b":0},{"k":"tracks","a":194,"b":0}],"g":0},
+{"t":"EDIT3","s":"SHAPE","sw":-1,"items":[{"k":"tracks","a":233,"b":0},{"k":"tracks","a":241,"b":0},{"k":"tracks","a":249,"b":0}],"g":0},
+{"t":"EDIT4","s":"COLOR","sw":-1,"items":[{"k":"tracks","a":257,"b":0},{"k":"tracks","a":265,"b":0},{"k":"tracks","a":273,"b":0}],"g":0},
+{"t":"LFO1","s":"LFO1","sw":-1,"items":[{"k":"win","a":1,"b":1}],"g":0},
+{"t":"LFO1","s":"SETTINGS","sw":-1,"items":[{"k":"p","a":11,"b":-15},{"k":"p","a":15,"b":15},{"k":"p","a":14,"b":0},{"k":"p","a":103,"b":0},{"k":"p","a":104,"b":0}],"g":0},
+{"t":"LFO2","s":"LFO2","sw":-1,"items":[{"k":"win","a":2,"b":2}],"g":0},
+{"t":"LFO2","s":"SETTINGS","sw":-1,"items":[{"k":"p","a":105,"b":-107},{"k":"p","a":107,"b":107},{"k":"p","a":106,"b":0},{"k":"p","a":108,"b":0},{"k":"p","a":109,"b":0}],"g":0},
+{"t":"LFO3","s":"LFO3","sw":-1,"items":[{"k":"win","a":8,"b":8}],"g":0},
+{"t":"LFO3","s":"SETTINGS","sw":-1,"items":[{"k":"p","a":317,"b":-319},{"k":"p","a":319,"b":319},{"k":"p","a":318,"b":0},{"k":"p","a":320,"b":0},{"k":"p","a":325,"b":0}],"g":0},
+{"t":"MATRIX","s":"MODULATION","sw":40,"items":[{"k":"mtx","a":0,"b":0}],"g":0},
+{"t":"GLO1","s":"GLOBAL","sw":44,"items":[{"k":"p","a":32,"b":0},{"k":"p","a":141,"b":0},{"k":"p","a":29,"b":0}],"g":1},
+{"t":"GLO3","s":"COLOURS","sw":-1,"items":[{"k":"p","a":308,"b":0}],"g":1},
+{"t":"GLO4","s":"MIDI","sw":-1,"items":[{"k":"p","a":309,"b":0},{"k":"p","a":310,"b":0},{"k":"p","a":311,"b":0},{"k":"p","a":229,"b":0}],"g":1},
+{"t":"GLO5","s":"SYNC","sw":-1,"items":[{"k":"p","a":226,"b":0},{"k":"p","a":227,"b":0},{"k":"p","a":228,"b":0}],"g":1},
+{"t":"MORE","s":"","sw":-1,"items":[{"k":"p","a":27,"b":0},{"k":"p","a":28,"b":0}],"g":0}]]
+};
+if (typeof module !== "undefined") module.exports = FRACTAL_DATA;
+</script>
+<script>
+/* web/editor/fractal.js */
+/* SPDX-License-Identifier: MPL-2.0 */
+/* FractalScope's SysEx (docs/PLAN-V2.md Appendix P) and its stored preset, for the web editor and for node (the host
+ * harness's check, host/sysex_check.js). Frames: F0 7D 46 52 cmd body sum F7, sum = the body's bytes added & 7F;
+ * numbers in 7-bit bytes, the lowest first; a preset's bytes packed 7 to 8 (each group's first byte: their top bits).
+ * Needs FRACTAL_DATA (fractal_data.js, made by the harness from the firmware's own tables). */
+(function (root) {
+  "use strict";
+  const D = typeof FRACTAL_DATA !== "undefined" ? FRACTAL_DATA : require("./fractal_data.js");
+  const H = [0x7d, 0x46, 0x52];
+  const C = {HELLO: 0x01, INFO: 0x02, GET: 0x10, BULK: 0x11, GLOBALS_GET: 0x12, NAMES_GET: 0x13, DUMP: 0x20,
+             GLOBALS: 0x22, NAMES: 0x23, SET: 0x30, VIEW: 0x31, ROW: 0x32, NAME: 0x33, STEPS: 0x34, FUNC: 0x35, TRANSPORT: 0x36,
+             NOTE: 0x37, RANDOMIZE: 0x38, LOAD: 0x40,
+             STORE: 0x41, ACK: 0x50, END: 0x51};
+  const ERR = ["OK", "BAD FRAME", "WRONG ENGINE", "NEWER FIRMWARE'S", "BUSY", "FLASH FAILED", "OUT OF RANGE"];
+  const ALL = 0x7f;
+  const PART = D.presetSize / 2;
+
+  function pack7(b) {
+    const o = [];
+    for (let i = 0; i < b.length; i += 7) {
+      const m = Math.min(7, b.length - i);
+      let hi = 0;
+      for (let j = 0; j < m; j++) hi |= (b[i + j] >> 7) << j;
+      o.push(hi);
+      for (let j = 0; j < m; j++) o.push(b[i + j] & 0x7f);
+    }
+    return o;
+  }
+  function packedLen(n) { return n + Math.ceil(n / 7); }
+  function unpack7(p, n) {
+    if (p.length !== packedLen(n)) return null;
+    const o = new Uint8Array(n);
+    let k = 0;
+    for (let i = 0; i < n; i += 7) {
+      const m = Math.min(7, n - i), hi = p[k++];
+      for (let j = 0; j < m; j++) o[i + j] = p[k++] | ((hi >> j) & 1) << 7;
+    }
+    return o;
+  }
+  function frame(cmd, body) {
+    let sum = 0;
+    const b = body.map((x) => x & 0x7f);
+    for (const x of b) sum += x;
+    return new Uint8Array([0xf0, ...H, cmd, ...b, sum & 0x7f, 0xf7]);
+  }
+  const i14 = (v) => [v & 127, (v >> 7) & 127];
+  const v21 = (v) => { v &= 0xffff; return [v & 127, (v >> 7) & 127, v >> 14]; };
+
+  /* a frame in (F0 .. F7): {cmd, body} or null (not FractalScope's, or a bad sum) */
+  function parse(f) {
+    if (f.length < 7 || f[0] !== 0xf0 || f[f.length - 1] !== 0xf7 || f[1] !== H[0] || f[2] !== H[1] || f[3] !== H[2])
+      return null;
+    const body = f.slice(5, f.length - 2);
+    let sum = 0;
+    for (const x of body) sum += x;
+    if ((sum & 0x7f) !== f[f.length - 2]) return null;
+    const cmd = f[4], m = {cmd, body};
+    if (cmd === C.INFO) {
+      m.proto = body[0];
+      m.preVersion = body[1] | body[2] << 7;
+      m.nparam = body[3] | body[4] << 7;
+      m.presetSize = body[5] | body[6] << 7;
+      m.nslots = body[7];
+      m.npresets = body[8];
+      m.edSlot = body[9];
+      m.slots = [];
+      for (let s = 0; s < m.nslots; s++)
+        m.slots.push({engine: body[10 + 3 * s], preset: body[11 + 3 * s], dirty: body[12 + 3 * s]});
+      const pm = body[10 + 3 * m.nslots];  /* (Appendix Q) the sequences playing, a bit a slot */
+      m.slots.forEach((x, s) => { x.playing = pm !== undefined && !!(pm >> s & 1); });
+    } else if (cmd === C.DUMP) {
+      m.slot = body[0];
+      m.n = body[1];
+      m.part = body[2];
+      m.parts = body[3];
+      m.bytes = unpack7(body.slice(4), PART);
+    } else if (cmd === C.ACK) {
+      m.of = body[0];
+      m.status = body[1];
+      m.slot = body[2];
+      m.n = body[3];
+      m.error = ERR[body[1]] || "ERROR " + body[1];
+    } else if (cmd === C.END) {
+      m.count = body[0] | body[1] << 7;
+    } else if (cmd === C.NAMES) {
+      m.slot = body[0];
+      m.names = [];
+      for (let n = 0; n < D.npresets; n++)
+        m.names.push(String.fromCharCode(...body.slice(1 + 16 * n, 17 + 16 * n)).trimEnd());
+    } else if (cmd === C.GLOBALS) {
+      m.values = {};
+      for (let i = 0; i < body[0]; i++) {
+        const o = 1 + 5 * i, id = body[o] | body[o + 1] << 7;
+        let v = body[o + 2] | body[o + 3] << 7 | body[o + 4] << 14;
+        m.values[id] = (v << 16) >> 16;
+      }
+    }
+    return m;
+  }
+
+  /* the frames of a .syx file (or a run of bytes): each F0 .. F7 */
+  function splitFrames(bytes) {
+    const out = [];
+    let st = -1;
+    for (let i = 0; i < bytes.length; i++) {
+      if (bytes[i] === 0xf0) st = i;
+      else if (bytes[i] === 0xf7 && st >= 0) { out.push(bytes.slice(st, i + 1)); st = -1; }
+    }
+    return out;
+  }
+
+  /* DUMP parts put together: feed it parsed DUMPs; it gives {slot, n, bytes} once both parts of one are in */
+  function Assembler() {
+    let cur = null;
+    return function (m) {
+      if (!m || m.cmd !== C.DUMP || !m.bytes || m.parts !== 2) return null;
+      if (m.part === 0 || !cur || cur.slot !== m.slot || cur.n !== m.n)
+        cur = {slot: m.slot, n: m.n, bytes: new Uint8Array(D.presetSize), got: 0};
+      cur.bytes.set(m.bytes, PART * m.part);
+      cur.got |= 1 << m.part;
+      if (cur.got !== 3) return null;
+      const r = {slot: cur.slot, n: cur.n, bytes: cur.bytes};
+      cur = null;
+      return r;
+    };
+  }
+
+  /* ------------------------------------------------------------------ the stored preset */
+  function fnv(b, n) {
+    let h = 2166136261;
+    for (let i = 0; i < n; i++) h = Math.imul(h ^ b[i], 16777619) >>> 0;
+    return h >>> 0;
+  }
+  const O = D.off;
+  class Preset {
+    constructor(bytes) {
+      this.b = new Uint8Array(D.presetSize);
+      if (bytes) this.b.set(bytes);
+      this.dv = new DataView(this.b.buffer);
+    }
+    static init(engine) {          /* INIT: the registry's defaults (the windows: as the FM-1 has them, from a dump) */
+      const p = new Preset();
+      p.dv.setUint32(O.magic, D.magic, true);
+      p.dv.setUint16(O.version, D.preVersion, true);
+      p.dv.setUint16(O.nvals, D.nparam, true);
+      for (const r of D.params) p.set(r.id, r.def);
+      p.set(D.P.ENGINE, engine);
+      p.name = "INIT";
+      p.seal();
+      return p;
+    }
+    clone() { return new Preset(this.b); }
+    get magic() { return this.dv.getUint32(O.magic, true); }
+    get version() { return this.dv.getUint16(O.version, true); }
+    get nvals() { return this.dv.getUint16(O.nvals, true); }
+    crcOk() { return this.dv.getUint32(O.crc, true) === fnv(this.b, O.crc); }
+    /* (Appendix S) a version-11 preset (a library saved before): its LFOs' SYNC RATEs moved on, as the FM-1 does */
+    upgrade() {
+      if (this.magic === D.magic && this.version === D.ldiv.ver && this.crcOk()) {
+        for (const id of D.ldiv.ids) this.set(id, Math.max(0, Math.min(this.get(id) + D.ldiv.add, D.params[id].hi)));
+        this.seal();
+      }
+      return this;
+    }
+    ok() { this.upgrade(); return this.magic === D.magic && this.version === D.preVersion && this.crcOk(); }
+    seal() {
+      this.dv.setUint32(O.magic, D.magic, true);
+      this.dv.setUint16(O.version, D.preVersion, true);
+      this.dv.setUint16(O.nvals, D.nparam, true);
+      this.dv.setUint32(O.crc, fnv(this.b, O.crc), true);
+      return this;
+    }
+    get name() {
+      let s = "";
+      for (let i = 0; i < D.nameMax + 2; i++) {
+        const c = this.b[O.name + i];
+        if (!c) break;
+        s += String.fromCharCode(c);
+      }
+      return s;
+    }
+    set name(s) {
+      s = String(s).toUpperCase().replace(/[^ A-Z0-9\-!?.'&+]/g, " ").slice(0, D.nameMax).trimEnd() || "INIT";
+      for (let i = 0; i < D.nameMax + 2; i++) this.b[O.name + i] = i < s.length ? s.charCodeAt(i) : 0;
+    }
+    get(id) { return id < this.nvals ? this.dv.getInt16(O.val + 2 * id, true) : D.params[id].def; }
+    set(id, v) { this.dv.setInt16(O.val + 2 * id, v, true); }
+    get engine() { return this.get(D.P.ENGINE); }
+    /* window pw's 20 bytes (fr_view_t, as stored; LFO3's in val[] at its IDs) */
+    viewBytes(pw) {
+      if (pw !== D.pwLfo3) return this.b.slice(O.view + D.viewBytes * pw, O.view + D.viewBytes * (pw + 1));
+      const w = new Uint8Array(D.viewBytes);
+      D.w5.forEach((id, i) => {
+        const at = i < 7 ? 2 * i : 2 * i + 2;
+        w[at] = this.b[O.val + 2 * id];
+        w[at + 1] = this.b[O.val + 2 * id + 1];
+      });
+      return w;
+    }
+    setViewBytes(pw, w) {
+      if (pw !== D.pwLfo3) { this.b.set(w, O.view + D.viewBytes * pw); return; }
+      D.w5.forEach((id, i) => {
+        const at = i < 7 ? 2 * i : 2 * i + 2;
+        this.b[O.val + 2 * id] = w[at];
+        this.b[O.val + 2 * id + 1] = w[at + 1];
+      });
+    }
+    view(pw) { return View.from(this.viewBytes(pw)); }
+    setView(pw, v) { this.setViewBytes(pw, v.bytes()); }
+    row(i) {
+      const o = O.mtx + 3 * i, b0 = this.b[o];
+      return {src: b0 & 31, dst: (b0 >> 5) << 8 | this.b[o + 1], depth: (this.b[o + 2] << 24) >> 24};
+    }
+    setRow(i, r) {
+      const o = O.mtx + 3 * i;
+      this.b[o] = (r.src & 31) | ((r.dst >> 8) & 7) << 5;
+      this.b[o + 1] = r.dst & 255;
+      this.b[o + 2] = r.depth & 255;
+    }
+    get rec() { return this.b.slice(O.rec, O.rec + 2 * D.nsteps); }
+    set rec(r) { this.b.set(r, O.rec); }
+    /* a step of a FRACTAL sequence: {note, vel}; a DRUMS track's step: 0 off, 1 hit, 2 accent */
+    step(i) { return {note: this.b[O.rec + 2 * i], vel: this.b[O.rec + 2 * i + 1]}; }
+    setStep(i, note, vel) { this.b[O.rec + 2 * i] = note; this.b[O.rec + 2 * i + 1] = note >= 3 ? vel : 0; }
+    drum(tr, i) { const k = tr * 32 + i; return (this.b[O.rec + (k >> 2)] >> ((k & 3) * 2)) & 3; }
+    setDrum(tr, i, v) {
+      const k = tr * 32 + i, o = O.rec + (k >> 2), sh = (k & 3) * 2;
+      this.b[o] = (this.b[o] & ~(3 << sh)) | (v & 3) << sh;
+    }
+  }
+
+  /* a fractal window (fr_view_t): x (Q32 of the period), y, zoom (1/16 octave), morph, morph2, func, edge, detail */
+  class View {
+    static from(b) {
+      const v = new View(), dv = new DataView(b.buffer, b.byteOffset, 20);
+      v.raw = new Uint8Array(b);
+      v.x = dv.getUint32(0, true);
+      v.y = dv.getFloat32(4, true);
+      v.zoom = dv.getInt16(8, true);
+      v.morph = dv.getUint16(10, true);
+      v.morph2 = dv.getUint16(12, true);
+      v.rsv2 = dv.getUint16(14, true);
+      v.func = b[16];
+      v.edge = b[17];
+      v.detail = b[18];
+      v.rsv = b[19];
+      return v;
+    }
+    bytes() {
+      const b = new Uint8Array(20), dv = new DataView(b.buffer);
+      if (this.func === D.sketch) b.set(this.raw.slice(0, 16));   /* (ETCHSKETCH: the drawing in the first 16) */
+      else {
+        dv.setUint32(0, this.x >>> 0, true);
+        dv.setFloat32(4, this.y, true);
+        dv.setInt16(8, this.zoom, true);
+        dv.setUint16(10, this.morph, true);
+        dv.setUint16(12, this.morph2, true);
+        dv.setUint16(14, this.rsv2, true);
+      }
+      b[16] = this.func;
+      b[17] = this.edge;
+      b[18] = this.detail;
+      b[19] = this.rsv;
+      return b;
+    }
+    skGet(i) { const b = this.raw[i >> 1]; return i & 1 ? b >> 4 : b & 15; }
+    skSet(i, lv) {
+      lv = Math.max(0, Math.min(15, lv));
+      const o = i >> 1;
+      this.raw[o] = i & 1 ? (this.raw[o] & 15) | lv << 4 : (this.raw[o] & 0xf0) | lv;
+    }
+  }
+
+  /* ------------------------------------------------------------------ messages to the FM-1 */
+  const M = {
+    hello: () => frame(C.HELLO, []),
+    get: (s, n) => frame(C.GET, [s, n]),
+    bulk: (s) => frame(C.BULK, [s]),
+    names: (s) => frame(C.NAMES_GET, [s]),
+    globals: () => frame(C.GLOBALS_GET, []),
+    set: (s, id, v) => frame(C.SET, [s, ...i14(id), ...v21(v)]),
+    view: (s, pw, b20) => frame(C.VIEW, [s, pw, ...pack7(b20)]),
+    row: (s, i, r) => frame(C.ROW, [s, i, r.src, ...i14(r.dst), ...i14(r.depth + 100)]),
+    name: (s, str) => {
+      const t = String(str).toUpperCase().padEnd(D.nameMax, " ").slice(0, D.nameMax);
+      return frame(C.NAME, [s, ...Array.from(t, (c) => c.charCodeAt(0))]);
+    },
+    steps: (s, rec) => frame(C.STEPS, [s, ...pack7(rec)]),
+    func: (s, pw, f) => frame(C.FUNC, [s, pw, f]),   /* a window's function, with its defaults, as K1 turns it */
+    /* (Appendix Q) op 0 stop slot s's sequence, 1 play it, 2 every slot's from step 1 together, 3 all stopped */
+    transport: (s, op) => frame(C.TRANSPORT, [s, op]),
+    note: (s, n, vel) => frame(C.NOTE, [s, n, vel]),   /* a key on slot s (KEY LOCK as the FM-1's keys); vel 0 off */
+    pc: (ch, n) => new Uint8Array([0xc0 | (ch & 15), n & 127]),
+    randomize: (s, undo) => frame(C.RANDOMIZE, [s, undo ? 1 : 0]),   /* the FM-1's RANDOMIZE (long SEL); undo in 3 s */
+    load: (s, n) => frame(C.LOAD, [s, n]),
+    store: (s, n) => frame(C.STORE, [s, n]),
+    /* a preset as its two DUMP frames: slot s's preset n (1..32), or its working copy (n 0) */
+    dump: (s, n, bytes) => [0, 1].map((k) => frame(C.DUMP, [s, n, k, 2, ...pack7(bytes.slice(PART * k, PART * (k + 1)))])),
+  };
+
+  /* a value's text as the FM-1's screen shows it */
+  const texts = D.texts.map((t) => t.split("\u001f"));
+  function valueText(id, v) {
+    const r = D.params[id], t = texts[r.t];
+    return t && v >= r.lo && v <= r.hi ? t[v - r.lo] : String(v);
+  }
+  function engineIndex(e) { return e === D.drums ? 1 : 0; }
+
+  const api = {D, C, ERR, ALL, PART, pack7, unpack7, packedLen, frame, parse, splitFrames, Assembler, Preset, View, M,
+               valueText, engineIndex, fnv};
+  if (typeof module !== "undefined") module.exports = api;
+  else root.Fractal = api;
+})(typeof window !== "undefined" ? window : this);
+</script>
+<script>
+/* web/editor/editor.js */
+/* SPDX-License-Identifier: MPL-2.0 */
+/* FractalScope's web editor and librarian (docs/PLAN-V2.md Appendix P). The editor shows every value of a slot's sound at
+ * once, grouped as the FM-1's pages are; with LIVE on, each change goes to the FM-1 as you make it (SET, VIEW, ROW,
+ * NAME, STEPS), and with FOLLOW on it reads the slot back every 1.5 s, so knobs turned on the FM-1 show here. The
+ * librarian holds all 128 presets: from the FM-1 (BULK) or .syx files, rearranged, saved, and sent back (DUMP). */
+(function () {
+  "use strict";
+  const F = window.Fractal, D = F.D, M = F.M;
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props, ...kids) => {
+    const e = document.createElement(tag);
+    if (props) for (const k in props) {
+      if (k === "class") e.className = props[k];
+      else if (k.startsWith("on")) e.addEventListener(k.slice(2), props[k]);
+      else if (k in e) e[k] = props[k];
+      else e.setAttribute(k, props[k]);
+    }
+    for (const k of kids) if (k != null) e.append(k);
+    return e;
+  };
+  const NOTE = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const noteName = (n) => NOTE[n % 12] + (Math.floor(n / 12) - 1);
+
+  /* ------------------------------------------------------------------ state */
+  const st = {
+    midi: null, inp: null, out: null, connected: false,
+    slot: 0,
+    work: [0, 1, 2, 3].map((s) => F.Preset.init(D.slotEngine[s])),   /* each slot's sound, as last read or edited */
+    info: null, globals: {},
+    lastEdit: 0, busy: false, busyAt: 0,     /* busy: a bulk going or coming (busyAt: its last frame) */
+    lastEd: -1,                              /* the FM-1's edited slot as last seen (FOLLOW: the editor goes with it) */
+    lib: [0, 1, 2, 3].map(() => Array.from({length: D.npresets}, () => ({p: null, name: "", chg: false}))),
+    sel: null,
+  };
+  for (const r of D.params) if (r.sc === 1) st.globals[r.id] = r.def;
+  const engIdx = (s) => F.engineIndex(D.slotEngine[s]);
+  const cur = () => st.work[st.slot];
+
+  /* ------------------------------------------------------------------ MIDI */
+  const asm = F.Assembler();
+  let waiters = [];                         /* {test, resolve, timer}: an answer awaited (ACK, a dump) */
+  function send(f) {
+    if (!st.out) return false;
+    try { st.out.send(f); return true; } catch (e) { status("send failed: " + e.message, "err"); return false; }
+  }
+  function live(f) { st.lastEdit = Date.now(); if ($("live").checked) send(f); }
+  function await_(test, ms) {
+    return new Promise((resolve) => {
+      const w = {test, resolve, timer: setTimeout(() => { waiters = waiters.filter((x) => x !== w); resolve(null); }, ms)};
+      waiters.push(w);
+    });
+  }
+  function status(t, cls) { const s = $("status"); s.textContent = t; s.className = "status " + (cls || ""); }
+
+  async function connect() {
+    if (!navigator.requestMIDIAccess) { status("this browser has no Web MIDI: use Chrome or Edge", "err"); return; }
+    try { st.midi = await navigator.requestMIDIAccess({sysex: true}); } catch (e) {
+      status("MIDI with SysEx not allowed: " + e.message, "err");
+      return;
+    }
+    st.midi.onstatechange = listPorts;
+    listPorts();
+  }
+  function listPorts() {
+    const sel = $("ports"), was = sel.value;
+    sel.innerHTML = "";
+    const outs = [...st.midi.outputs.values()];
+    for (const o of outs) sel.append(el("option", {value: o.id, textContent: o.name}));
+    const pick = outs.find((o) => o.id === was) || outs.find((o) => /fractal|fm-?1/i.test(o.name)) || outs[0];
+    if (pick) sel.value = pick.id;
+    usePort();
+  }
+  function usePort() {
+    const id = $("ports").value;
+    if (st.inp) st.inp.onmidimessage = null;
+    st.out = st.midi && id ? st.midi.outputs.get(id) : null;
+    st.inp = null;
+    if (st.out) for (const i of st.midi.inputs.values())
+      if (i.name === st.out.name || (/fractal|fm-?1/i.test(i.name) && /fractal|fm-?1/i.test(st.out.name))) st.inp = i;
+    if (!st.inp && st.midi) st.inp = [...st.midi.inputs.values()][0] || null;
+    if (st.inp) st.inp.onmidimessage = (e) => receive(e.data);
+    st.connected = false;
+    if (!st.out || !st.inp) { status("no MIDI port", "err"); return; }
+    status("asking " + st.out.name + " ...");
+    send(M.hello());
+    setTimeout(() => { if (!st.connected) status("no answer from " + st.out.name + ": FractalScope on it?", "err"); }, 1500);
+  }
+  function receive(data) {
+    if ((data[0] & 0xf0) === 0xc0) { onProgram(data[0] & 15, data[1]); return; }
+    if (data[0] !== 0xf0) return;
+    const m = F.parse(data);
+    if (!m) return;
+    for (const w of waiters.slice()) if (w.test(m)) {
+      clearTimeout(w.timer);
+      waiters = waiters.filter((x) => x !== w);
+      w.resolve(m);
+    }
+    if (m.cmd === F.C.INFO) onInfo(m);
+    else if (m.cmd === F.C.GLOBALS) { Object.assign(st.globals, m.values); refresh(); }
+    else if (m.cmd === F.C.NAMES) {
+      m.names.forEach((n, i) => { const c = st.lib[m.slot][i]; if (!c.chg) c.name = n; });
+      drawLib();
+      if (m.slot === st.slot) drawSlots();  /* (the PRESET list's names) */
+    } else if (m.cmd === F.C.DUMP) {
+      const p = asm(m);
+      if (p) onDump(p);
+    } else if (m.cmd === F.C.END) {
+      st.busy = false;
+      libStatus("received " + m.count + " presets");
+      drawLib();
+    } else if (m.cmd === F.C.ACK && m.status) {
+      status("FM-1: " + m.error, "err");
+    }
+  }
+  function onInfo(m) {
+    const first = !st.connected;
+    st.info = m;
+    st.connected = true;
+    if (m.preVersion !== D.preVersion || m.presetSize !== D.presetSize)
+      status("connected, but its presets are version " + m.preVersion + " (this editor: " + D.preVersion + ")", "err");
+    else status("connected: " + st.out.name, "ok");
+    if (!first && $("follow").checked && st.lastEd >= 0 && m.edSlot !== st.lastEd && m.edSlot < D.nslots) {
+      st.slot = m.edSlot;                   /* (ALGO turned on the FM-1, or a Program Change: the editor goes too) */
+      build();
+      send(M.get(st.slot, 0));
+    }
+    st.lastEd = m.edSlot;
+    drawSlots();
+    drawPlay();
+    if (first) {
+      send(M.globals());
+      for (let s = 0; s < D.nslots; s++) send(M.get(s, 0));
+      for (let s = 0; s < D.nslots; s++) send(M.names(s));
+    }
+  }
+  let pollAt = 0;
+  function onDump(p) {
+    const pr = new F.Preset(p.bytes);
+    if (!pr.ok()) return;
+    if (p.n === 0) {                        /* a working copy: the editor's, unless edited here since it was asked for */
+      if (st.lastEdit > pollAt && p.slot === st.slot && Date.now() - st.lastEdit < 1500) return;
+      const same = st.work[p.slot].b.every((x, i) => x === pr.b[i]);
+      st.work[p.slot] = pr;
+      if (p.slot === st.slot && !same) refresh();
+      return;
+    }
+    const c = st.lib[p.slot][p.n - 1];      /* a stored preset: the librarian's */
+    c.p = pr;
+    c.name = pr.name;
+    c.chg = false;
+    if (st.busy) {
+      const k = p.slot * D.npresets + p.n;
+      st.busyAt = Date.now();
+      $("libBar").style.width = (100 * k / (D.nslots * D.npresets)) + "%";
+      libStatus("receiving " + k + " ...");
+      if (k % 8 === 0) drawLib();
+    } else drawLib();
+  }
+  setInterval(() => {                       /* FOLLOW: the slot's sound read back, the slots' state, the globals */
+    if (st.busy && Date.now() - st.busyAt > 6000) {   /* (a bulk that stopped: the FM-1 says why) */
+      st.busy = false;
+      libStatus("the transfer stopped");
+      drawLib();
+    }
+    if (!st.connected || !$("follow").checked || st.busy || document.hidden) return;
+    if (Date.now() - st.lastEdit < 1200) return;
+    pollAt = Date.now();
+    send(M.hello());
+    send(M.get(st.slot, 0));
+    if ((pollAt / 1500 | 0) % 4 === 0) send(M.globals());
+  }, 1500);
+
+  /* ------------------------------------------------------------------ the editor */
+  let updaters = [];                        /* each control's refresh from the state */
+  function drawSlots() {
+    const box = $("slots");
+    box.innerHTML = "";
+    for (let s = 0; s < D.nslots; s++) {
+      const e = D.slotEngine[s] === D.drums ? "DRUMS" : "FRACTAL";
+      box.append(el("button", {class: s === st.slot ? "on" : "", onclick: () => { st.slot = s; build(); }},
+                    "SLOT " + (s + 1), el("span", {class: "e", textContent: e})));
+    }
+    const i = st.info && st.info.slots[st.slot];
+    $("where").textContent = i && i.dirty ? "(edited on the FM-1)" : "";
+    const ps = $("presetSel");
+    ps.innerHTML = "";
+    for (let n = 1; n <= D.npresets; n++) {
+      const nm = st.lib[st.slot][n - 1].name;
+      ps.append(el("option", {value: n, textContent: n + (nm ? " " + nm : "")}));
+    }
+    ps.value = i ? i.preset : "";
+  }
+
+  /* ------------------------------------------------------------------ presets by Program Change (Appendix Q) */
+  const chOf = (s) => (st.globals[D.P.MCH[s]] | 0) - 1;   /* slot s's MIDI channel, 0-based; -1 off (GLO4) */
+  function pickPreset(s, n) {               /* PROGRAM 128: s * 32 + n - 1 on any channel; SLOT: n - 1 on the slot's;
+                                               OFF (or no channel): SysEx LOAD */
+    const mode = st.globals[D.P.MPC];
+    if (mode === D.pc.all) send(M.pc(Math.max(0, chOf(s)), s * D.npresets + n - 1));
+    else if (mode === D.pc.slot && chOf(s) >= 0) send(M.pc(chOf(s), n - 1));
+    else send(M.load(s, n));
+    afterPick(s);
+  }
+  function afterPick(s) {
+    setTimeout(() => { pollAt = Date.now(); st.lastEdit = 0; send(M.get(s, 0)); send(M.hello()); }, 150);
+  }
+  function onProgram(ch, n) {               /* a Program Change from the FM-1 (a preset picked there): go with it */
+    const mode = st.globals[D.P.MPC];
+    let s = -1;
+    if (mode === D.pc.all) s = n >> 5;
+    else if (mode === D.pc.slot) for (let x = 0; x < D.nslots; x++) if (chOf(x) === ch) { s = x; break; }
+    if (s < 0 || s >= D.nslots || !$("follow").checked) return;
+    if (st.info) st.info.slots[s].preset = n % D.npresets + 1;
+    if (s !== st.slot) { st.slot = s; st.lastEd = s; build(); }
+    else drawSlots();
+    afterPick(s);
+  }
+  $("presetSel").onchange = () => pickPreset(st.slot, +$("presetSel").value);
+
+  /* ------------------------------------------------------------------ play: transport, keys (Appendix Q) */
+  const held = new Map();                   /* note -> slot, while the editor holds it */
+  let octBase = 48;                         /* the keybed's lowest C */
+  function noteOn(n) {
+    if (held.has(n) || n < 0 || n > 127) return;
+    held.set(n, st.slot);
+    send(M.note(st.slot, n, +$("vel").value));
+    const k = document.querySelector(`#keys [data-n="${n}"]`);
+    if (k) k.classList.add("down");
+  }
+  function noteOff(n) {
+    if (!held.has(n)) return;
+    send(M.note(held.get(n), n, 0));
+    held.delete(n);
+    const k = document.querySelector(`#keys [data-n="${n}"]`);
+    if (k) k.classList.remove("down");
+  }
+  function allOff() { for (const n of [...held.keys()]) noteOff(n); }
+  let mouseDown = false;
+  window.addEventListener("pointerup", () => { mouseDown = false; });
+  function keyEl(n, cls, text) {
+    const k = el("div", {class: cls, textContent: text || ""});
+    k.dataset.n = n;
+    k.addEventListener("pointerdown", (e) => { e.preventDefault(); mouseDown = true; noteOn(n); });
+    k.addEventListener("pointerenter", () => { if (mouseDown) noteOn(n); });
+    k.addEventListener("pointerleave", () => noteOff(n));
+    k.addEventListener("pointerup", () => noteOff(n));
+    return k;
+  }
+  function drawKeys() {                     /* 3 octaves of keys; on DRUMS, its 8 drums as pads */
+    allOff();
+    const box = $("keys");
+    box.innerHTML = "";
+    const drums = D.slotEngine[st.slot] === D.drums;
+    box.classList.toggle("pads", drums);
+    $("octTxt").textContent = drums ? "" : NOTE[0] + (octBase / 12 - 1);
+    for (const id of ["octDn", "octUp", "tLatch", "tKlock"]) $(id).style.display = drums ? "none" : "";
+    if (drums) {
+      D.tracks.forEach((t, i) => box.append(keyEl(D.trackGm[i], "pad", t)));
+      return;
+    }
+    const W = [0, 2, 4, 5, 7, 9, 11], nW = 3 * 7 + 1;
+    const wb = el("div", {class: "whites"});
+    box.append(wb);
+    for (let o = 0; o <= 3; o++)
+      for (const w of W) {
+        const n = octBase + 12 * o + w;
+        if (o === 3 && w > 0) break;
+        wb.append(keyEl(n, "white", w === 0 ? NOTE[0] + (n / 12 - 1) : ""));
+      }
+    let wi = 0;
+    for (let o = 0; o < 3; o++)
+      for (const w of W) {
+        if (w !== 4 && w !== 11) {          /* a black key after C, D, F, G, A */
+          const b = keyEl(octBase + 12 * o + w + 1, "black");
+          b.style.left = `calc(${(wi + 1) * 100 / nW}% - ${100 / nW * 0.3}%)`;
+          b.style.width = `${100 / nW * 0.6}%`;
+          box.append(b);
+        }
+        wi++;
+      }
+  }
+  const KB = "zsxdcvgbhnjmq2w3er5t6y7ui9o0p";  /* the computer's keys: two rows of a piano and a little more */
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+    if (!$("editor").classList.contains("on")) return;
+    const i = KB.indexOf(e.key.toLowerCase());
+    if (i < 0) return;
+    e.preventDefault();
+    if (D.slotEngine[st.slot] === D.drums) { if (i < D.tracks.length) noteOn(D.trackGm[i]); }
+    else noteOn(octBase + i);
+  });
+  window.addEventListener("keyup", (e) => {
+    const i = KB.indexOf(e.key.toLowerCase());
+    if (i < 0) return;
+    if (D.slotEngine[st.slot] === D.drums) { if (i < D.tracks.length) noteOff(D.trackGm[i]); }
+    else noteOff(octBase + i);
+  });
+  window.addEventListener("blur", allOff);
+  $("octDn").onclick = () => { if (octBase > 12) { octBase -= 12; drawKeys(); } };
+  $("octUp").onclick = () => { if (octBase < 84) { octBase += 12; drawKeys(); } };
+  function playing(s) { return !!(st.info && st.info.slots[s] && st.info.slots[s].playing); }
+  function drawPlay() {
+    const p = playing(st.slot);
+    $("tPlay").classList.toggle("on", p);
+    $("tPlay").textContent = p ? "STOP" : "PLAY";
+    $("tLatch").classList.toggle("on", !!cur().get(D.P.LATCH));
+    $("tKlock").classList.toggle("on", !!cur().get(D.P.KLOCK));
+  }
+  function transport(s, op) {
+    send(M.transport(s, op));
+    if (st.info) {                          /* (shown at once; the FM-1's INFO confirms) */
+      st.info.slots.forEach((x, i) => {
+        if (op >= 2) x.playing = op === 2;
+        else if (i === s) x.playing = op === 1;
+      });
+    }
+    drawPlay();
+    setTimeout(() => send(M.hello()), 200);
+  }
+  $("tPlay").onclick = () => transport(st.slot, playing(st.slot) ? 0 : 1);
+  $("tAll").onclick = () => transport(0, 2);
+  $("tStop").onclick = () => transport(0, 3);
+  function perfToggle(id) {                 /* LATCH, KEY LOCK: sent whether or not LIVE is on (they are playing) */
+    const v = cur().get(id) ? 0 : 1;
+    cur().set(id, v);
+    cur().seal();
+    st.lastEdit = Date.now();
+    send(M.set(st.slot, id, v));
+    if (id === D.P.LATCH && !v) allOff();
+    refresh();
+  }
+  let undoTimer = 0;
+  async function randomize(undo) {          /* the FM-1 draws (its own RANDOMIZE), then the sound is read back */
+    if (!st.connected) { status("connect first", "err"); return; }
+    const s = st.slot;
+    send(M.randomize(s, undo));
+    const a = await await_((m) => m.cmd === F.C.ACK && m.of === F.C.RANDOMIZE, 2000);
+    if (!a || a.status) { status(undo ? "too late to undo" : "randomize: " + (a ? a.error : "no answer"), "err"); return; }
+    clearTimeout(undoTimer);
+    $("rndUndo").disabled = !!undo;
+    if (!undo) undoTimer = setTimeout(() => { $("rndUndo").disabled = true; }, 2800);
+    st.lastEd = s;
+    pollAt = Date.now();
+    st.lastEdit = 0;
+    send(M.get(s, 0));
+    send(M.hello());
+  }
+  $("rnd").onclick = () => randomize(false);
+  $("rndUndo").onclick = () => randomize(true);
+  $("tLatch").onclick = () => perfToggle(D.P.LATCH);
+  $("tKlock").onclick = () => perfToggle(D.P.KLOCK);
+  function valOf(id) { return D.params[id].sc === 1 ? st.globals[id] : cur().get(id); }
+  function setVal(id, v) {
+    const r = D.params[id];
+    v = Math.max(r.lo, Math.min(r.hi, v | 0));
+    if (r.sc === 1) { st.globals[id] = v; live(M.set(F.ALL, id, v)); }
+    else { cur().set(id, v); cur().seal(); live(M.set(st.slot, id, v)); }
+    refresh();
+  }
+  /* sends after the last move of a drag (a frame's worth later), so a slider doesn't flood the FM-1 */
+  const pend = new Map();
+  function soon(key, fn) {
+    st.lastEdit = Date.now();
+    if (pend.has(key)) { pend.set(key, fn); return; }
+    pend.set(key, fn);
+    setTimeout(() => { const f = pend.get(key); pend.delete(key); f(); }, 30);
+  }
+
+  function paramCtl(id, label, opts) {
+    const r = D.params[id], n = r.hi - r.lo;
+    const row = el("div", {class: "ctl"}), lab = el("label", {textContent: label || r.n, title: r.pg + ": " + r.n});
+    row.append(lab);
+    if (n <= 24) {
+      const s = el("select", {onchange: () => setVal(id, +s.value)});
+      for (let v = r.lo; v <= r.hi; v++) s.append(el("option", {value: v, textContent: F.valueText(id, v)}));
+      row.append(s);
+      updaters.push(() => { s.value = valOf(id); });
+    } else {
+      const sl = el("input", {type: "range", min: r.lo, max: r.hi, step: 1}), v = el("span", {class: "v"});
+      sl.addEventListener("input", () => {
+        v.textContent = F.valueText(id, +sl.value);
+        soon("p" + id, () => setVal(id, +sl.value));
+      });
+      sl.addEventListener("dblclick", () => setVal(id, r.def));
+      row.append(sl, v);
+      updaters.push(() => { sl.value = valOf(id); v.textContent = F.valueText(id, valOf(id)); });
+    }
+    if (opts && opts.showIf) updaters.push(() => row.classList.toggle("hide", !opts.showIf()));
+    return row;
+  }
+  function compactCtl(id) {                 /* in a table cell: a select, or a slider with its value */
+    const r = D.params[id];
+    if (r.hi - r.lo <= 24) {
+      const s = el("select", {onchange: () => setVal(id, +s.value)});
+      for (let v = r.lo; v <= r.hi; v++) s.append(el("option", {value: v, textContent: F.valueText(id, v)}));
+      updaters.push(() => { s.value = valOf(id); });
+      return s;
+    }
+    const sl = el("input", {type: "range", min: r.lo, max: r.hi, step: 1, title: r.n}), v = el("span", {class: "v"});
+    sl.addEventListener("input", () => { v.textContent = F.valueText(id, +sl.value); soon("p" + id, () => setVal(id, +sl.value)); });
+    sl.addEventListener("dblclick", () => setVal(id, r.def));
+    updaters.push(() => { sl.value = valOf(id); v.textContent = F.valueText(id, valOf(id)); });
+    return el("span", {style: "display:flex;gap:4px;align-items:center"}, sl, v);
+  }
+
+  /* a fractal window: FUNCTION, ZOOM, X, Y, DETAIL, MORPH, MORPH2, EDGE (or ETCHSKETCH's drawing) */
+  function windowBlock(pw, v) {
+    const kind = D.views[v].kind, box = el("div");
+    const funcs = [];
+    for (let f = 0; f < D.funcs.length; f++) {
+      if (kind === "osc" || f < D.nwin || (kind === "lfo" && f === D.chaos)) funcs.push(f);
+    }
+    function draw() {
+      box.innerHTML = "";
+      const w = cur().view(pw), fn = D.funcs[w.func] || D.funcs[0];
+      const record = kind === "seq" && cur().get(D.P.SSRC);
+      const fsel = el("select", {onchange: () => setFunc(+fsel.value)});
+      for (const f of funcs) fsel.append(el("option", {value: f, textContent: D.funcs[f].n}));
+      if (kind === "seq") fsel.append(el("option", {value: -1, textContent: "RECORD (the recorded steps)"}));
+      fsel.value = record ? -1 : w.func;
+      box.append(el("div", {class: "ctl"}, el("label", {textContent: "FUNCTION"}), fsel));
+      if (record) return;
+      if (w.func === D.sketch) { box.append(sketch(pw, w)); return; }
+      const lab = (k, d) => fn.lab[k] || d;
+      const put = (mut) => {
+        const x = cur().view(pw);
+        mut(x);
+        cur().setView(pw, x);
+        cur().seal();
+        soon("w" + pw, () => live(M.view(st.slot, pw, cur().viewBytes(pw))));
+      };
+      /* a slider and its value, which can be typed (in the FM-1's units: for fine moves deep in a zoom) */
+      const slider = (label, min, max, step, get, set, text, parse) => {
+        const sl = el("input", {type: "range", min, max, step});
+        const t = el("input", {class: "v", spellcheck: false, title: parse ? "type a value" : ""});
+        t.readOnly = !parse;
+        sl.value = get(w);
+        t.value = text(get(w));
+        sl.addEventListener("input", () => { t.value = text(+sl.value); put((x) => set(x, +sl.value)); });
+        if (parse) t.addEventListener("change", () => {
+          const k = parse(parseFloat(t.value));
+          if (!isFinite(k)) { t.value = text(+sl.value); return; }
+          put((x) => set(x, k));
+          sl.value = get(cur().view(pw));
+          t.value = text(get(cur().view(pw)));
+        });
+        box.append(el("div", {class: "ctl"}, el("label", {textContent: label}), sl, t));
+      };
+      const zmin = kind === "osc" ? 0 : fn.zmin, zmax = Math.max(zmin, fn.zmax);
+      const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+      if (!fn.live)
+        slider(lab(0, "ZOOM"), zmin, zmax, 1, (x) => x.zoom, (x, z) => { x.zoom = clamp(Math.round(z), zmin, zmax); },
+               (z) => "2^" + (z / D.zoomPerOct).toFixed(2), (f) => f * D.zoomPerOct);
+      if (fn.d2) {                          /* X: the window's centre on the real axis; Y: its scanline */
+        slider(lab(1, "X"), -32768, 32767, 1, (x) => (x.x | 0) / 65536, (x, k) => { x.x = Math.round(k * 65536) >>> 0; },
+               (k) => (fn.re + k * 65536 * 4 / 4294967296).toFixed(4),
+               (f) => clamp((f - fn.re) / 4 * 65536, -32768, 32767.99));
+        slider(lab(2, "Y"), -2048, 2048, 1, (x) => x.y * 1024, (x, k) => { x.y = clamp(k / 1024, -2, 2); },
+               (k) => (k / 1024).toFixed(4) + "I", (f) => f * 1024);
+      } else {                              /* X: the centre's place in the period; Y: the windows' heights */
+        slider(lab(1, "X"), 0, 65535, 1, (x) => x.x / 65536, (x, k) => { x.x = Math.round(k * 65536) >>> 0; },
+               (k) => (k / 65536).toFixed(4), (f) => (((f % 1) + 1) % 1) * 65536);
+        slider(lab(2, "Y"), -2048, 2048, 1, (x) => x.y * 256, (x, k) => { x.y = clamp(k / 256, -8, 8); },
+               (k) => (k >= 0 ? "+" : "") + (k / 2.56).toFixed(1) + "%", (f) => f * 2.56);
+      }
+      if (!fn.basic) slider(lab(3, "DETAIL"), 0, D.detailMax, 1, (x) => x.detail, (x, k) => { x.detail = clamp(Math.round(k), 0, D.detailMax); },
+                            (k) => (k / 10).toFixed(1), (f) => f * 10);
+      const pct = (k) => (k / 10).toFixed(1) + "%";
+      slider(fn.m[0] || "MORPH", 0, D.morphMax, 1, (x) => x.morph, (x, k) => { x.morph = clamp(Math.round(k), 0, D.morphMax); }, pct, (f) => f * 10);
+      slider(fn.m[1] || "MORPH2", 0, D.morphMax, 1, (x) => x.morph2, (x, k) => { x.morph2 = clamp(Math.round(k), 0, D.morphMax); }, pct, (f) => f * 10);
+      if (!fn.d2) {
+        const es = el("select", {onchange: () => { put((x) => { x.edge = +es.value; }); }});
+        D.edges.forEach((n, i) => es.append(el("option", {value: i, textContent: n})));
+        es.value = w.edge;
+        box.append(el("div", {class: "ctl"}, el("label", {textContent: "EDGE"}), es));
+      }
+    }
+    function setFunc(f) {
+      st.lastEdit = Date.now();
+      if (kind === "seq") {                 /* RECORD: SEQ SOURCE; a function: SOURCE off */
+        const rec = f < 0 ? 1 : 0;
+        if (cur().get(D.P.SSRC) !== rec) { cur().set(D.P.SSRC, rec); live(M.set(st.slot, D.P.SSRC, rec)); }
+        if (f < 0) { cur().seal(); draw(); return; }
+      }
+      const x = cur().view(pw), fn = D.funcs[f];
+      x.func = f;                           /* (on the FM-1, FUNC gives the function its own defaults: read back) */
+      x.zoom = Math.max(kind === "osc" ? 0 : fn.zmin, Math.min(fn.zmax, x.zoom));
+      if (f === D.sketch) x.raw.fill(0x77, 0, 16);
+      cur().setView(pw, x);
+      cur().seal();
+      draw();
+      if ($("live").checked && st.connected) {
+        send(M.func(st.slot, pw, f));
+        setTimeout(() => { pollAt = Date.now(); st.lastEdit = 0; send(M.get(st.slot, 0)); }, 60);
+      }
+    }
+    updaters.push(() => draw());
+    return box;
+  }
+  function sketch(pw, w) {                  /* ETCHSKETCH: 32 points of 16 levels, drawn with the mouse */
+    const cv = el("canvas", {class: "sketch", width: 320, height: 90});
+    const g = cv.getContext("2d");
+    const paint = () => {
+      const x = cur().view(pw);
+      g.clearRect(0, 0, 320, 90);
+      g.strokeStyle = "#26303b";
+      g.beginPath(); g.moveTo(0, 45); g.lineTo(320, 45); g.stroke();
+      g.fillStyle = "#5ac8ff";
+      for (let i = 0; i < 32; i++) {
+        const lv = x.skGet(i), y = 88 - lv * 86 / 15;
+        g.fillRect(i * 10 + 1, Math.min(y, 45), 8, Math.max(2, Math.abs(45 - y)));
+      }
+    };
+    let down = false;
+    const at = (e) => {
+      const r = cv.getBoundingClientRect();
+      const i = Math.max(0, Math.min(31, Math.floor((e.clientX - r.left) / r.width * 32)));
+      const lv = Math.max(0, Math.min(15, Math.round((1 - (e.clientY - r.top) / r.height) * 15)));
+      const x = cur().view(pw);
+      x.skSet(i, lv);
+      cur().setView(pw, x);
+      cur().seal();
+      paint();
+      soon("w" + pw, () => live(M.view(st.slot, pw, cur().viewBytes(pw))));
+    };
+    cv.addEventListener("pointerdown", (e) => { down = true; cv.setPointerCapture(e.pointerId); at(e); });
+    cv.addEventListener("pointermove", (e) => { if (down) at(e); });
+    cv.addEventListener("pointerup", () => { down = false; });
+    paint();
+    const sm = el("select", {onchange: () => {
+      const x = cur().view(pw); x.rsv = +sm.value; cur().setView(pw, x); cur().seal();
+      live(M.view(st.slot, pw, cur().viewBytes(pw)));
+    }});
+    ["STEPS", "LINES", "CURVES"].forEach((n, i) => sm.append(el("option", {value: i, textContent: n})));
+    sm.value = w.rsv;
+    return el("div", null, cv, el("div", {class: "ctl"}, el("label", {textContent: "SMOOTH"}), sm));
+  }
+
+  function oscTable() {
+    const t = el("table", {class: "t"}, el("tr", null, el("th"), el("th", {textContent: "PITCH"}),
+                                         el("th", {textContent: "DETUNE"}), el("th", {textContent: "MODE"})));
+    D.osc.forEach((o, k) => t.append(el("tr", null, el("td", {textContent: "OSC" + (k + 1)}), el("td", null, compactCtl(o[1])),
+                                         el("td", null, compactCtl(o[2])), el("td", null, o[3] >= 0 ? compactCtl(o[3]) : "--"))));
+    return t;
+  }
+  function trackTable(bases) {
+    const t = el("table", {class: "t"});
+    t.append(el("tr", null, el("th"), ...bases.map((b) => el("th", {textContent: D.params[b].n}))));
+    D.tracks.forEach((n, k) => t.append(el("tr", null, el("td", {textContent: n}),
+                                             ...bases.map((b) => el("td", null, compactCtl(b + k))))));
+    return t;
+  }
+  function matrix() {
+    const box = el("div"), dests = D.dests[engIdx(st.slot)];
+    for (let i = 0; i < D.nrows; i++) {
+      const src = el("select"), dst = el("select"), dep = el("input", {type: "range", min: -100, max: 100, step: 1});
+      const v = el("span", {class: "v"});
+      for (const [n, name] of D.sources) src.append(el("option", {value: n, textContent: name}));
+      for (const [id, name] of dests) dst.append(el("option", {value: id, textContent: name}));
+      const put = () => {
+        const r = {src: +src.value, dst: +dst.value, depth: +dep.value};
+        v.textContent = (r.depth > 0 ? "+" : "") + r.depth + "%";
+        cur().setRow(i, r);
+        cur().seal();
+        soon("r" + i, () => live(M.row(st.slot, i, r)));
+      };
+      src.onchange = dst.onchange = put;
+      dep.oninput = put;
+      dep.ondblclick = () => { dep.value = 0; put(); };
+      updaters.push(() => {
+        const r = cur().row(i);
+        src.value = r.src;
+        if (![...dst.options].some((o) => +o.value === r.dst))
+          dst.append(el("option", {value: r.dst, textContent: D.params[r.dst] ? D.params[r.dst].pg + ":" + D.params[r.dst].n : "?"}));
+        dst.value = r.dst;
+        dep.value = r.depth;
+        v.textContent = (r.depth > 0 ? "+" : "") + r.depth + "%";
+        box.children[i].style.opacity = r.src ? 1 : 0.55;
+      });
+      box.append(el("div", {class: "mrow"}, el("span", {textContent: i + 1}), src, dst, dep, v));
+    }
+    return box;
+  }
+  function steps() {                        /* the recorded steps: the fractal's (GEN), a rest, SUSTAIN or a note */
+    const box = el("div", {class: "steps"});
+    const sendSteps = () => soon("steps", () => live(M.steps(st.slot, cur().rec)));
+    for (let i = 0; i < D.nsteps; i++) {
+      const s = el("select"), vel = el("input", {type: "number", min: 1, max: 127, title: "velocity"});
+      s.append(el("option", {value: 0, textContent: "GEN"}), el("option", {value: 1, textContent: "REST"}),
+               el("option", {value: 2, textContent: "SUST"}));
+      for (let n = 3; n < 128; n++) s.append(el("option", {value: n, textContent: noteName(n)}));
+      const put = () => {
+        const n = +s.value;
+        cur().setStep(i, n, n >= 3 ? Math.max(1, Math.min(127, +vel.value || 100)) : 0);
+        cur().seal();
+        vel.disabled = n < 3;
+        sendSteps();
+      };
+      s.onchange = vel.onchange = put;
+      updaters.push(() => {
+        const x = cur().step(i);
+        s.value = x.note;
+        vel.value = x.note >= 3 ? x.vel : "";
+        vel.disabled = x.note < 3;
+        box.children[i].style.opacity = i < cur().get(D.P.STEPS) ? 1 : 0.4;
+      });
+      box.append(el("div", {class: "step"}, el("span", {textContent: i + 1}), s, vel));
+    }
+    return box;
+  }
+  function drumGrid() {                     /* each track's own steps: off, hit, accent (a click turns them) */
+    const box = el("div", {class: "grid"});
+    D.tracks.forEach((n, tr) => {
+      box.append(el("span", {textContent: n}));
+      for (let i = 0; i < 32; i++) {
+        const c = el("i", {class: i % 4 === 0 ? "beat" : "", title: n + " step " + (i + 1)});
+        c.addEventListener("click", (e) => {
+          const v = e.shiftKey ? 0 : (cur().drum(tr, i) + 1) % 3;
+          cur().setDrum(tr, i, v);
+          cur().seal();
+          paint(c, v);
+          soon("steps", () => live(M.steps(st.slot, cur().rec)));
+        });
+        const paint = (c, v) => { c.classList.toggle("h", v === 1); c.classList.toggle("a", v === 2); };
+        updaters.push(() => paint(c, cur().drum(tr, i)));
+        box.append(c);
+      }
+    });
+    return el("div", null, box, el("div", {class: "sub", textContent:
+      "A TRACK PLAYS THESE WHEN ITS FUNCTION IS RECORD. CLICK: OFF, HIT, ACCENT; SHIFT-CLICK: OFF"}));
+  }
+
+  function build() {                        /* the slot's sections, every value at once */
+    updaters = [];
+    drawKeys();
+    const box = $("sections");
+    box.innerHTML = "";
+    drawSlots();
+    for (const sec of D.sections[engIdx(st.slot)]) {
+      const card = el("div", {class: "card" + (sec.g ? " global" : "")});
+      const h = el("h3", null, sec.t, el("small", {textContent: sec.s + (sec.g ? " (EVERY SLOT)" : "")}));
+      if (sec.sw >= 0) {
+        const cb = el("input", {type: "checkbox", onchange: () => setVal(sec.sw, cb.checked ? 1 : 0)});
+        h.append(el("label", {class: "sw"}, cb, " " + D.params[sec.sw].n));
+        updaters.push(() => { cb.checked = !!valOf(sec.sw); card.classList.toggle("off", !valOf(sec.sw)); });
+      }
+      card.append(h);
+      const names = sec.items.filter((x) => x.k === "p").map((x) => D.params[x.a].n);
+      const dup = (n) => names.filter((m) => m === n).length > 1;
+      for (let i = 0; i < sec.items.length; i++) {
+        const it = sec.items[i];
+        if (it.k === "p") {
+          const r = D.params[it.a];
+          let label = r.n, showIf = null;
+          if (it.b < 0) { const sid = -1 - it.b; showIf = () => !valOf(sid); }
+          else if (it.b > 0) { const sid = it.b - 1; showIf = () => !!valOf(sid); label += " (SYNC)"; }
+          else if (dup(r.n)) label = r.pg + " " + r.n;
+          card.append(paramCtl(it.a, label, {showIf}));
+        } else if (it.k === "win") {
+          card.append(windowBlock(it.a, it.b));
+        } else if (it.k === "oscs") {
+          card.append(oscTable());
+        } else if (it.k === "tracks") {
+          const bases = [it.a];
+          while (i + 1 < sec.items.length && sec.items[i + 1].k === "tracks") bases.push(sec.items[++i].a);
+          card.append(trackTable(bases));
+          card.classList.add("wide");
+        } else if (it.k === "mtx") {
+          card.append(matrix());
+          card.classList.add("wide");
+        } else if (it.k === "steps") {
+          card.append(steps());
+          card.classList.add("wide");
+        } else if (it.k === "grid") {
+          card.append(drumGrid());
+          card.classList.add("wide");
+        }
+      }
+      box.append(card);
+    }
+    refresh();
+  }
+  function refresh() {
+    const n = $("name");
+    if (document.activeElement !== n) n.value = cur().name;
+    for (const u of updaters) u();
+    drawPlay();
+  }
+
+  $("name").addEventListener("change", () => {
+    cur().name = $("name").value;
+    cur().seal();
+    $("name").value = cur().name;
+    live(M.name(st.slot, cur().name));
+  });
+  $("connect").onclick = connect;
+  $("ports").onchange = usePort;
+  $("pull").onclick = () => { pollAt = Date.now(); st.lastEdit = 0; send(M.get(st.slot, 0)); };
+  $("push").onclick = () => { for (const f of M.dump(st.slot, 0, cur().seal().b)) send(f); };
+  for (let n = 1; n <= D.npresets; n++) $("storeTo").append(el("option", {value: n, textContent: "INTO " + n}));
+  $("store").onclick = async () => {
+    const n = +$("storeTo").value;
+    if (!confirm(`Store slot ${st.slot + 1}'s sound over its preset ${n} on the FM-1?`)) return;
+    send(M.store(st.slot, n));
+    const a = await await_((m) => m.cmd === F.C.ACK && m.of === F.C.STORE, 3000);
+    status(a ? (a.status ? "store: " + a.error : `stored as preset ${n}`) : "no answer", a && !a.status ? "ok" : "err");
+    send(M.names(st.slot));
+  };
+  function download(name, frames) {
+    const n = frames.reduce((a, f) => a + f.length, 0), b = new Uint8Array(n);
+    let o = 0;
+    for (const f of frames) { b.set(f, o); o += f.length; }
+    const a = el("a", {href: URL.createObjectURL(new Blob([b], {type: "application/octet-stream"})), download: name});
+    document.body.append(a);
+    a.click();
+    a.remove();
+  }
+  const fileName = (s) => s.replace(/[^A-Z0-9]+/gi, "_").replace(/^_|_$/g, "") || "INIT";
+  $("saveSyx").onclick = () => download(fileName(cur().name) + ".syx", M.dump(st.slot, 0, cur().seal().b));
+  async function readPresets(file) {        /* every preset in a .syx file: {slot, n, preset} */
+    const b = new Uint8Array(await file.arrayBuffer()), a = F.Assembler(), out = [];
+    for (const f of F.splitFrames(b)) {
+      const p = a(F.parse(f));
+      if (p) { const pr = new F.Preset(p.bytes); if (pr.ok()) out.push({slot: p.slot, n: p.n, preset: pr}); }
+    }
+    return out;
+  }
+  $("openSyx").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const ps = await readPresets(file);
+    const p = ps.find((x) => x.preset.engine === D.slotEngine[st.slot]);
+    if (!p) { status(ps.length ? "that file's sound is for another kind of slot" : "no FractalScope preset in that file", "err"); return; }
+    st.work[st.slot] = p.preset;
+    refresh();
+    if ($("live").checked) for (const f of M.dump(st.slot, 0, p.preset.b)) send(f);
+  };
+
+  /* ------------------------------------------------------------------ the librarian */
+  function libStatus(t) { $("libStatus").textContent = t; }
+  function drawLib() {
+    const g = $("libGrid");
+    g.innerHTML = "";
+    for (let s = 0; s < D.nslots; s++) {
+      const col = el("div", {class: "col"}, el("h4", {textContent: `SLOT ${s + 1} ` + (D.slotEngine[s] === D.drums ? "DRUMS" : "FRACTAL")}));
+      for (let n = 0; n < D.npresets; n++) {
+        const c = st.lib[s][n];
+        const sel = st.sel && st.sel[0] === s && st.sel[1] === n;
+        const cell = el("div", {class: "cell" + (sel ? " sel" : "") + (c.chg ? " chg" : "") + (c.p ? "" : " empty"),
+                                draggable: !!c.p}, el("b", {textContent: n + 1}), c.name || (c.p ? c.p.name : "--"));
+        cell.onclick = () => { st.sel = [s, n]; drawLib(); };
+        cell.ondblclick = () => { st.sel = [s, n]; editSelected(); };
+        cell.ondragstart = (e) => e.dataTransfer.setData("text/plain", s + "," + n);
+        cell.ondragover = (e) => { e.preventDefault(); cell.classList.add("over"); };
+        cell.ondragleave = () => cell.classList.remove("over");
+        cell.ondrop = (e) => {
+          e.preventDefault();
+          const [fs, fn] = e.dataTransfer.getData("text/plain").split(",").map(Number);
+          if (engIdx(fs) !== engIdx(s)) { libStatus("a DRUMS preset only goes in slot 4, a FRACTAL one in 1-3"); drawLib(); return; }
+          const a = st.lib[fs][fn], b = st.lib[s][n];
+          st.lib[fs][fn] = b;
+          st.lib[s][n] = a;
+          if (a.p || a.name) a.chg = true;
+          if (b.p || b.name) b.chg = true;
+          st.sel = [s, n];
+          drawLib();
+        };
+        col.append(cell);
+      }
+      g.append(col);
+    }
+  }
+  $("libGet").onclick = () => {
+    if (!st.connected) { libStatus("connect first"); return; }
+    st.busy = true;
+    st.busyAt = Date.now();
+    $("libBar").style.width = "0";
+    libStatus("asking for 128 presets ...");
+    send(M.bulk(F.ALL));
+  };
+  async function sendList(list) {           /* presets to their places on the FM-1, each after the last one's ACK */
+    if (!st.connected) { libStatus("connect first"); return; }
+    st.busy = true;
+    let i = 0;
+    for (const [s, n] of list) {
+      const c = st.lib[s][n];
+      if (!c.p) continue;
+      c.p.name = c.name || c.p.name;
+      for (const f of M.dump(s, n + 1, c.p.seal().b)) send(f);
+      const a = await await_((m) => m.cmd === F.C.ACK && m.of === F.C.DUMP && m.slot === s && m.n === n + 1, 4000);
+      if (!a || a.status) { libStatus(`slot ${s + 1} preset ${n + 1}: ` + (a ? a.error : "no answer")); st.busy = false; return; }
+      c.chg = false;
+      $("libBar").style.width = (100 * ++i / list.length) + "%";
+      libStatus(`sent ${i} of ${list.length}`);
+    }
+    st.busy = false;
+    libStatus(`sent ${i} presets`);
+    drawLib();
+  }
+  const allPlaces = () => { const l = []; for (let s = 0; s < D.nslots; s++) for (let n = 0; n < D.npresets; n++) l.push([s, n]); return l; };
+  $("libSendChanged").onclick = () => sendList(allPlaces().filter(([s, n]) => st.lib[s][n].chg));
+  $("libSendAll").onclick = () => {
+    if (confirm("Send every preset in the librarian to the FM-1, over the ones there?"))
+      sendList(allPlaces().filter(([s, n]) => st.lib[s][n].p));
+  };
+  $("libSave").onclick = () => {
+    const fr = [];
+    for (const [s, n] of allPlaces()) if (st.lib[s][n].p) fr.push(...M.dump(s, n + 1, st.lib[s][n].p.seal().b));
+    if (fr.length) download("FRACTALSCOPE_LIBRARY.syx", fr);
+    else libStatus("nothing to save: get the presets or open a file first");
+  };
+  $("libOpen").onchange = async (e) => {
+    let placed = 0, other = 0;
+    for (const file of e.target.files) {
+      for (const p of await readPresets(file)) {
+        let s = p.slot, n = p.n - 1;
+        if (p.n === 0) {                    /* a single sound (no place of its own): the selected place */
+          if (!st.sel) { other++; continue; }
+          [s, n] = st.sel;
+        }
+        if (D.slotEngine[s] !== p.preset.engine) { other++; continue; }
+        st.lib[s][n] = {p: p.preset, name: p.preset.name, chg: true};
+        placed++;
+      }
+    }
+    e.target.value = "";
+    libStatus(`opened: ${placed} presets placed` + (other ? `, ${other} not (another kind of slot, or no place selected)` : ""));
+    drawLib();
+  };
+  function editSelected() {
+    if (!st.sel) { libStatus("select a preset first"); return; }
+    const [s, n] = st.sel, c = st.lib[s][n];
+    if (!c.p) { libStatus("only its name is here: Get all from FM-1 first"); return; }
+    st.slot = s;
+    st.work[s] = c.p.clone();
+    $("storeTo").value = n + 1;
+    document.querySelector('[data-tab="editor"]').click();
+    build();
+    if (st.connected && $("live").checked) for (const f of M.dump(s, 0, st.work[s].b)) send(f);
+  }
+  $("libEdit").onclick = editSelected;
+  $("libOne").onclick = () => {
+    if (!st.sel) { libStatus("select a preset first"); return; }
+    const [s, n] = st.sel, c = st.lib[s][n];
+    if (c.p) download(fileName(c.p.name) + ".syx", M.dump(s, n + 1, c.p.seal().b));
+  };
+
+  for (const t of document.querySelectorAll(".tab")) t.onclick = () => {
+    for (const x of document.querySelectorAll(".tab")) x.classList.toggle("on", x === t);
+    for (const v of document.querySelectorAll(".view")) v.classList.toggle("on", v.id === t.dataset.tab);
+    if (t.dataset.tab === "library") drawLib();
+  };
+  build();
+  drawLib();
+})();
+</script>
+</body>
+</html>

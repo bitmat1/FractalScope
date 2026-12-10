@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* FRACTAL's tables for the web editor: made by the host harness (host/web_data.txt), never by hand */
+/* FractalScope's tables for the web editor: made by the host harness (host/web_data.txt), never by hand */
 const FRACTAL_DATA = {
 "proto":1,"preVersion":12,"nparam":326,"presetSize":956,"nslots":4,"npresets":32,"nameMax":16,"nrows":16,"nsteps":32,"nviews":8,"viewBytes":20,
 "off":{"magic":0,"version":4,"nvals":6,"name":8,"val":26,"view":678,"mtx":838,"rec":886,"crc":952},

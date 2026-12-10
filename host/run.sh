@@ -55,6 +55,13 @@ if ! "$OUT/sim" "$HERE/web_data.txt" "$OUT/web_data" >/dev/null ||
     echo "FAIL web/editor/fractal_data.js is out of date: build/host/sim host/web_data.txt web/editor"
     status=1
 fi
+# the one-page editor (web/fractalscope-editor.html) must be web/editor/ as it is now
+echo "== editor_bundle"
+if ! python3 "$HERE/bundle_editor.py" "$OUT/web_data/fractalscope-editor.html" ||
+   ! cmp -s "$OUT/web_data/fractalscope-editor.html" "$ROOT/web/fractalscope-editor.html"; then
+    echo "FAIL web/fractalscope-editor.html is out of date: python3 host/bundle_editor.py"
+    status=1
+fi
 if command -v node >/dev/null 2>&1; then
     echo "== sysex_check"
     node "$HERE/sysex_check.js" "$OUT/34_sysex" || status=1

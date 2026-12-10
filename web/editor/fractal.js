@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* FRACTAL's SysEx (docs/PLAN-V2.md Appendix P) and its stored preset, for the web editor and for node (the host
+/* FractalScope's SysEx (docs/PLAN-V2.md Appendix P) and its stored preset, for the web editor and for node (the host
  * harness's check, host/sysex_check.js). Frames: F0 7D 46 52 cmd body sum F7, sum = the body's bytes added & 7F;
  * numbers in 7-bit bytes, the lowest first; a preset's bytes packed 7 to 8 (each group's first byte: their top bits).
  * Needs FRACTAL_DATA (fractal_data.js, made by the harness from the firmware's own tables). */
@@ -46,7 +46,7 @@
   const i14 = (v) => [v & 127, (v >> 7) & 127];
   const v21 = (v) => { v &= 0xffff; return [v & 127, (v >> 7) & 127, v >> 14]; };
 
-  /* a frame in (F0 .. F7): {cmd, body} or null (not FRACTAL's, or a bad sum) */
+  /* a frame in (F0 .. F7): {cmd, body} or null (not FractalScope's, or a bad sum) */
   function parse(f) {
     if (f.length < 7 || f[0] !== 0xf0 || f[f.length - 1] !== 0xf7 || f[1] !== H[0] || f[2] !== H[1] || f[3] !== H[2])
       return null;

@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: MPL-2.0
-# Build FRACTAL with fm1-base (in base/, or FM1_BASE).
-#   ./build.sh                  app/build/fractal.fwsc (needs JieLi's toolchain and the AC79 SDK's files)
+# Build FractalScope with fm1-base (in base/, or FM1_BASE).
+#   ./build.sh                  app/build/fractalscope.fwsc (needs JieLi's toolchain and the AC79 SDK's files)
 #   ./build.sh --host           fm1-base's own host simulator of the app
 #   ./build.sh --web            fm1-base's browser emulator of the app
 #   ./build.sh --release X.Y    a release package

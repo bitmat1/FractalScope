@@ -1,8 +1,9 @@
-# FRACTAL's build settings (fm1-base tools/build.py)
-name = "FRACTAL"               # the build's files: fractal.fwsc, fractal-X.Y.fwsc
+# FractalScope's build settings (fm1-base tools/build.py)
+name = "FRACTALSCOPE"          # the build's files: fractalscope.fwsc, fractalscope-X.Y.fwsc
+title = "FractalScope"         # the name people see (the site, firmware.json)
 id_prefix = "FM-1_83"          # package identity (each firmware its own): dev FM-1_8300, releases FM-1_83XXYYZZ
-usb_manufacturer = "fractal-fm1"
-usb_product = "FRACTAL FM-1"
+usb_manufacturer = "fractalscope-fm1"
+usb_product = "FRACTALSCOPE FM-1"
 o2 = ["dsp/*.c"]               # the DSP (fractals, voices, scales) at -O2, apart from the unity build
 words = "words.tsv"
 backup = true                  # the presets and settings to a file and back over USB (tools/fm1_backup.py)
@@ -10,8 +11,8 @@ midi_stamp = true              # (Appendix M) MIDI in stamped where it lands: th
 headphones = true              # the jack read (plat_headphones): GLO3 SPEAKER applies only to the speaker
 # the site and firmware.json (a release build needs every one of these)
 author = "bitmat1"
-repo = "https://github.com/bitmat1/FractalFm1"
-install = "https://github.com/bitmat1/FractalFm1#install"
+repo = "https://github.com/bitmat1/FractalScope"
+install = "https://github.com/bitmat1/FractalScope#install"
 screenshot = "docs/img/screen.png"
 tagline = "four instruments made of fractals and chaos"
 licence = "MPL-2.0"

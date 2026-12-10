@@ -1,6 +1,6 @@
-# Developing FRACTAL: notes for humans and AI assistants
+# Developing FractalScope: notes for humans and AI assistants
 
-This page is for anyone who wants to change FRACTAL, fix it or build it themselves. The user manual is the
+This page is for anyone who wants to change FractalScope, fix it or build it themselves. The user manual is the
 [README](../README.md). [`CLAUDE.md`](../CLAUDE.md) at the top of the repository is the short brief that AI coding
 assistants read first; this page explains the same rules in more depth. [`docs/PLAN-V2.md`](PLAN-V2.md) has the
 history: the owner's requests as written (Appendices A–J), the specification, the decisions and the memory and CPU
@@ -15,12 +15,12 @@ budgets.
 | Install it | M-Flasher, fm1-base's web installer, or `base/tools/fm1_install.py` (needs `mido` and `python-rtmidi`) |
 
 ```sh
-git clone https://github.com/bitmat1/FractalFm1
-cd FractalFm1
+git clone https://github.com/bitmat1/FractalScope
+cd FractalScope
 git clone --recursive https://github.com/charlesvestal/fm1-base base   # gitignored; the platform and fonts
 FM1_BASE=base host/run.sh                                            # every host test; exit 0 = all pass
 base/tools/setup_toolchain.sh                                        # once: the JieLi toolchain and SDK files
-./build.sh                                                           # -> app/build/fractal.fwsc
+./build.sh                                                           # -> app/build/fractalscope.fwsc
 ```
 
 `build.sh` prints the image, RAM and pool sizes and runs checks. **Every check must say `ok`.** It uses
@@ -30,7 +30,7 @@ container. If JieLi's server or gitee is unreachable, you can still run the host
 
 ## How the code is put together
 
-FRACTAL is an app for [fm1-base](https://github.com/charlesvestal/fm1-base), which runs on
+FractalScope is an app for [fm1-base](https://github.com/charlesvestal/fm1-base), which runs on
 [felucca-bsp](https://github.com/hugelton/felucca-bsp). fm1-base owns boot, the screen, keys, encoders, USB, MIDI,
 the flash store and the audio DMA; the app fills in a small contract (`app_init`, `app_ui_init`, `app_frame`,
 `app_render`, `app_overload`, ...). The full platform API is fm1-base's `include/plat.h`: read it rather than guess.
@@ -48,7 +48,7 @@ the flash store and the audio DMA; the app fills in a small contract (`app_init`
 | `app/fm1.toml` | fm1-base's build settings (name, package identity, `o2 = ["dsp/*.c"]`: the DSP at -O2 outside the unity build) |
 | `app/words.tsv` | Words for fm1-base's screen reader: on-screen text, then what to say |
 | `host/` | The host harness: `sim.c` stubs the platform, draws the screen and runs scripts in `host/tests/`; the `*_check.py` scripts measure the recordings; `sysex_check.js` checks the web editor's codec against the firmware's dumps |
-| `web/editor/` | The web editor and librarian (Appendix P): `fractal.js` the SysEx protocol and the stored preset, `editor.js` the page, `fractal_data.js` the firmware's tables, written by the harness (`build/host/sim host/web_data.txt web/editor`) |
+| `web/editor/` | The web editor and librarian (Appendix P): `fractal.js` the SysEx protocol and the stored preset, `editor.js` the page, `fractal_data.js` the firmware's tables (`web/fractalscope-editor.html` is all of it as one page, made by `python3 host/bundle_editor.py`), written by the harness (`build/host/sim host/web_data.txt web/editor`) |
 
 **Two threads of work.** The **audio interrupt** (`app_render` → `synth_render`) renders 256 frames at 44.1 kHz
 (5.8 ms) in chunks of 32. The **main loop** (`app_frame`, about 60 times a second) handles input, drawing and the
@@ -152,7 +152,8 @@ build/param_table > docs/PARAMS.md     # then put the heading back
 - After changing a screen, look at the screenshots in `build/host/` and copy the README's into `docs/img/`.
 - **The web editor's tables are made from the firmware's**: after changing the registry, a page, a value's format,
   a function or the preset layout, run `build/host/sim host/web_data.txt web/editor` and commit
-  `web/editor/fractal_data.js`; `run.sh` fails while it is out of date. `host/sysex_check.js` (node) checks the
+  `web/editor/fractal_data.js`, then `python3 host/bundle_editor.py` and commit `web/fractalscope-editor.html` (after any
+  change in `web/editor/` too); `run.sh` fails while either is out of date. `host/sysex_check.js` (node) checks the
   editor's codec against 34_sysex's dumps. SysEx commands live in `app_sysex` (`app.c`); the editor's copy of the
   protocol in `web/editor/fractal.js`: change both. The app's SysEx statics are `frx_*`, since the unity build puts
   fm1-base's USB code (`sx_*`) beside them.
@@ -177,9 +178,9 @@ build/param_table > docs/PARAMS.md     # then put the heading back
 1. Set `APP_VERSION_STR` in `app/app.h`, and for a fork your own `id_prefix` and `repo` in `app/fm1.toml`.
 2. Run the host tests and `./build.sh`; every check must say `ok`.
 3. Refresh `docs/img/` (including `screen.png`, used by fm1-base's firmware listing) and the README.
-4. Attach `app/build/fractal.fwsc` to a GitHub release.
+4. Attach `app/build/fractalscope.fwsc` to a GitHub release.
 
 ## Licence
 
-FRACTAL is MPL-2.0. fm1-base and felucca-bsp are MPL-2.0 too; parts of fm1-base's Bluetooth code from JieLi's SDK
+FractalScope is MPL-2.0. fm1-base and felucca-bsp are MPL-2.0 too; parts of fm1-base's Bluetooth code from JieLi's SDK
 are Apache-2.0. M-VAVE and FM-1 are trademarks of their owners; this project is not affiliated with M-VAVE.

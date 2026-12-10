@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-/* FRACTAL's host harness: the real app.c and DSP against a simulated FM-1 (keys, buttons, encoders, MIDI, the store,
+/* FractalScope's host harness: the real app.c and DSP against a simulated FM-1 (keys, buttons, encoders, MIDI, the store,
  * a 240x240 RGB565 screen, the audio interrupt), driven by a script. Writes screenshots (PPM) and recordings (WAV),
  * and checks values (expect) and the audio (no NaN, no silence where sound is expected, no hard clipping).
  *
@@ -515,7 +515,7 @@ static void web_data(const char *path)
     wd_ntab = 0;
     for (i = 0; i < NPARAM; i++)
         tab[i] = wd_table(i);
-    fprintf(wd, "/* SPDX-License-Identifier: MPL-2.0 */\n/* FRACTAL's tables for the web editor: made by the host harness "
+    fprintf(wd, "/* SPDX-License-Identifier: MPL-2.0 */\n/* FractalScope's tables for the web editor: made by the host harness "
                 "(host/web_data.txt), never by hand */\nconst FRACTAL_DATA = {\n");
     fprintf(wd, "\"proto\":%u,\"preVersion\":%u,\"nparam\":%d,\"presetSize\":%u,\"nslots\":%d,\"npresets\":%d,"
                 "\"nameMax\":%d,\"nrows\":%d,\"nsteps\":%d,\"nviews\":%d,\"viewBytes\":%d,\n",
