@@ -154,7 +154,15 @@
     get version() { return this.dv.getUint16(O.version, true); }
     get nvals() { return this.dv.getUint16(O.nvals, true); }
     crcOk() { return this.dv.getUint32(O.crc, true) === fnv(this.b, O.crc); }
-    ok() { return this.magic === D.magic && this.version === D.preVersion && this.crcOk(); }
+    /* (Appendix S) a version-11 preset (a library saved before): its LFOs' SYNC RATEs moved on, as the FM-1 does */
+    upgrade() {
+      if (this.magic === D.magic && this.version === D.ldiv.ver && this.crcOk()) {
+        for (const id of D.ldiv.ids) this.set(id, Math.max(0, Math.min(this.get(id) + D.ldiv.add, D.params[id].hi)));
+        this.seal();
+      }
+      return this;
+    }
+    ok() { this.upgrade(); return this.magic === D.magic && this.version === D.preVersion && this.crcOk(); }
     seal() {
       this.dv.setUint32(O.magic, D.magic, true);
       this.dv.setUint16(O.version, D.preVersion, true);

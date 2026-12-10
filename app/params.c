@@ -49,7 +49,7 @@ const param_t REG[NPARAM] = {
     R(P_E3D, "DECAY", "ENV3", 0, 127, 85, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
     R(P_E3S, "SUSTAIN", "ENV3", 0, 100, 60, NR, 8, F_PCT, MOD_NONE, SC_PRESET, 0),
     R(P_LSYNC, "SYNC", "LFO1", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    R(P_LDIV, "RATE", "LFO1", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_LDIV, "RATE", "LFO1", 0, SYN_NLDIV - 1, 7, NR, 1, F_LDIV, MOD_S, SC_PRESET, 0),
     /* v1's ARP mode: read only when a v1 sound loads (it becomes ARP_ON and LATCH) */
     R(P_E3R, "RELEASE", "ENV3", 0, 127, 82, NR, 8, F_TIME, MOD_NONE, SC_PRESET, 0),
     R(P_ADIV, "RATE", "ARP", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
@@ -122,7 +122,7 @@ const param_t REG[NPARAM] = {
     R(P_LPHASE, "PHASE", "LFO1", 0, 71, 0, NR, 4, F_DEG, MOD_S, SC_PRESET, 0),
     R(P_L2RATE, "RATE", "LFO2", 0, LRATE_HI, 109, 85, 150, 8, F_LRATE, MOD_S, SC_PRESET, 0),
     R(P_L2SYNC, "SYNC", "LFO2", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    R(P_L2DIV, "RATE", "LFO2", 0, SYN_NDIV - 1, 2, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_L2DIV, "RATE", "LFO2", 0, SYN_NLDIV - 1, 5, NR, 1, F_LDIV, MOD_S, SC_PRESET, 0),
     R(P_L2RETRIG, "RETRIG", "LFO2", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
     R(P_L2PHASE, "PHASE", "LFO2", 0, 71, 0, NR, 4, F_DEG, MOD_S, SC_PRESET, 0),
     /* phase 4: the rows' depths */
@@ -335,7 +335,7 @@ const param_t REG[NPARAM] = {
     W5(WF_MORPH, "MORPH", 0, FR_MORPH_MAX, 0, 16, F_NUM, 0),
     R(P_L3RATE, "RATE", "LFO3", 0, LRATE_HI, 121, 85, 150, 8, F_LRATE, MOD_S, SC_PRESET, 0),
     R(P_L3SYNC, "SYNC", "LFO3", 0, 1, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, OFF_ON),
-    R(P_L3DIV, "RATE", "LFO3", 0, SYN_NDIV - 1, 4, NR, 1, F_DIV, MOD_S, SC_PRESET, 0),
+    R(P_L3DIV, "RATE", "LFO3", 0, SYN_NLDIV - 1, 7, NR, 1, F_LDIV, MOD_S, SC_PRESET, 0),
     R(P_L3RETRIG, "RETRIG", "LFO3", 0, 2, 0, NR, 1, F_LIST, MOD_NONE, SC_PRESET, RETRIG_NAME),
     W5(WF_MORPH2, "MORPH2", 0, FR_MORPH_MAX, 0, 16, F_NUM, 0),
     W5(WF_EDGE, "EDGE", 0, FR_NEDGE - 1, FR_FOLD, 1, F_LIST, FR_EDGE_NAME),
@@ -494,6 +494,9 @@ void par_fmt(int id, int v, char *o)
     }
     case F_DIV:
         t_cat(o, SYN_DIV_NAME[v]);
+        break;
+    case F_LDIV:                         /* (Appendix S) an LFO's: 32 BAR .. 1/64 */
+        t_cat(o, SYN_LDIV_NAME[v]);
         break;
     case F_LIST:
         t_cat(o, d->list[v]);

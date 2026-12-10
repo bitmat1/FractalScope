@@ -94,9 +94,12 @@ onto a fractal function is the oscillator's waveform. It is an app for
   keybed, transport and preset list. **Appendix R (P7r)**, waiting for the owner's report: slots 1-3's factory
   presets are **96 named sounds** (`app/factory.c`: recipes of KEY=VALUE changes from INIT read by `fac_named`; slot 1
   traditional, slot 2 classic synth, slot 3 weird with many rows), `FAC_GEN 3` (an update remakes every bank once),
-  ENV + GLO then PLAY still draws random sounds; drawn ARP/SEQ STEPS are 4, 8, 16 or 32 only. The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
+  ENV + GLO then PLAY still draws random sounds; drawn ARP/SEQ STEPS are 4, 8, 16 or 32 only. **Appendix S (P7s)**,
+  waiting for the owner's report: a long SEQ on DRUMS' SEQ pages draws a new drum sequence (steady KICK and SNARE),
+  the LFOs' SYNC RATEs 32 BAR to 1/64 (`SYN_LDIV`, `PRE_VERSION 12`), **GLO6 SCOPE** (CHANNELS L+R or L/R,
+  LISSAJOUS, TIME, GAIN; kept in the settings; the tap in stereo; 40 pages), and the header's key only with KEY LOCK. The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
   with `fz_v4` to fit. The registry is full (326), with 8 bytes a bank spare. Memory: ~8.3 KB of pool (the build
-  wants 8 KB spare), ~3.2 KB of RAM and ~11 KB of RAMTEXT
+  wants 8 KB spare), ~1.1 KB of RAM and ~11 KB of RAMTEXT
   left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
   explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)

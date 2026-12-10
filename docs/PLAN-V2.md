@@ -1587,6 +1587,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P7r Appendix R: 96 named factory sounds for slots 1-3 (`app/factory.c`), the drawn STEPS 4/8/16/32, the README's
   web editor section and screenshots**: built 2026-12-10, host tests pass, device build ok (every check). Waiting
   for the owner's ears and CPU meter. Test: 36_named new; 32_weird, 5_foundations, 8_presets (`banks_made 3`).
+- [ ] **P7s Appendix S: a long SEQ on DRUMS' SEQ pages draws a new drum sequence, the LFOs' SYNC RATEs 32 BAR to 1/64
+  (`PRE_VERSION 12`), GLO6 SCOPE (CHANNELS, LISSAJOUS, TIME, GAIN), the key in the header only with KEY LOCK**:
+  built 2026-12-10, host tests pass, device build ok (every check). Waiting for the owner's report. Test:
+  37_scope_drums new; 6_ring, 14_slots, 25_clock (40 pages).
 
 ### Build log (fill in per phase)
 
@@ -1623,6 +1627,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7p (App. P) | 286,572 | 94,888 | 335,716 | not measured | SysEx both ways (frames in `fz_scr.sx`, 642 B, shared with `fz_raw`/`fz_v4`; `frx_*` statics, since fm1-base's USB code has `sx_*`), the SAVE page's SYSEX places, the SEQ page's knob order. Pool left: 8,348 B; RAM left: 3,416 B; RAMTEXT 21,464 B. |
 | P7q (App. Q) | 287,164 | 95,144 | 335,716 | not measured | The bulk one frame a screen frame, PROGRAM 128/SLOT, GLO + PLAY, TRANSPORT/NOTE/RANDOMIZE (`frx_qn`, `frx_qs`: 256 B). Pool left: 8,348 B; RAM left: 3,160 B. |
 | P7r (App. R) | 308,508 | 95,144 | 335,716 | not measured | The 96 recipes and their reader in flash (`factory.c`: about 21 KB of image); RAM, pool and RAMTEXT (21,464 B) unchanged. |
+| P7s (App. S) | 312,824 | 97,224 | 335,716 | not measured | The scope's tap in stereo (`scope_l`, `scope_r`: +2,048 B; the drawing's copy 8-bit, the same 2,048 B), GLO6 (settings +4 B), the drum draw, `SYN_LDIV`. RAM left: 1,080 B; pool and RAMTEXT (21,464 B) unchanged. |
 
 ---
 
@@ -1656,6 +1661,7 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `33_lfo3.txt` (P7o) | LFO1's K1 FUNCTION and K2 ZOOM; LFO3's FUNCTION, ZOOM, X, Y, its SETTINGS' PHASE, CHAOS run as an attractor, a row reading it, its values among the 128 destinations (324 not), a long SEL on its window; SAVE back to HOME, LFO3 kept after a reboot; a version-10 bank's LFO3 SQUARE made its window's (RATE, RETRIG and the row kept); GLO2's meters (one slot, then four over MIDI; falling after) (Appendix O). |
 | `34_sysex.txt` (P7p) | The SysEx protocol both ways: HELLO/INFO, a bad sum, LOAD, GET of the working copy into a file and back, SET (a value, a global, a bad ID), NAME, ROW, VIEW, FUNC, STEPS, STORE and GET of a stored preset, NAMES, GLOBALS, BULK of every slot (256 DUMPs and an END), the SAVE page's SX SND, SX SLOT and SX ALL with their screens, no computer, a DRUMS round trip; then `host/sysex_check.js` reads its files with the web editor's codec (Appendix P). |
 | `35_play_pc.txt` (P7q) | GLO held + PLAY (all four from step 1, again: all stop), PLAY alone, PROGRAM 128 (Program Change in: slot and preset, the edited slot; out from PRESET), SLOT in and out, SysEx TRANSPORT, NOTE (KEY LOCK snapping), RANDOMIZE and its undo (Appendix Q). |
+| `37_scope_drums.txt` (P7s) | A version-11 preset's LFO SYNC RATEs moved 3 on (`ldiv_v11`), LFO1's SYNC RATE from 32 BAR to 1/64, GLO6 (page 39) and its four settings kept over a reboot, the scope triggered, screenshots of L+R, L/R, LISSAJOUS and 2 MS; the header's key only with KEY LOCK (`keylock_shown`); a long SEQ on DRUMS' SEQ page (KICK on step 1, SNARE on the backbeat, undone within 3 s, 200 draws all steady with another drum heard: `dseq_bad` 0), nothing on HOME (Appendix S). |
 | `36_named.txt` (P7r) | Every recipe reads (`fac_bad` 0), 1,000 random draws with STEPS 4/8/16/32 only (`rnd_steps_bad` 0), GRAND PIANO's and DEEP BASS's names, DEEP BASS two octaves down with a LOW24 filter below INIT's, BELL ARP's ARP on (8 steps) and its envelope, MANDELBROT CHOIR's rows (Appendix R). |
 | `32_weird.txt` (P7n5) | LFO1 and LFO3 on only while a row reads them, preset 1's row 1 VEL -> AMP 50 % (Appendix R: GRAND PIANO's 4 rows; SITAR at 32 one), RANDOMIZE on preset 32 8 rows or more, the screensaver 10 rows or more and LFO1's RATE slow (Appendix N.7). |
 | `29_rates.txt` (P7n) | The LFOs' RATE at its ends (1000 S, 100 HZ) and INIT's, the old scale moved to the new one, the drums' step pages (F#5, C#5, D#5, OCT), none with 16 steps (Appendix N). |
@@ -2971,3 +2977,47 @@ Built (P7r):
 - **Tests**: `36_named` (all recipes read, 1,000 draws' steps, names, DEEP BASS's OCTAVE and filter, BELL ARP's ARP
   and envelope, a slot 3 sound's rows); `32_weird` (preset 1 and 32 now named sounds), `5_foundations` and
   `8_presets` (`banks_made` 3).
+
+## Appendix S: the owner's eighteenth request (2026-12-10), as written, and what was built
+
+> add long press on sequencer button on drum sequencer page which randomizes the drum sequence, making some tracks
+> blank, always add a steady kick and snare with euclid or record other tracks can be blank or a function with random
+> settings.
+> On the LFOs increase the range of rate when in sync mode so that it can go from 1/64 to 32 bars in time
+> Add an oscilloscope control page to the global menu pages and have a toggle between L+R or L/R seperated with
+> different colours for left and right outputs and another toggle for lissajous output that has left out on the x
+> axis and the y-axis is the right out with 90 degree phase change. add any other two controls
+
+And, while it was being built:
+
+> show the key in bold white font at the top of every menu screen when keylock is on, otherwise if keylock is off then
+> make that E minor or whatever key not be visible at all
+
+Built (P7s):
+
+- **A new drum sequence** (`drum_seq_random`): a long SEQ on DRUMS' SEQ SEQUENCE or SEQ DRUM page (`has_long`). Every
+  track's steps are cleared and its ROTATE 0. KICK: EUCLID on every beat (4 steps; its HITS worked out against the
+  sequence's DENSITY by `drum_euclid_for`, else RECORD), or RECORD: the beats, 1 and 3 with a push (step 11), or the
+  beats and step 15. SNARE: EUCLID an eighth of the steps rotated 4 (the backbeat), or RECORD steps 5 and 13 as
+  accents, sometimes a ghost note on 8 or 16. The others are blank (RECORD, no steps; by track 15 % for the closed hat
+  to 60 % for the tom), EUCLID (12 to 75 % of the steps, a random ROTATE) or a fractal (a random function, ZOOM and
+  X); none of them heard: the closed hat on the offbeats. Undone by another long SEQ within 3 s (`fu.drnd_at`, the
+  same `pre_undo` as RANDOMIZE). STEPS, RATE, DENSITY, SWING and the kit stay.
+- **The LFOs' SYNC RATEs** (`SYN_LDIV_NAME`/`SYN_LDIV_BEATS`, 15 steps: 32 BAR, 16 BAR, 8 BAR, 4 BAR .. 1/32, 1/64;
+  `F_LDIV`). The ARP, SEQ and delay keep `SYN_DIV`. The stored index moved 3 on: `PRE_VERSION 12`; `pre_v11`,
+  `pre_v10`, `pre_from_frb3` and `pre_from_v4` move an older preset's (`pre_ldiv`; LFO3's only where it had one),
+  the banks and SysEx convert as they load, and the web editor converts a version-11 library as it opens it
+  (`Preset.upgrade`, `ldiv` in `fractal_data.js`).
+- **GLO6 SCOPE** (page 39 of 40): K1 CHANNELS (L+R, L/R), K2 LISSAJOUS (OFF, ON), K3 TIME (AUTO, 1 CYCLE, 4 CYCLES,
+  0.5/1/2 MS a division), K4 GAIN (AUTO, 0, +6, +12, +24 dB), kept in the settings object (`scope[4]` after `col`;
+  an older object ends before it: all AUTO/off) and used by every scope (HOME1-3 too). The page draws the scope over
+  the whole main area. The tap keeps L and R (`scope_l`, `scope_r`; 16 bits each); `draw_scope` copies them at 8
+  bits scaled to their peak (the same 2 KB as the old 16-bit mono copy). L/R: L in the upper half green, R in the
+  lower half amber, one gain. LISSAJOUS: X = L, Y = R a quarter of the held (or last) note's period later (440 Hz's
+  with none), a line from sample to sample with a halo; triggered as the waveform, so a held note's figure stands
+  still. The two controls added are TIME and GAIN.
+- **The key in the header**: the root and scale in FONT_B white only while the edited slot's KEY LOCK is on; else not
+  drawn (the tempo stays, small and white).
+- **Memory**: RAM .data+.bss 97,224 of 98,304 B (1,080 B left: the stereo tap's 2 KB). Anything further needs RAM
+  found first.
+- **Tests**: `37_scope_drums`; `6_ring`, `14_slots`, `25_clock` for the 40-page ring.

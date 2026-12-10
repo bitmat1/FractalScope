@@ -355,6 +355,8 @@ static int fac_value(int id, int pw, int wf, const char *a, int n, int *v)   /* 
         k = fac_find(a, n, REG[id].list, REG[id].hi + 1);
     else if (pw < 0 && REG[id].fmt == F_DIV)
         k = fac_find(a, n, SYN_DIV_NAME, SYN_NDIV);
+    else if (pw < 0 && REG[id].fmt == F_LDIV)
+        k = fac_find(a, n, SYN_LDIV_NAME, SYN_NLDIV);
     if (k < 0)
         return 0;
     *v = k;

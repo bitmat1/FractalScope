@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 /* FRACTAL's tables for the web editor: made by the host harness (host/web_data.txt), never by hand */
 const FRACTAL_DATA = {
-"proto":1,"preVersion":11,"nparam":326,"presetSize":956,"nslots":4,"npresets":32,"nameMax":16,"nrows":16,"nsteps":32,"nviews":8,"viewBytes":20,
+"proto":1,"preVersion":12,"nparam":326,"presetSize":956,"nslots":4,"npresets":32,"nameMax":16,"nrows":16,"nsteps":32,"nviews":8,"viewBytes":20,
 "off":{"magic":0,"version":4,"nvals":6,"name":8,"val":26,"view":678,"mtx":838,"rec":886,"crc":952},
-"magic":827347526,"w5":[312,313,314,315,316,321,322,323,324],"pwLfo3":8,"drums":3,"slotEngine":[0,0,0,3],"P":{"ENGINE":132,"SSRC":131,"LEVEL":46,"STEPS":21,"MD0":110,"LATCH":45,"KLOCK":30,"SCALE_ON":44,"OCT":34,"MPC":228,"MCH":[309,310,311,229]},
+"magic":827347526,"w5":[312,313,314,315,316,321,322,323,324],"ldiv":{"ver":11,"ids":[15,107,319],"add":3},"pwLfo3":8,"drums":3,"slotEngine":[0,0,0,3],"P":{"ENGINE":132,"SSRC":131,"LEVEL":46,"STEPS":21,"MD0":110,"LATCH":45,"KLOCK":30,"SCALE_ON":44,"OCT":34,"MPC":228,"MCH":[309,310,311,229]},
 "pc":{"off":0,"all":1,"slot":2},"trackGm":[36,38,39,42,46,45,37,76],
 "texts":[
 "1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f6 MS\u001f6 MS\u001f6 MS\u001f7 MS\u001f7 MS\u001f8 MS\u001f8 MS\u001f9 MS\u001f9 MS\u001f10 MS\u001f11 MS\u001f12 MS\u001f12 MS\u001f13 MS\u001f14 MS\u001f15 MS\u001f16 MS\u001f17 MS\u001f18 MS\u001f20 MS\u001f21 MS\u001f22 MS\u001f24 MS\u001f25 MS\u001f27 MS\u001f29 MS\u001f31 MS\u001f33 MS\u001f35 MS\u001f38 MS\u001f40 MS\u001f43 MS\u001f46 MS\u001f49 MS\u001f53 MS\u001f56 MS\u001f60 MS\u001f64 MS\u001f68 MS\u001f73 MS\u001f78 MS\u001f83 MS\u001f89 MS\u001f95 MS\u001f102 MS\u001f109 MS\u001f116 MS\u001f124 MS\u001f132 MS\u001f141 MS\u001f151 MS\u001f161 MS\u001f172 MS\u001f184 MS\u001f197 MS\u001f210 MS\u001f224 MS\u001f240 MS\u001f256 MS\u001f273 MS\u001f292 MS\u001f312 MS\u001f333 MS\u001f356 MS\u001f380 MS\u001f406 MS\u001f434 MS\u001f464 MS\u001f495 MS\u001f529 MS\u001f565 MS\u001f604 MS\u001f645 MS\u001f689 MS\u001f736 MS\u001f786 MS\u001f840 MS\u001f897 MS\u001f959 MS\u001f1.02 S\u001f1.09 S\u001f1.17 S\u001f1.25 S\u001f1.33 S\u001f1.42 S\u001f1.52 S\u001f1.63 S\u001f1.74 S\u001f1.85 S\u001f1.98 S\u001f2.12 S\u001f2.26 S\u001f2.42 S\u001f2.58 S\u001f2.76 S\u001f2.94 S\u001f3.15 S\u001f3.36 S\u001f3.59 S\u001f3.83 S\u001f4.10 S\u001f4.38 S",
@@ -13,7 +13,7 @@ const FRACTAL_DATA = {
 "0%\u001f1%\u001f2%\u001f3%\u001f4%\u001f5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%",
 "1000 S\u001f944 S\u001f891 S\u001f841 S\u001f794 S\u001f750 S\u001f708 S\u001f668 S\u001f631 S\u001f596 S\u001f562 S\u001f531 S\u001f501 S\u001f473 S\u001f447 S\u001f422 S\u001f398 S\u001f376 S\u001f355 S\u001f335 S\u001f316 S\u001f299 S\u001f282 S\u001f266 S\u001f251 S\u001f237 S\u001f224 S\u001f211 S\u001f200 S\u001f188 S\u001f178 S\u001f168 S\u001f158 S\u001f150 S\u001f141 S\u001f133 S\u001f126 S\u001f119 S\u001f112 S\u001f106 S\u001f100 S\u001f94 S\u001f89 S\u001f84 S\u001f79 S\u001f75 S\u001f71 S\u001f67 S\u001f63 S\u001f60 S\u001f56 S\u001f53 S\u001f50 S\u001f47 S\u001f45 S\u001f42 S\u001f40 S\u001f38 S\u001f35 S\u001f33 S\u001f32 S\u001f30 S\u001f28 S\u001f27 S\u001f25 S\u001f24 S\u001f22 S\u001f21 S\u001f20 S\u001f19 S\u001f18 S\u001f17 S\u001f16 S\u001f15 S\u001f14 S\u001f13 S\u001f13 S\u001f12 S\u001f11 S\u001f11 S\u001f0.10 HZ\u001f0.11 HZ\u001f0.11 HZ\u001f0.12 HZ\u001f0.13 HZ\u001f0.13 HZ\u001f0.14 HZ\u001f0.15 HZ\u001f0.16 HZ\u001f0.17 HZ\u001f0.18 HZ\u001f0.19 HZ\u001f0.20 HZ\u001f0.21 HZ\u001f0.22 HZ\u001f0.24 HZ\u001f0.25 HZ\u001f0.27 HZ\u001f0.28 HZ\u001f0.30 HZ\u001f0.32 HZ\u001f0.33 HZ\u001f0.35 HZ\u001f0.38 HZ\u001f0.40 HZ\u001f0.42 HZ\u001f0.45 HZ\u001f0.47 HZ\u001f0.50 HZ\u001f0.53 HZ\u001f0.56 HZ\u001f0.60 HZ\u001f0.63 HZ\u001f0.67 HZ\u001f0.71 HZ\u001f0.75 HZ\u001f0.79 HZ\u001f0.84 HZ\u001f0.89 HZ\u001f0.94 HZ\u001f1.00 HZ\u001f1.06 HZ\u001f1.12 HZ\u001f1.19 HZ\u001f1.26 HZ\u001f1.33 HZ\u001f1.41 HZ\u001f1.50 HZ\u001f1.58 HZ\u001f1.68 HZ\u001f1.78 HZ\u001f1.88 HZ\u001f2.00 HZ\u001f2.11 HZ\u001f2.24 HZ\u001f2.37 HZ\u001f2.51 HZ\u001f2.66 HZ\u001f2.82 HZ\u001f2.99 HZ\u001f3.16 HZ\u001f3.35 HZ\u001f3.55 HZ\u001f3.76 HZ\u001f3.98 HZ\u001f4.22 HZ\u001f4.47 HZ\u001f4.73 HZ\u001f5.01 HZ\u001f5.31 HZ\u001f5.62 HZ\u001f5.96 HZ\u001f6.31 HZ\u001f6.68 HZ\u001f7.08 HZ\u001f7.50 HZ\u001f7.94 HZ\u001f8.41 HZ\u001f8.91 HZ\u001f9.44 HZ\u001f10.0 HZ\u001f10.6 HZ\u001f11.2 HZ\u001f11.9 HZ\u001f12.6 HZ\u001f13.3 HZ\u001f14.1 HZ\u001f15.0 HZ\u001f15.8 HZ\u001f16.8 HZ\u001f17.8 HZ\u001f18.8 HZ\u001f20.0 HZ\u001f21.1 HZ\u001f22.4 HZ\u001f23.7 HZ\u001f25.1 HZ\u001f26.6 HZ\u001f28.2 HZ\u001f29.9 HZ\u001f31.6 HZ\u001f33.5 HZ\u001f35.5 HZ\u001f37.6 HZ\u001f39.8 HZ\u001f42.2 HZ\u001f44.7 HZ\u001f47.3 HZ\u001f50.1 HZ\u001f53.1 HZ\u001f56.2 HZ\u001f59.6 HZ\u001f63.1 HZ\u001f66.8 HZ\u001f70.8 HZ\u001f75.0 HZ\u001f79.4 HZ\u001f84.1 HZ\u001f89.1 HZ\u001f94.4 HZ\u001f100 HZ",
 "OFF\u001fON",
-"4 BAR\u001f2 BAR\u001f1 BAR\u001f1/2\u001f1/4\u001f1/4T\u001f1/8\u001f1/8T\u001f1/16\u001f1/16T\u001f1/32",
+"32 BAR\u001f16 BAR\u001f8 BAR\u001f4 BAR\u001f2 BAR\u001f1 BAR\u001f1/2\u001f1/4\u001f1/4T\u001f1/8\u001f1/8T\u001f1/16\u001f1/16T\u001f1/32\u001f1/64",
 "1 BAR\u001f1/2\u001f1/4\u001f1/4T\u001f1/8\u001f1/8T\u001f1/16\u001f1/16T\u001f1/32",
 "1\u001f2\u001f3\u001f4",
 "5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%\u001f96%\u001f97%\u001f98%\u001f99%\u001f100%",
@@ -84,7 +84,7 @@ const FRACTAL_DATA = {
 {"id":12,"n":"DECAY","pg":"ENV3","lo":0,"hi":127,"def":85,"sc":0,"t":0,"x":0},
 {"id":13,"n":"SUSTAIN","pg":"ENV3","lo":0,"hi":100,"def":60,"sc":0,"t":1,"x":0},
 {"id":14,"n":"SYNC","pg":"LFO1","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
-{"id":15,"n":"RATE","pg":"LFO1","lo":0,"hi":10,"def":4,"sc":0,"t":7,"x":0},
+{"id":15,"n":"RATE","pg":"LFO1","lo":0,"hi":14,"def":7,"sc":0,"t":7,"x":0},
 {"id":16,"n":"RELEASE","pg":"ENV3","lo":0,"hi":127,"def":82,"sc":0,"t":0,"x":0},
 {"id":17,"n":"RATE","pg":"ARP","lo":2,"hi":10,"def":8,"sc":0,"t":8,"x":0},
 {"id":18,"n":"OCTAVES","pg":"ARP","lo":1,"hi":4,"def":2,"sc":0,"t":9,"x":0},
@@ -176,7 +176,7 @@ const FRACTAL_DATA = {
 {"id":104,"n":"PHASE","pg":"LFO1","lo":0,"hi":71,"def":0,"sc":0,"t":37,"x":0},
 {"id":105,"n":"RATE","pg":"LFO2","lo":0,"hi":200,"def":109,"sc":0,"t":5,"x":0},
 {"id":106,"n":"SYNC","pg":"LFO2","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
-{"id":107,"n":"RATE","pg":"LFO2","lo":0,"hi":10,"def":2,"sc":0,"t":7,"x":0},
+{"id":107,"n":"RATE","pg":"LFO2","lo":0,"hi":14,"def":5,"sc":0,"t":7,"x":0},
 {"id":108,"n":"RETRIG","pg":"LFO2","lo":0,"hi":2,"def":0,"sc":0,"t":36,"x":0},
 {"id":109,"n":"PHASE","pg":"LFO2","lo":0,"hi":71,"def":0,"sc":0,"t":37,"x":0},
 {"id":110,"n":"DEPTH1","pg":"MATRIX","lo":-100,"hi":100,"def":0,"sc":4,"t":38,"x":1},
@@ -388,7 +388,7 @@ const FRACTAL_DATA = {
 {"id":316,"n":"MORPH","pg":"LFO3","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
 {"id":317,"n":"RATE","pg":"LFO3","lo":0,"hi":200,"def":121,"sc":0,"t":5,"x":0},
 {"id":318,"n":"SYNC","pg":"LFO3","lo":0,"hi":1,"def":0,"sc":0,"t":6,"x":0},
-{"id":319,"n":"RATE","pg":"LFO3","lo":0,"hi":10,"def":4,"sc":0,"t":7,"x":0},
+{"id":319,"n":"RATE","pg":"LFO3","lo":0,"hi":14,"def":7,"sc":0,"t":7,"x":0},
 {"id":320,"n":"RETRIG","pg":"LFO3","lo":0,"hi":2,"def":0,"sc":0,"t":36,"x":0},
 {"id":321,"n":"MORPH2","pg":"LFO3","lo":0,"hi":1000,"def":0,"sc":2,"t":28,"x":1},
 {"id":322,"n":"EDGE","pg":"LFO3","lo":0,"hi":2,"def":0,"sc":2,"t":29,"x":1},

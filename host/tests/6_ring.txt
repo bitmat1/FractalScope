@@ -1,4 +1,4 @@
-# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 39 pages since Appendix O, HOME's three since Appendix K). SELECT steps through the pages and
+# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 40 pages since Appendix S (39 since O), HOME's three since Appendix K). SELECT steps through the pages and
 # wraps; each page button jumps into its group and steps through it; K1-K4 edit the four footer values; turns
 # accelerate.
 # start on INIT (preset 17: the harness keeps it INIT; on the FM-1 the factory set is all drawn)
@@ -159,15 +159,19 @@ enc SELECT 1 slow
 expect page 38
 frames 4
 shot ring_39
+enc SELECT 1 slow
+expect page 39
+frames 4
+shot ring_40
 # wrap at both ends; several detents step several pages
 enc SELECT 1
 expect page 0
 enc SELECT -1
-expect page 38
-enc SELECT -38
+expect page 39
+enc SELECT -39
 expect page 0
 enc SELECT 46
-expect page 7
+expect page 6
 # the groups: a button goes to its first page, then through the group, and wraps
 press FX
 expect page 10
@@ -215,6 +219,8 @@ press GLO
 expect page 37
 press GLO
 expect page 38
+press GLO
+expect page 39
 press GLO
 expect page 34
 press ARP

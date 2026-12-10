@@ -531,7 +531,8 @@ static void web_data(const char *path)
     fprintf(wd, "\"magic\":%u,\"w5\":[", PRE_MAGIC);   /* LFO3's window: its 2-byte pieces at these IDs */
     for (i = 0; i < 9; i++)
         fprintf(wd, "%s%d", i ? "," : "", W5_ID[i]);
-    fprintf(wd, "],\"pwLfo3\":%d,\"drums\":%d,\"slotEngine\":[", PW_LFO3, ENG_DRUMS);
+    fprintf(wd, "],\"ldiv\":{\"ver\":11,\"ids\":[%d,%d,%d],\"add\":%d}", P_LDIV, P_L2DIV, P_L3DIV, SYN_LDIV_OLD);
+    fprintf(wd, ",\"pwLfo3\":%d,\"drums\":%d,\"slotEngine\":[", PW_LFO3, ENG_DRUMS);
     for (i = 0; i < NSLOTS; i++)
         fprintf(wd, "%s%d", i ? "," : "", SYN_ENGINE[i]);
     fprintf(wd, "],\"P\":{\"ENGINE\":%d,\"SSRC\":%d,\"LEVEL\":%d,\"STEPS\":%d,\"MD0\":%d,\"LATCH\":%d,"

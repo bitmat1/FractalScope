@@ -166,7 +166,8 @@ enum { F_NUM, F_PCT, F_TIME, F_CUT, F_LFOHZ, F_DIV, F_LIST, F_MS, F_BPM, F_OCT, 
        F_TURNS,                          /* CHAOS's SYNC: OFF, else every N turns */
        F_CATK, F_CREL,                   /* COMP's ATTACK, 0.1 .. 50 ms, and RELEASE, 20 ms .. 1 s (Appendix H) */
        F_TENTHS,                         /* tenths of a second: 2.5 S (Appendix M.5) */
-       F_LRATE };                        /* an LFO's RATE: 0.001 .. 100 Hz, slow ones as their period (Appendix N) */
+       F_LRATE,                          /* an LFO's RATE: 0.001 .. 100 Hz, slow ones as their period (Appendix N) */
+       F_LDIV };                         /* an LFO's SYNC RATE: 32 BAR .. 1/64 (Appendix S: SYN_LDIV_NAME) */
 /* a DRUMS track's value (P_DTUNE0 .. P_DLAST): its kind's first, and its track */
 #define P_IS_DRUM(id) (((id) >= P_DTUNE0 && (id) <= P_DLAST) || ((id) >= P_DSWP0 && (id) <= P_DLAST2))
 #define P_DTRACK(id) (((id) >= P_DSWP0 ? (id) - P_DSWP0 : (id) - P_DTUNE0) % 8)

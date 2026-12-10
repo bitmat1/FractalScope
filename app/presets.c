@@ -204,6 +204,16 @@ static void pre_n_ids(preset_t *p)
     w5_put(p, &w);
 }
 
+/* (Appendix S) the first n LFOs' SYNC RATEs, SYN_DIV's indexes before version 12, as SYN_LDIV's (3 longer before) */
+static void pre_ldiv(preset_t *p, int n)
+{
+    static const uint16_t DIV[3] = {P_LDIV, P_L2DIV, P_L3DIV};
+    int k;
+    for (k = 0; k < n; k++)
+        p->val[DIV[k]] = (int16_t)(p->val[DIV[k]] < 0 ? 0 : p->val[DIV[k]] + SYN_LDIV_OLD > SYN_NLDIV - 1
+                                                                        ? SYN_NLDIV - 1 : p->val[DIV[k]] + SYN_LDIV_OLD);
+}
+
 void pre_view_put(preset_t *p, int pw, const fr_view_t *w)
 {
     if (pw == PW_LFO3) {
@@ -334,6 +344,7 @@ int pre_from_v4(const uint8_t *b, preset_t *p)
             row_clear(p, i);
     }
     pre_to_v7(p);
+    pre_ldiv(p, 2);                      /* (Appendix S; LFO3's: pre_n_ids' defaults) */
     pre_seal(p);
     return 1;
 }
@@ -454,6 +465,16 @@ int pre_v10(preset_t *p)
         w.y = 0.0f, w.x += 0x80000000u;  /* (half a turn on: a SAW falls where it rose) */
     p->val[P_L3PHASE] = REG[P_L3PHASE].def;
     w5_put(p, &w);
+    pre_ldiv(p, 3);                      /* (Appendix S) */
+    pre_seal(p);
+    return 1;
+}
+
+int pre_v11(preset_t *p)
+{
+    if (p->magic != PRE_MAGIC || p->version != 11u || p->nvals < 1u || p->nvals > PRE_MAXVALS || p->crc != pre_crc(p))
+        return 0;
+    pre_ldiv(p, 3);
     pre_seal(p);
     return 1;
 }
@@ -492,6 +513,7 @@ int pre_from_frb3(const uint8_t *b, preset_t *p)
     pre_v6(p);
     pre_v7(p);
     pre_v8(p);
+    pre_ldiv(p, 2);                      /* (Appendix S; LFO3's: pre_n_ids' defaults) */
     pre_seal(p);
     return 1;
 }

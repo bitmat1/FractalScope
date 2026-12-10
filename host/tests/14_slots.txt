@@ -31,6 +31,8 @@ press SEL
 expect page 16
 press HOME
 enc SELECT -1 slow
+expect page 39
+enc SELECT -1 slow
 expect page 38
 enc SELECT -1 slow
 expect page 37
