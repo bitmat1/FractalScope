@@ -183,6 +183,22 @@ typedef struct {
 } sk_keep_t;
 static sk_keep_t sk_keep[NSLOTS][NVIEW];
 #define SET_NSK 8                        /* the windows whose drawings the settings keep (not LFO3's: Appendix O) */
+/* (Appendix T) SONG: each slot's chain of presets, each played for a number of bars (4 beats each), kept in the
+ * settings. An entry's pre: SONG_END (the song ends there and plays again from entry 1), SONG_REST (its bars
+ * silent: the preset stays, its sequence steps silently) or SONG_PRE + the preset - 1 */
+#define SONG_N 32                        /* entries a song */
+#define SONG_BARS 64                     /* an entry's most bars */
+enum { SONG_END, SONG_REST, SONG_PRE };
+typedef struct { uint8_t pre, bars; } song_ent_t;
+static song_ent_t song[NSLOTS][SONG_N];
+static uint8_t song_on[NSLOTS];          /* the slot's sequence follows its song (SONG page K4) */
+static struct {                          /* a song as it plays (main loop) */
+    int32_t next;                        /* the bar, from the sequence's start, at which the next entry begins */
+    uint32_t gen;                        /* the render's song_gen as last seen */
+    uint8_t ent;                         /* the entry playing (or about to: its preset loaded, EV_SEQ_AT sent) */
+    uint8_t run;                         /* following the sequence (0: find the entry from where it is) */
+    uint8_t rest;                        /* a REST entry: the sequence silent (slot_apply's seq_on) */
+} sg[NSLOTS];
 typedef struct {
     uint32_t magic;
     uint16_t size, nparam;               /* bytes stored; values in g[] */
@@ -197,12 +213,16 @@ typedef struct {
     uint8_t col[NSLOTS][2];              /* (Appendix K) each slot's COLOUR1 and COLOUR2 (older: its theme's) */
     uint8_t scope[4];                    /* (Appendix S) GLO6 SCOPE: CHANNELS, LISSAJOUS, TIME, GAIN (older: none,
                                             all 0) */
+    uint8_t song_on[4];                  /* (Appendix T) each slot's SONG on; its song (older: none, all END) */
+    song_ent_t song[NSLOTS][SONG_N];
 } fz_settings_t;
 #define SET_HEAD ((uint32_t)__builtin_offsetof(fz_settings_t, g))
 #define SET_SK ((uint32_t)__builtin_offsetof(fz_settings_t, sk))
 #define SET_COL ((uint32_t)__builtin_offsetof(fz_settings_t, col))
 #define SET_SCO ((uint32_t)__builtin_offsetof(fz_settings_t, scope))   /* (Appendix K's objects end here) */
-#define SET_SIZE ((uint32_t)(SET_SCO + 4u))   /* (the bytes written: none of the padding after scope) */
+#define SET_SONG ((uint32_t)__builtin_offsetof(fz_settings_t, song_on))   /* (Appendix S's objects end here) */
+#define SET_SIZE ((uint32_t)(SET_SONG + 4u + sizeof(song_ent_t) * NSLOTS * SONG_N))   /* (the bytes written: none
+                                            of the padding after the songs) */
 #define SET_GEN 4u                       /* 4 (Appendix M.5): FX6's SIZE and TONE at IDs 231 and 232 (reset).
                                             3 (Appendix M): GLO5 SYNC's IDs hold CLOCK, CC and PROGRAM (before:
                                             Appendix F's layer levels, reset to their defaults as an older object loads).
@@ -290,9 +310,16 @@ static void slot_sanitise(slot_t *s)
             s->mtx[i].src = MS_OFF;
 }
 
+/* (Appendix T) the settings are read and written through fz_io (the bank buffer, never kept across frames): no
+ * buffer of their own */
+typedef union { fz_settings_t s; fz_v1set_t v; } fz_setio_t;
+_Static_assert(sizeof(fz_setio_t) <= PLAT_STORE_MAX, "the settings fit an object");
+#define SETIO (*(fz_setio_t *)(void *)fz_io)
+extern uint8_t fz_io[PLAT_STORE_MAX];
+
 static void settings_load(void)
 {
-    static union { fz_settings_t s; fz_v1set_t v; } u;
+#define u SETIO
     int i, s, n;
     glob_defaults();
     for (s = 0; s < NSLOTS; s++) {
@@ -305,6 +332,14 @@ static void settings_load(void)
     }
     ed_slot = 0;
     banks_made = migrated = 0;
+    for (s = 0; s < NSLOTS; s++) {       /* (Appendix T) no song: every entry END, 4 bars */
+        song_on[s] = 0;
+        sg[s].run = sg[s].rest = 0;
+        for (i = 0; i < SONG_N; i++) {
+            song[s][i].pre = SONG_END;
+            song[s][i].bars = 4;
+        }
+    }
     n = plat_store_load(OBJ_SETTINGS, &u, sizeof u);
     if (n > (int)SET_HEAD && u.s.magic == SET_MAGIC && n == (int)u.s.size && u.s.nparam >= 1 &&
         u.s.nparam <= SET_NG && u.s.size >= SET_HEAD + 2u * u.s.nparam) {
@@ -341,9 +376,18 @@ static void settings_load(void)
             gscale_from = 1;
         else if (u.s.size >= SET_SCO && u.s.nparam == SET_NG)
             __builtin_memcpy(slot_col, u.s.col, sizeof slot_col);
-        if (u.s.size >= SET_SIZE && u.s.nparam == SET_NG)   /* (Appendix S) */
+        if (u.s.size >= SET_SONG && u.s.nparam == SET_NG)   /* (Appendix S) */
             for (i = 0; i < 4; i++)
                 sc_set[i] = (uint8_t)(u.s.scope[i] < SC_N[i] ? u.s.scope[i] : 0);
+        if (u.s.size >= SET_SIZE && u.s.nparam == SET_NG)   /* (Appendix T) */
+            for (s = 0; s < NSLOTS; s++) {
+                song_on[s] = (uint8_t)(u.s.song_on[s] != 0);
+                for (i = 0; i < SONG_N; i++) {
+                    song_ent_t e = u.s.song[s][i];
+                    if (e.pre < SONG_PRE + NPRESETS && e.bars >= 1 && e.bars <= SONG_BARS)
+                        song[s][i] = e;
+                }
+            }
     } else if (n > (int)V1_HEAD && u.v.magic == V1_MAGIC && n == (int)u.v.size && u.v.nparam >= 1 &&
                u.v.nparam <= NPARAM && u.v.size >= V1_HEAD + 2u * u.v.nparam) {
         static const uint8_t V1V[4] = {V_OSC, V_LFO, V_ARP, V_SEQ};
@@ -367,15 +411,17 @@ static void settings_load(void)
     }
     for (s = 0; s < NSLOTS; s++)
         slot_sanitise(&slot[s]);
+#undef u
 }
 
 static int settings_save(void)
 {
-    static fz_settings_t st;
+#define st SETIO.s
     int i, s;
     set_due = 0;
     if (migrated)                        /* (FRC1 stays until slot 1's old sound is saved or replaced) */
         return 0;
+    __builtin_memset(&st, 0, SET_SIZE);  /* (fz_io: what it held before) */
     st.magic = SET_MAGIC;
     st.size = (uint16_t)SET_SIZE;
     st.nparam = SET_NG;
@@ -391,9 +437,13 @@ static int settings_save(void)
         __builtin_memcpy(st.sk[i], sk_keep[i], sizeof st.sk[i]);
     __builtin_memcpy(st.col, slot_col, sizeof slot_col);
     __builtin_memcpy(st.scope, sc_set, sizeof st.scope);
+    for (s = 0; s < NSLOTS; s++)
+        st.song_on[s] = song_on[s];
+    __builtin_memcpy(st.song, song, sizeof song);
     for (i = 0; i < SET_NG; i++)
         st.g[i] = (int16_t)(REG[i].scope == SC_GLOBAL ? glob[i] : 0);
     return plat_store_save(OBJ_SETTINGS, &st, st.size);
+#undef st
 }
 
 static void settings_touch(void)         /* write the settings soon (not at every detent: the flash wears) */
@@ -647,7 +697,7 @@ static int bank_read(int g, int b)
     }
     for (i = 0; i < PRE_PER_BANK; i++) {
         if (ok)
-            pre_v10(&BK->p[i]) || pre_v11(&BK->p[i]);   /* (Appendix O: LFO3 a window; S: the LFOs' SYNC RATEs;
+            (void)(pre_v10(&BK->p[i]) || pre_v11(&BK->p[i]));   /* (Appendix O: LFO3 a window; S: the LFOs' SYNC RATEs;
                                                            neither: nothing) */
         if (!ok || !pre_ok(&BK->p[i]) || pre_engine(&BK->p[i]) != eng(g))
             pre_init_eng(&BK->p[i], eng(g));
@@ -1064,7 +1114,8 @@ static void slot_apply(const slot_t *sl)  /* a slot's values into the engine */
     s->seq_div = pd(sl, P_SDIV);
     s->seq_keys = P(P_SKEYS);
     s->seq_gate = (float)P(P_SGATE) * 0.01f;
-    s->seq_on = 1;                       /* (Appendix H: PLAY alone starts and stops the sequence) */
+    s->seq_on = !sg[slot_of(sl)].rest;   /* (Appendix H: PLAY alone starts and stops the sequence; Appendix T: a
+                                            song's REST steps it silently) */
     s->flt_on = P(P_FLT_ON);
     s->dly_on = P(P_DLY_ON);
     s->cho_on = P(P_CHO_ON);
@@ -1549,7 +1600,7 @@ static int jobs_pending(void)
  * four footer values. Controls that later phases build show "--" (C_SOON). Appendix H: SEL has the oscillators'
  * pages (EDIT1 .. EDIT8), EDIT the mix, the tuning and the matrix; ARP KEYS, FX4 DIST, FX5 COMP and GLO3 are new */
 enum { PG_HOME, PG_MIX1, PG_MIX2,                                                          /* (HOME) */
-       PG_SAVE, PG_ARP, PG_ARP_SET, PG_STRUM, PG_SEQ, PG_SEQ_SET, PG_REC,
+       PG_SAVE, PG_ARP, PG_ARP_SET, PG_STRUM, PG_SEQ, PG_SEQ_SET, PG_SONG, PG_REC,   /* (Appendix T: SONG) */
        PG_FX1, PG_FX2, PG_FX3, PG_FX4, PG_FX5, PG_FX6,
        PG_EDIT1, PG_EDIT2, PG_EDIT3, PG_EDIT4, PG_EDIT5, PG_EDIT6, PG_EDIT7, PG_EDIT8,   /* (SEL) */
        PG_ENV1, PG_ENV2, PG_ENV3, PG_LFO1, PG_LFO1_SET, PG_LFO2, PG_LFO2_SET,
@@ -1568,7 +1619,11 @@ enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its 
        C_SLEV0 = -26, C_SLEV3 = -29,     /* GLO2 SLOTS (Appendix H): slot 1's .. slot 4's LEVEL (its HOME's) */
        C_GSLOT = -30, C_COL1 = -31, C_COL2 = -32,     /* GLO3 (Appendix K): the slot coloured; its two colours */
        C_DK3 = -33, C_DK4 = -34,         /* DRUMS SEQ DRUM (Appendix K): ZOOM or HITS; X or ROTATE (page_ctl) */
-       C_SC0 = -35, C_SC3 = -38 };       /* GLO6 SCOPE (Appendix S): sc_set[C_SC0 - c] */
+       C_SC0 = -35, C_SC3 = -38,         /* GLO6 SCOPE (Appendix S): sc_set[C_SC0 - c] */
+       C_SG_ENT = -39, C_SG_PRE = -40, C_SG_BARS = -41, C_SG_ON = -42 };   /* SEQ SONG (Appendix T) */
+#define IS_SONG(c) ((c) <= C_SG_ENT && (c) >= C_SG_ON)
+static void song_pre_text(int pre, char *o);
+static void song_turn(int c, int32_t d, int mult);
 #define IS_SCO(c) ((c) <= C_SC0 && (c) >= C_SC3)
 #define IS_WIN(c) ((c) <= C_ZOOM && (c) >= C_MORPH2)
 #define IS_SV(c) ((c) <= C_SV_SLOT && (c) >= C_SV_SPC)
@@ -1598,6 +1653,8 @@ static const page_t PG[NPAGE] = {
     [PG_STRUM] = {"ARP", "STRUM", B_ARP, -1, {P_STRUM, P_STROKE, P_SCHORD, P_SRING}, {0}},
     [PG_SEQ] = {"SEQ", 0, B_SEQ, V_SEQ, LWAVE4, {0}},   /* (the owner, after Appendix O: as the LFOs') */
     [PG_SEQ_SET] = {"SEQ", "SETTINGS", B_SEQ, V_SEQ, {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS}, {0}},
+    /* (Appendix T) the slot's song: the entry, its preset (END, REST or 1..32), its bars, SONG on or off */
+    [PG_SONG] = {"SEQ", "SONG", B_SEQ, -1, {C_SG_ENT, C_SG_PRE, C_SG_BARS, C_SG_ON}, {0}},
     [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, {C_RSTEP, C_RNOTE, P_SGATE, P_SKEYS}, {0}},
     [PG_FX1] = {"FX1", "FILTER", B_FX, -1, {P_CUT, P_RES, P_DRIVE, P_FTYPE}, {0}},
     [PG_FX2] = {"FX2", "DELAY", B_FX, -1, {P_DTIME, P_DFB, P_DMIX, P_DSYNC}, {0}},
@@ -1652,7 +1709,7 @@ static const page_t PG_DRM[7] = {
 static const page_t *pgp(int p);         /* page p as the edited slot's engine has it */
 /* the button groups, in ring order */
 static const struct { uint8_t button, first, n; } GROUP[] = {
-    {B_HOME, PG_HOME, 3}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 3}, {B_SEQ, PG_SEQ, 2}, {B_REC, PG_REC, 1},
+    {B_HOME, PG_HOME, 3}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 3}, {B_SEQ, PG_SEQ, 3}, {B_REC, PG_REC, 1},
     {B_FX, PG_FX1, 6}, {B_SEL, PG_EDIT1, 8}, {B_ENV, PG_ENV1, 3}, {B_LFO, PG_LFO1, 6}, {B_EDIT, PG_MTX, 1},
     {B_GLO, PG_GLO1, 6},
 };
@@ -1720,6 +1777,7 @@ static struct {
     int16_t mini_func, mini_morph, mini_morph2;
     uint8_t mrow;                        /* the MATRIX page's row (0..15) */
     uint8_t mtop;                        /* (Appendix N) the first of the 8 rows it shows */
+    uint8_t sg_cur, sg_top;              /* (Appendix T) the SONG page's entry (0..31); the first of those shown */
     uint8_t press;                       /* the held keys' pressure, as last sent (EV_PRESS) */
     uint32_t last_mod;                   /* the footer's modulation bars: last drawn */
     uint8_t rec_cur;                     /* the REC page's cursor: the step a key or NOTE writes (0..31) */
@@ -1993,6 +2051,10 @@ static const char *ctl_name(int i)
     case C_SC0 - 1: return "LISSAJOUS";
     case C_SC0 - 2: return "TIME";
     case C_SC3: return "GAIN";
+    case C_SG_ENT: return "ENTRY";
+    case C_SG_PRE: return "PRESET";
+    case C_SG_BARS: return "BARS";
+    case C_SG_ON: return "SONG";
     case C_SLEV0: return "SLOT 1";
     case C_SLEV0 - 1: return "SLOT 2";
     case C_SLEV0 - 2: return "SLOT 3";
@@ -2146,6 +2208,21 @@ static void ctl_value(int i, char *o)
     case C_SC0 - 2:
     case C_SC3:
         t_cat(o, SC_LIST[C_SC0 - c][sc_set[C_SC0 - c] % SC_N[C_SC0 - c]]);
+        break;
+    case C_SG_ENT:
+        t_int(o, fu.sg_cur + 1);
+        break;
+    case C_SG_PRE:
+        song_pre_text(song[ed_slot][fu.sg_cur % SONG_N].pre, o);
+        break;
+    case C_SG_BARS:
+        if (song[ed_slot][fu.sg_cur % SONG_N].pre == SONG_END)
+            t_cat(o, "--");
+        else
+            t_int(o, song[ed_slot][fu.sg_cur % SONG_N].bars);
+        break;
+    case C_SG_ON:
+        t_cat(o, song_on[ed_slot] ? "ON" : "OFF");
         break;
     case C_SLEV0:
     case C_SLEV0 - 1:
@@ -2657,6 +2734,10 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
         fu.redraw |= RD_ALL;
         return;
     }
+    if (IS_SONG(c)) {                    /* (Appendix T) SEQ SONG */
+        song_turn(c, d, mult);
+        return;
+    }
     if (IS_SCO(c)) {                     /* GLO6 SCOPE (Appendix S): a list each, not wrapping */
         int k = C_SC0 - c, x = clampi(sc_set[k] + d, 0, SC_N[k] - 1);
         if (x != sc_set[k]) {
@@ -2920,13 +3001,20 @@ static void octave_step(int d)
     }
 }
 
-static void slot_loaded(int si)          /* a slot's working copy replaced: into the engine, the windows again */
+static void slot_took(int si)            /* a slot's working copy replaced (a song's entry: the ARP keeps its notes) */
 {
     if (si == 0 && migrated) {           /* slot 1's old sound is gone: the settings may replace FRC1 now */
         migrated = 0;
         settings_touch();
     }
     slot_apply(&slot[si]);
+    fu.rnd_at = fu.drnd_at = 0;
+    fu.redraw |= RD_ALL;
+}
+
+static void slot_loaded(int si)          /* a slot's working copy replaced: into the engine, the windows again */
+{
+    slot_took(si);
     synth_event(si, EV_ARP_CLEAR, 0, 0);
     fu.rnd_at = fu.drnd_at = 0;
     fu.redraw |= RD_ALL;
@@ -3132,11 +3220,190 @@ static void preset_turn(int32_t d, uint32_t now)   /* PRESET: the edited slot's 
     fu.redraw |= RD_TOP;
 }
 
+/* ============================================================ SONG (Appendix T) */
+static void pc_out(int s);
+static int song_len(int s)               /* the entries before the first END */
+{
+    int n = 0;
+    while (n < SONG_N && song[s][n].pre != SONG_END)
+        n++;
+    return n;
+}
+
+static int song_live(int s) { return song_on[s] && song_len(s) > 0; }   /* the slot's sequence follows its song */
+
+static void song_rest(int s, int rest)   /* a REST entry: the sequence steps silently (or no longer) */
+{
+    if (sg[s].rest == rest)
+        return;
+    sg[s].rest = (uint8_t)rest;
+    syn_par[s].seq_on = !rest;
+}
+
+static void song_enter(int s, int k)     /* entry k: its preset into the slot (unless it is there), or a REST */
+{
+    const song_ent_t *e = &song[s][k];
+    sg[s].ent = (uint8_t)k;
+    if (e->pre == SONG_REST) {
+        song_rest(s, 1);
+        return;
+    }
+    sg[s].rest = 0;                      /* (slot_apply: the sequence sounds) */
+    if (slot[s].preset != e->pre - SONG_PRE + 1) {   /* (the same preset again: kept as it is, edits and all) */
+        slot_from_preset(s, e->pre - SONG_PRE + 1);
+        slot_took(s);                    /* (the settings aren't written: a song changes presets every few bars) */
+        pc_out(s);
+    } else {
+        syn_par[s].seq_on = 1;
+    }
+}
+
+static void song_start(int s)            /* a song from entry 1 (before its sequence starts) */
+{
+    if (!song_live(s))
+        return;
+    song_enter(s, 0);
+    sg[s].run = 0;                       /* (song_frame finds entry 1 again from the render's new start) */
+}
+
+/* each frame: each song follows its sequence. A sequence (re)started (song_gen) finds its entry from where it is;
+ * then, a step (at least 60 ms, at most a beat) before an entry ends, the next one's preset is loaded and the
+ * render told to play step 1 at its first bar (EV_SEQ_AT: the steps between are silent) */
+static void song_frame(void)
+{
+    int s, k, n;
+    for (s = 0; s < NSLOTS; s++) {
+        volatile syn_status_t *st = &syn_st[s];
+        uint32_t gen = st->song_gen;     /* (before song_tk: the render writes song_tk first) */
+        int32_t tk = st->song_tk, lead;
+        if (!song_live(s) || !st->seq_playing) {
+            sg[s].run = 0;
+            song_rest(s, 0);
+            continue;
+        }
+        n = song_len(s);
+        if (!sg[s].run || gen != sg[s].gen) {
+            int32_t total = 0, bar = tk > 0 ? tk / 96 : 0, b;
+            for (k = 0; k < n; k++)
+                total += song[s][k].bars;
+            b = bar % total;
+            for (k = 0; k < n - 1 && b >= song[s][k].bars; k++)
+                b -= song[s][k].bars;
+            sg[s].run = 1;
+            sg[s].gen = gen;
+            sg[s].next = bar - b + song[s][k].bars;
+            song_enter(s, k);
+            continue;
+        }
+        lead = (int32_t)(SYN_DIV_BEATS[syn_par[s].seq_div % SYN_NDIV] * 24.0f);
+        if (lead > 24)
+            lead = 24;
+        if (lead < (int32_t)(tempo_now() * 0.024f) + 1)   /* (60 ms of ticks: tempo / 60 x 24 x 0.06) */
+            lead = (int32_t)(tempo_now() * 0.024f) + 1;
+        if (tk >= sg[s].next * 96 - lead) {
+            k = sg[s].ent + 1 < n ? sg[s].ent + 1 : 0;
+            song_enter(s, k);
+            synth_event(s, EV_SEQ_AT, sg[s].next > 0xFFFF ? 0xFFFF : sg[s].next, 0);
+            sg[s].next += song[s][k].bars;
+        }
+    }
+}
+
+static void song_pre_text(int pre, char *o)   /* an entry's preset as the page shows it: END, REST, 01 .. 32 */
+{
+    if (pre == SONG_END || pre == SONG_REST) {
+        o[0] = 0;
+        t_cat(o, pre == SONG_END ? "END" : "REST");
+        return;
+    }
+    pre -= SONG_PRE - 1;
+    o[0] = (char)('0' + pre / 10);
+    o[1] = (char)('0' + pre % 10);
+    o[2] = 0;
+}
+
+static void song_edited(void)            /* the edited slot's song changed: kept; a playing song finds its entry */
+{
+    sg[ed_slot].run = 0;
+    settings_touch();
+    fu.redraw |= RD_ALL;
+}
+
+static void song_turn(int c, int32_t d, int mult)   /* the SONG page's knobs */
+{
+    song_ent_t *e = &song[ed_slot][fu.sg_cur % SONG_N];
+    int x, n = song_len(ed_slot);
+    switch (c) {
+    case C_SG_ENT:                       /* (up to the END after the last: K2 there makes the song longer) */
+        x = clampi(fu.sg_cur + d, 0, n < SONG_N ? n : SONG_N - 1);
+        if (x == fu.sg_cur)
+            return;
+        fu.sg_cur = (uint8_t)x;
+        fu.redraw |= RD_ALL;
+        return;
+    case C_SG_PRE:                       /* END, REST, 1 .. 32 (an END entry starts as the slot's preset) */
+        x = e->pre == SONG_END && d > 0 ? SONG_PRE + slot[ed_slot].preset - 1 : e->pre + d;
+        x = clampi(x, SONG_END, SONG_PRE + NPRESETS - 1);
+        if (x == e->pre)
+            return;
+        e->pre = (uint8_t)x;
+        break;
+    case C_SG_BARS:
+        x = clampi(e->bars + d * (mult > 1 ? 4 : 1), 1, SONG_BARS);
+        if (x == e->bars)
+            return;
+        e->bars = (uint8_t)x;
+        break;
+    case C_SG_ON:
+        x = d > 0;
+        if (x == song_on[ed_slot])
+            return;
+        song_on[ed_slot] = (uint8_t)x;
+        app_say("SONG", x ? (n ? "ON" : "ON: NO ENTRIES") : "OFF");
+        break;
+    }
+    song_edited();
+}
+
+static void song_ins(void)               /* a long SEQ on SEQ SONG: the entry copied in after itself */
+{
+    song_ent_t *e = song[ed_slot];
+    int k = fu.sg_cur % SONG_N, i;
+    if (song_len(ed_slot) >= SONG_N || e[k].pre == SONG_END) {
+        app_say("SONG", song_len(ed_slot) >= SONG_N ? "32 ENTRIES: FULL" : "NOTHING TO COPY");
+        return;
+    }
+    for (i = SONG_N - 1; i > k; i--)
+        e[i] = e[i - 1];
+    fu.sg_cur = (uint8_t)(k + 1);
+    app_say("ENTRY COPIED", "");
+    song_edited();
+}
+
+static void song_del(void)               /* a long REC on SEQ SONG: the entry goes, the rest move up */
+{
+    song_ent_t *e = song[ed_slot];
+    int k = fu.sg_cur % SONG_N, i;
+    if (e[k].pre == SONG_END) {
+        app_say("SONG", "NOTHING TO DELETE");
+        return;
+    }
+    for (i = k; i < SONG_N - 1; i++)
+        e[i] = e[i + 1];
+    e[SONG_N - 1].pre = SONG_END;
+    e[SONG_N - 1].bars = 4;
+    app_say("ENTRY DELETED", "");
+    song_edited();
+}
+
 static void transport(void)              /* PLAY (Appendix H): the edited slot's sequence starts (in step with any
-                                            other slot playing) or stops */
+                                            other slot playing) or stops. (Appendix T) a song starts from entry 1, its
+                                            step 1 on the next bar line if another slot is on the clock */
 {
     int run = !syn_st[ed_slot].seq_playing;
-    synth_event(ed_slot, run ? EV_SEQ_PLAY : EV_SEQ_STOP, 0, 0);
+    if (run)
+        song_start(ed_slot);
+    synth_event(ed_slot, run ? EV_SEQ_PLAY : EV_SEQ_STOP, 0, run && song_live(ed_slot));
     if (run && glob[P_MCLK] == CLK_FOLLOW && !syn_ext.running)   /* (Appendix M: it steps on the master's clock) */
         app_say("PLAY", "WAITING FOR CLOCK");
     else
@@ -3152,10 +3419,14 @@ static void seq_all(int run)             /* (Appendix Q) every slot's sequence: 
         app_say("STOP", "ALL SLOTS");
     } else if (glob[P_MCLK] == CLK_FOLLOW) {   /* (the master's clock: each starts on it, as PLAY does) */
         for (s = 0; s < NSLOTS; s++)
-            if (!syn_st[s].seq_playing)
+            if (!syn_st[s].seq_playing) {
+                song_start(s);
                 synth_event(s, EV_SEQ_PLAY, 0, 0);
+            }
         app_say("PLAY ALL SLOTS", syn_ext.running ? "" : "WAITING FOR CLOCK");
     } else {
+        for (s = 0; s < NSLOTS; s++)     /* (Appendix T) every song from entry 1 */
+            song_start(s);
         synth_event(ed_slot, EV_SEQ_ALL, (1 << NSLOTS) - 1, 0);
         app_say("PLAY ALL SLOTS", "FROM STEP 1");
     }
@@ -3187,6 +3458,9 @@ static void play_all(void)               /* (Appendix L) a long PLAY: the sequen
         app_say("FROM STEP 1", "CLOCK FOLLOWED");
         return;
     }
+    for (o = 0; o < NSLOTS; o++)         /* (Appendix T) their songs from entry 1 */
+        if (m >> o & 1)
+            song_start(o);
     synth_event(ed_slot, EV_SEQ_ALL, m, 0);
     for (o = 0; o < NSLOTS; o++)
         n += m >> o & 1;
@@ -3320,6 +3594,9 @@ static void pc_out(int s)                /* (PROGRAM on, Appendix Q) the preset 
 static void slot_edit(int s)             /* the edited slot: its engine, colour, pages and destinations (ALGO) */
 {
     char t[24] = "SLOT ", u[8];
+    int k;
+    for (k = 0; k < SYN_NLFO; k++)       /* (the slot left: its LFOs only while a row reads them, not for a page) */
+        syn_par[ed_slot].lfo_on[k] = row_uses(ES, k == 0 ? MS_LFO1 : k == 1 ? MS_LFO2 : MS_LFO3);
     ed_slot = (uint8_t)s;
     slot_palette(ed_slot);
     dst_init(eng(ed_slot));
@@ -3576,7 +3853,7 @@ static int frx_take(int s, int n)         /* the preset in pre_tmp, for slot s: 
         return SXE_FRAME;
     if (p->version > PRE_VERSION)
         return SXE_VERSION;
-    pre_v10(p) || pre_v11(p);            /* (a version-10 preset: LFO3 made a window; 11: S's SYNC RATEs) */
+    (void)(pre_v10(p) || pre_v11(p));    /* (a version-10 preset: LFO3 made a window; 11: S's SYNC RATEs) */
     if (!pre_ok(p))
         return p->version == PRE_VERSION ? SXE_FRAME : SXE_VERSION;
     if (pre_engine(p) != eng(s))
@@ -4021,7 +4298,12 @@ static void long_press(int b)
         break;
     case B_SAVE: save(); break;          /* quick save */
     case B_ARP: toggle(P_ARP_ON); break;
-    case B_REC: rec_clear(); break;
+    case B_REC:                          /* (Appendix T: on SEQ SONG, the entry goes) */
+        if (p == PG_SONG)
+            song_del();
+        else
+            rec_clear();
+        break;
     case B_FX:                           /* the current FX page's effect; elsewhere all three */
         if (p == PG_FX1)
             toggle(P_FLT_ON);
@@ -4051,8 +4333,11 @@ static void long_press(int b)
             app_say("SCALE + KEY LOCK", on ? "ON" : "OFF");
         }
         break;
-    case B_SEQ:                          /* (Appendix S: only on DRUMS' SEQ pages, has_long) */
-        drum_seq_random();
+    case B_SEQ:                          /* (Appendix S: only on DRUMS' SEQ pages, has_long; T: SEQ SONG) */
+        if (p == PG_SONG)
+            song_ins();
+        else
+            drum_seq_random();
         break;
     case B_SEL:                          /* (only on the SEL, EDIT and window pages: has_long) */
         if (win_page(p))
@@ -4091,8 +4376,9 @@ static int has_long(int b)
 {
     if (b == B_PLAY)                     /* (Appendix L) acts at the press, and held: every sequence from step 1 */
         return 1;
-    if (b == B_SEQ)                      /* (Appendix S) on DRUMS' SEQ pages: a new drum sequence */
-        return eng(ed_slot) == ENG_DRUMS && (fu.page == PG_SEQ || fu.page == PG_SEQ_SET);
+    if (b == B_SEQ)                      /* (Appendix S) on DRUMS' SEQ pages: a new drum sequence; (Appendix T) on
+                                            SEQ SONG: an entry more */
+        return fu.page == PG_SONG || (eng(ed_slot) == ENG_DRUMS && (fu.page == PG_SEQ || fu.page == PG_SEQ_SET));
     return !acts_on_press(b) && b != B_ENV && b != B_LFO &&   /* (Appendix H: SEQ had no long press; N.5: nor ENV
                                                                  and LFO, always on) */
            (b != B_SEL || is_opage(fu.page) || is_edit(fu.page) || win_page(fu.page));
@@ -5293,6 +5579,61 @@ static void draw_matrix(void)            /* MATRIX: 8 of the 16 rows; the edited
     }
 }
 
+/* (Appendix T) SEQ SONG: 8 of the song's entries (ENTRY scrolls), the edited one lit; each its preset's number and
+ * name (or REST, or END) and its bars; the one playing marked, with how far through its bars it is */
+static void draw_song(void)
+{
+    const song_ent_t *e = song[ed_slot];
+    int i, n = song_len(ed_slot), live = song_live(ed_slot) && syn_st[ed_slot].seq_playing && sg[ed_slot].run;
+    int shown = n < SONG_N ? n + 1 : SONG_N;   /* (the entries, and the END after them) */
+    char t[24];
+    if (fu.sg_cur < fu.sg_top)
+        fu.sg_top = fu.sg_cur;
+    else if (fu.sg_cur >= fu.sg_top + MTX_SHOWN)
+        fu.sg_top = (uint8_t)(fu.sg_cur - MTX_SHOWN + 1);
+    if (shown > MTX_SHOWN) {             /* the scroll bar */
+        cv_rect(238, 1, 2, 8 * 19, C_LINE);
+        cv_rect(238, 1 + fu.sg_top * 19 * 8 / shown, 2, 8 * 19 * MTX_SHOWN / shown, C_GRAY);
+    }
+    for (i = fu.sg_top; i < fu.sg_top + MTX_SHOWN && i < shown; i++) {
+        int32_t y = 3 + (i - fu.sg_top) * 19;
+        int play = live && i == sg[ed_slot].ent, pre = e[i].pre;
+        uint16_t c = song_on[ed_slot] ? C_WHITE : C_GRAY;
+        if (i == fu.sg_cur)
+            cv_rect(0, y - 2, 236, 18, C_LINE);
+        t_int(t, i + 1);
+        cv_text(3, y - 1, &FONT_S, t, i == fu.sg_cur ? C_HI : C_GRAY);
+        if (play)
+            cv_text(24, y - 1, &FONT_S, ">", C_HI);
+        if (pre == SONG_END) {
+            cv_text(36, y - 1, &FONT_S, n ? "END: AGAIN FROM 1" : "END", C_DIM);
+            continue;
+        }
+        song_pre_text(pre, t);
+        cv_text(36, y - 1, &FONT_S, t, pre == SONG_REST ? C_DIM : c);
+        if (pre != SONG_REST) {          /* the preset's name, in the room before the bars */
+            char nm[PRE_NAME + 1];
+            const char *m = pre_names[ed_slot * NPRESETS + (pre - SONG_PRE) % NPRESETS];
+            int k;
+            for (k = 0; k < PRE_NAME && m[k]; k++)
+                nm[k] = m[k];
+            nm[k] = 0;
+            cv_text(60, y, &FONT_XS, nm, c);
+        }
+        t_int(t, e[i].bars);
+        t_cat(t, e[i].bars == 1 ? " BAR" : " BARS");
+        cv_text(206 - text_w(&FONT_XS, t), y, &FONT_XS, t, c);
+        if (play) {                      /* how far through its bars: 0..1 over 20 px */
+            int32_t start = (sg[ed_slot].next - e[i].bars) * 96, tk = syn_st[ed_slot].song_tk;
+            float f = f_clamp((float)(tk - start) / (float)(e[i].bars * 96), 0.0f, 1.0f);
+            cv_rect(212, y + 5, 20, 6, C_LINE);
+            cv_rect(212, y + 5, (int32_t)(f * 20.0f), 6, C_HI);
+        }
+    }
+    if (!song_on[ed_slot])
+        cv_text(6, MAIN_H - 12, &FONT_XS, "SONG OFF: K4 TURNS IT ON", C_DIM);
+}
+
 static void draw_glo(void)               /* GLO1: the scale on one octave's keys */
 {
     static const uint8_t WHITE[7] = {0, 2, 4, 5, 7, 9, 11}, BLACK[5] = {1, 3, 6, 8, 10}, BX[5] = {1, 2, 4, 5, 6};
@@ -5867,6 +6208,7 @@ static void draw_main_area(void)
             draw_view_area(v, 0);
         break;
     case PG_STRUM: draw_strum(); break;
+    case PG_SONG: draw_song(); break;
     default:
         if (eng(ed_slot) == ENG_DRUMS && (p == PG_SEQ || p == PG_SEQ_SET)) {
             draw_grid(0);
@@ -6895,6 +7237,8 @@ void app_frame(void)
         syn_par[ed_slot].lfo_on[2] = row_uses(ES, MS_LFO3) || p == PG_LFO3 || p == PG_LFO3_SET;
     }
     cc_frame();
+    if (!bu_held)                        /* (Appendix T; a backup or restore has fz_io) */
+        song_frame();
     frx_frame(now);                       /* (Appendix P) a SysEx bulk going out */
     vu_frame(now);                       /* (Appendix O) GLO2's meters */
     syn_rev.size = (float)glob[P_RVSIZE] * 0.1f;   /* (Appendix M.5) FX6's SIZE and TONE */
@@ -6981,7 +7325,7 @@ void app_frame(void)
                 fu.redraw |= RD_MAIN;
         }
     }
-    if ((is_lfo(v) || fu.page == PG_MTX || fu.page == PG_HOME || fu.page == PG_FX5 ||
+    if ((is_lfo(v) || fu.page == PG_MTX || fu.page == PG_HOME || fu.page == PG_FX5 || fu.page == PG_SONG ||
          fu.page == PG_GLO2 || fu.page == PG_GLO4 || fu.page == PG_GLO5 || fu.page == PG_GLO6 || fu.page == PG_MIX1 ||
          fu.page == PG_MIX2 ||
          (fu.page >= PG_EDIT1 && fu.page <= PG_EDIT4 && eng(ed_slot) == ENG_DRUMS)) &&
@@ -7225,6 +7569,28 @@ int app_expect(const char *what, int *got)
         *got = t_eq(ES->name, "V1 SOUND");
     else if (!strcmp(what, "preset"))    /* the edited slot's preset number */
         *got = ES->preset;
+    else if (!strncmp(what, "song", 4) && strchr(what, '_')) {   /* (Appendix T) songX_S[_K]: slot S's song */
+        const char *a = strchr(what, '_') + 1, *b = strchr(a, '_');
+        int sl = atoi(a) % NSLOTS, k = b ? atoi(b + 1) % SONG_N : 0;
+        if (!strncmp(what, "songent_", 8))   /* the entry playing (-1: not following) */
+            *got = sg[sl].run ? sg[sl].ent : -1;
+        else if (!strncmp(what, "songlen_", 8))
+            *got = song_len(sl);
+        else if (!strncmp(what, "songon_", 7))
+            *got = song_on[sl];
+        else if (!strncmp(what, "songpre_", 8))   /* songpre_S_K: entry K's pre (0 END, 1 REST, 2 + preset - 1) */
+            *got = song[sl][k].pre;
+        else if (!strncmp(what, "songbars_", 9))
+            *got = song[sl][k].bars;
+        else if (!strncmp(what, "songtk_", 7))   /* the render's ticks since step 1 */
+            *got = syn_st[sl].song_tk;
+        else if (!strncmp(what, "songsil_", 8))  /* the sequence steps silently (a REST) */
+            *got = !syn_par[sl].seq_on;
+        else if (!strncmp(what, "songpreset_", 11))   /* the slot's preset */
+            *got = slot[sl].preset;
+        else
+            return 0;
+    }
     else if (!strcmp(what, "pending"))   /* PRESET turned, not loaded yet: the target (0: none) */
         *got = fu.pre_pending ? fu.pre_target : 0;
     else if (!strcmp(what, "migrated"))

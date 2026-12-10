@@ -42,7 +42,7 @@ expect p35 0
 # REC: a press arms it and opens the REC page, its light on (the transport stopped: step recording)
 expect p131 0
 press REC
-expect page 9
+expect page 10
 expect armed 1
 expect lit_REC 1
 expect lit_PLAY 0

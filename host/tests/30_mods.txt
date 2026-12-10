@@ -15,17 +15,17 @@ expect p317 121
 expect ex_on_0 0
 # ENV: three pages now
 press ENV
-expect page 24
-press ENV
 expect page 25
 press ENV
 expect page 26
+press ENV
+expect page 27
 enc K1 10 slow
 expect p6 34
 frames 4
 shot env3_page
 press ENV
-expect page 24
+expect page 25
 # LFO: six pages (Appendix O: LFO3 and LFO3 SETTINGS); LFO3 SQUARE (K1: FUNCTION, as the oscillators') at 0.98 Hz,
 # restarted by each note
 press LFO
@@ -33,22 +33,22 @@ press LFO
 press LFO
 press LFO
 press LFO
-expect page 31
+expect page 32
 enc K1 3 slow
 expect vfunc_8 11
 frames 4
 shot lfo3_page
 press LFO
-expect page 32
+expect page 33
 enc K1 -1 slow
 expect p317 120
 enc K3 1 slow
 expect p320 1
 press LFO
-expect page 27
+expect page 28
 # the matrix: 16 rows, 8 shown; row 12 LFO3 -> PITCH, row 13 ENV3 -> CUTOFF
 press EDIT
-expect page 33
+expect page 34
 expect mtop 0
 enc K1 11 slow
 expect mrow 11

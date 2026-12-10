@@ -62,6 +62,7 @@ static int follow(void) { return syn_clk.mode == CLK_FOLLOW; }
 /* FOLLOW: the sequences wait (on, but not stepping) without another device's running clock */
 static int ext_hold(void) { return follow() && (!ext_run || ext_wait); }
 static float clk_ticks(void) { return (float)clk_whole * 24.0f + clk_frac * 24.0f; }   /* the clock's place, ticks */
+static int32_t clk_tk(void) { return clk_whole * 24 + (int32_t)(clk_frac * 24.0f); }   /* the same, whole ticks */
 static void clk_set_ticks(float tk)
 {
     clk_whole = (int32_t)(tk * (1.0f / 24.0f));
@@ -130,6 +131,10 @@ typedef struct {                       /* a slot's engine state (the render's ow
     int32_t arp_last;                  /* the note the ARP played last (-1: none): FRAC CHG holds it */
     uint32_t arp_pos;                  /* the order modes: steps since the ARP started */
     int32_t rec_skip;                  /* a step to pass once in silence (-1: none): it was just played in */
+    int32_t seq_t0, seq_at;            /* (Appendix T) the clock's tick (1/24 beat) at which the sequence started
+                                          from step 1; the tick at which it plays step 1 again (-1: none), silent
+                                          until then (a song's next entry, or a start on the next bar line) */
+    uint32_t seq_gen;                  /* its starts from step 1 (syn_status_t song_gen) */
     float seq_len;                     /* the current SEQ step's length (samples) */
     float seq_held;                    /* the SEQ note last started: its gate in steps */
     float bend;                        /* semitones */
@@ -1141,7 +1146,7 @@ static void arp_fire(int s)
     float len;
     int32_t gate;
     t->arp_step = (t->arp_step + 1) % steps;
-    len = step_len(p->arp_div, t->arp_step);
+    len = step_len(p->arp_div, (int)(t->arp_n & 1));   /* (swing by the clock's step, as grid_n times it) */
     if (!t->n_held) {
         release_src_note(s, SRC_ARP, -1);
         t->arp_last = -1;
@@ -1186,7 +1191,8 @@ static void seq_fire(int s)
     int i, j, k, r, note = -1, vel = 0;
     float len, held;
     i = t->seq_step = (t->seq_step + 1) % steps;
-    len = t->seq_len = step_len(p->seq_div, i);
+    len = t->seq_len = step_len(p->seq_div, (int)(t->seq_n & 1));   /* (the clock's step: with an odd STEPS the
+                                                                          pattern's would swap long and short) */
     r = pt->rec_note[i];
     if (r == RS_TIE)                   /* SUSTAIN: the note before sounds on (its gate reached past this step) */
         return;
@@ -1210,7 +1216,7 @@ static void seq_fire(int s)
     held = 0.0f;                       /* the SUSTAIN steps after it: held through them, the gate in the last one */
     for (k = 1, j = (i + 1) % steps; k < steps && pt->rec_note[j] == RS_TIE; k++, j = (j + 1) % steps) {
         held += len;
-        len = step_len(p->seq_div, j);
+        len = step_len(p->seq_div, (int)((t->seq_n + k) & 1));
     }
     release_src_note(s, SRC_SEQ, -1);
     held += len * (t->sgate > 0.0f ? t->sgate : p->seq_gate);
@@ -1229,7 +1235,7 @@ static void drum_fire(int s)           /* the drums' next step */
     const syn_params_t *p = &syn_par[s];
     int steps = p->seq_steps < 1 ? 1 : p->seq_steps > SYN_MAX_STEPS ? SYN_MAX_STEPS : p->seq_steps, i, tr;
     i = t->seq_step = (t->seq_step + 1) % steps;
-    t->seq_len = step_len(p->seq_div, i);
+    t->seq_len = step_len(p->seq_div, (int)(t->seq_n & 1));
     if (!p->seq_on)
         return;
     for (tr = 0; tr < SYN_TRACKS; tr++) {
@@ -1243,6 +1249,30 @@ static void drum_fire(int s)           /* the drums' next step */
     }
 }
 
+/* 1: the sequence plays its next step now. (Appendix T) while it waits for seq_at its steps are silent (counted on
+ * the clock); at seq_at it plays step 1 at once, then steps on the clock's grid again */
+static int seq_due(slot_state_t *t, const syn_params_t *p)
+{
+    int due;
+    if (!t->seq_playing || ext_hold())
+        return 0;
+    due = clk_step(p->seq_div, &t->seq_n, &t->seq_g);
+    if (t->seq_at < 0)
+        return due;
+    if (clk_tk() < t->seq_at)
+        return 0;
+    t->seq_at = -1;
+    t->seq_step = -1;
+    return 1;
+}
+
+static void seq_begin(slot_state_t *t, int32_t t0)   /* (Appendix T) the sequence starts from step 1 at tick t0 */
+{
+    t->seq_t0 = t0;
+    t->seq_at = -1;
+    t->seq_gen++;
+}
+
 static void clock_chunk(int s)
 {
     slot_state_t *t = &ss[s];
@@ -1252,7 +1282,7 @@ static void clock_chunk(int s)
     if (t->npq)
         strum_chunk(s);
     if (SYN_ENGINE[s] == ENG_DRUMS) {  /* the drums' sequencer: no ARP */
-        if (t->seq_playing && !ext_hold() && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
+        if (seq_due(t, p))
             drum_fire(s);
     } else if (p->arp_mode != ARP_OFF && t->n_held) {
         if (!t->arp_running) {         /* the first key: at once, or on the clock's next step if it runs */
@@ -1270,7 +1300,7 @@ static void clock_chunk(int s)
         t->arp_last = -1;
         release_src_note(s, SRC_ARP, -1);
     }
-    if (t->seq_playing && SYN_ENGINE[s] != ENG_DRUMS && !ext_hold() && clk_step(p->seq_div, &t->seq_n, &t->seq_g))
+    if (SYN_ENGINE[s] != ENG_DRUMS && seq_due(t, p))
         seq_fire(s);
     if (t->seq_playing)
         grid_n(p->seq_div, &f);
@@ -1285,6 +1315,8 @@ static void clock_chunk(int s)
     st->arp_note = t->arp_running ? t->arp_last : -1;
     st->seq_pos = f_clamp(f, 0.0f, 1.0f);
     st->transpose = t->transpose;
+    st->song_tk = t->seq_playing ? clk_tk() - t->seq_t0 : 0;
+    st->song_gen = t->seq_gen;
 }
 
 /* (Appendix L) mask's sequences from step 1, all at once, with every running ARP, the clock from beat 0 */
@@ -1298,6 +1330,7 @@ static void restart_all(int mask)
         slot_state_t *u = &ss[o];
         if (mask >> o & 1) {
             u->seq_playing = 1;
+            seq_begin(u, 0);
             u->seq_step = u->seq_n = -1;
             u->seq_g = syn_par[o].seq_div;
             u->stk_up = 0;
@@ -1400,6 +1433,7 @@ void synth_clock_in(int what, uint32_t t24, int32_t v)
                 u->seq_n = k;
                 u->seq_step = (k % steps + steps) % steps;
                 u->seq_g = q->seq_div;
+                seq_begin(u, 0);       /* (a song finds its entry from the Song Position) */
             }
             if (u->arp_running) {
                 u->arp_n = grid_n(q->arp_div, &f);
@@ -1493,6 +1527,16 @@ static void handle(uint32_t e)
         t->seq_n = clk_join(p->seq_div, steps, &t->seq_step);
         t->seq_g = p->seq_div;
         t->seq_playing = 1;
+        {                              /* (Appendix T) where step 1 was (or will be): a song counts its bars from it */
+            int32_t now = clk_tk(), bar = now - now % 96;
+            if (t->seq_n < 0)          /* (the clock started again: step 1 now) */
+                seq_begin(t, 0);
+            else if (b == 1) {         /* a song's start: step 1 on the next bar line */
+                seq_begin(t, bar + 96);
+                t->seq_at = bar + 96;
+            } else                     /* joined at the step it would have reached: from the bar line before */
+                seq_begin(t, bar);
+        }
         t->stk_up = 0;                 /* (ALTERNATE starts down)*/
         t->rec_skip = -1;
         for (k = 0; k < SYN_NLFO; k++) /* clocked LFOs line up with the transport (at their PHASE) */
@@ -1527,8 +1571,13 @@ static void handle(uint32_t e)
     case EV_PRESS:
         t->press = (float)a * (1.0f / 127.0f);
         break;
+    case EV_SEQ_AT:                    /* (Appendix T) a song's next entry: step 1 again at bar a */
+        if (t->seq_playing)
+            t->seq_at = t->seq_t0 + a * 96;
+        break;
     case EV_SEQ_STOP:
         t->seq_playing = 0;
+        t->seq_at = -1;
         release_src_note(s, SRC_SEQ, -1);
         break;
     case EV_BEND:                      /* a: 14-bit, 8192 centre */
@@ -1567,7 +1616,7 @@ void synth_init(int16_t *delay_buf, float *cho_buf, int16_t *str_buf)
         for (i = 0; t->cho && i < SYN_CHO_N; i++)
             t->cho[i] = 0.0f;
         t->arp_step = t->seq_step = -1;
-        t->arp_last = t->rec_skip = -1;
+        t->arp_last = t->rec_skip = t->seq_at = -1;
         t->glide_from = -1.0f;
         syn_st[s].arp_step = syn_st[s].seq_step = -1;
         syn_st[s].last_note = syn_st[s].arp_note = -1;
