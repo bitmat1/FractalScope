@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: MPL-2.0
+# (Appendix T) SEQ SONG: a slot's chain of presets, each for a number of bars (4 beats; 120 BPM: a bar is 2 s, 120
+# frames). PLAY starts the song from entry 1; a step before an entry ends the next one's preset loads and the
+# sequence plays step 1 again on its first bar; a REST entry steps silently; the song loops after its last entry.
+# A long SEQ copies an entry, a long REC deletes one; the songs are kept in the settings.
+frames 30
+expect slot 0
+expect songpreset_0 1
+press SEQ
+press SEQ
+press SEQ
+expect page 9
+expect songlen_0 0
+expect songon_0 0
+frames 3
+shot song_empty
+# entry 1: preset 2 for 1 bar (from END, K2's first detent is the slot's preset, 1)
+enc K2 2 slow
+expect songpre_0_0 3
+expect songlen_0 1
+enc K3 -3 slow
+expect songbars_0_0 1
+# entry 2: a REST of 1 bar
+enc K1 1 slow
+enc K2 1 slow
+enc K2 -1 slow
+expect songpre_0_1 1
+enc K3 -3 slow
+expect songbars_0_1 1
+# entry 3: preset 3 for 2 bars; ENTRY stops at the END after the last
+enc K1 1 slow
+enc K2 3 slow
+expect songpre_0_2 4
+enc K3 -2 slow
+expect songbars_0_2 2
+enc K1 5 slow
+expect songlen_0 3
+# SONG on, then PLAY: entry 1's preset at once
+enc K4 1 slow
+expect songon_0 1
+press PLAY
+frames 3
+expect seq_0 1
+expect songpreset_0 2
+expect songent_0 0
+expect songsil_0 0
+frames 3
+shot song_playing
+# into bar 2 (the REST): the preset stays, the sequence silent, at step 1 again
+frames 120
+expect songent_0 1
+expect songsil_0 1
+expect songpreset_0 2
+expect sstep_0 0
+# bar 3: entry 3, preset 3, sounding, from step 1
+frames 120
+expect songent_0 2
+expect songpreset_0 3
+expect songsil_0 0
+expect sstep_0 0
+# entry 3 is 2 bars: still on it half way; then the song again from entry 1
+frames 120
+expect songent_0 2
+frames 120
+expect songent_0 0
+expect songpreset_0 2
+expect sstep_0 0
+# GLO held + PLAY: every slot from step 1, and the song from entry 1 (it is on entry 2 now)
+frames 120
+expect songent_0 1
+press PLAY
+frames 3
+expect seq_0 0
+expect songsil_0 0
+hold GLO
+frames 2
+press PLAY
+frames 2
+release GLO
+frames 5
+expect seq_0 1
+expect seq_1 1
+expect songent_0 0
+expect songpreset_0 2
+atmost songtk_0 30
+# PLAY alone (slot 1 off, slot 2 still on the clock): the song starts on the clock's next bar line
+press PLAY
+frames 3
+expect seq_0 0
+expect seq_1 1
+frames 20
+press PLAY
+frames 3
+expect seq_0 1
+expect songent_0 0
+atmost songtk_0 -1
+frames 120
+atleast songtk_0 0
+expect songent_0 0
+# SONG off: the sequence plays on, on the preset it has; off the REST too
+enc K4 -1 slow
+expect songon_0 0
+expect songent_0 -1
+expect songsil_0 0
+hold GLO
+frames 2
+press PLAY
+frames 2
+release GLO
+frames 5
+expect seq_0 0
+expect seq_1 0
+# a long SEQ: the entry copied in after itself; a long REC: the entry goes
+enc K1 -5 slow
+long SEQ
+frames 2
+expect songlen_0 4
+expect songpre_0_1 3
+expect songbars_0_1 1
+expect songpre_0_2 1
+long REC
+frames 2
+expect songlen_0 3
+expect songpre_0_1 1
+expect page 9
+expect armed 0
+# kept in the settings
+enc K4 1 slow
+frames 150
+reboot
+frames 30
+expect songlen_0 3
+expect songon_0 1
+expect songpre_0_2 4
+expect songbars_0_2 2
+expect songlen_1 0

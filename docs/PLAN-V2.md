@@ -1593,6 +1593,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   (`PRE_VERSION 12`), GLO6 SCOPE (CHANNELS, LISSAJOUS, TIME, GAIN), the key in the header only with KEY LOCK**:
   built 2026-12-10, host tests pass, device build ok (every check). Waiting for the owner's report. Test:
   37_scope_drums new; 6_ring, 14_slots, 25_clock (40 pages).
+- [ ] **P7t Appendix T: a song for each slot (SEQ SONG: up to 32 entries of a preset or REST and 1-64 bars), the
+  settings read and written through `fz_io` (2.6 KB of RAM back), swing's gate lengths by the clock's step**: built
+  2026-12-10, host tests pass. The device build was **not run** (the session's network blocks the JieLi toolchain);
+  the owner builds it. Test: 38_song new; 6_ring, 18_drums and every `expect page` past 8 (41 pages).
 
 ### Build log (fill in per phase)
 
@@ -2783,3 +2787,47 @@ Built (P7s):
 - **Memory**: RAM .data+.bss 97,224 of 98,304 B (1,080 B left: the stereo tap's 2 KB). Anything further needs RAM
   found first.
 - **Tests**: `37_scope_drums`; `6_ring`, `14_slots`, `25_clock` for the 40-page ring.
+
+## Appendix T: songs, and RAM back from the settings (2026-12-10)
+
+The owner's request: "a song page for each slot which would be a list of presets followed by how many bars are
+played ... if song mode is active then the sequence would change to the next ... and loop that sequence for the
+chosen number of bars, allow the option for blank sequence for a number of bars too. Global and play would start all
+songs from the beginning at the same time if song mode is active for that slot ... perhaps ... chain presets for a
+number of bars instead of having multiple sequences for each preset". Chaining presets costs no preset memory: a
+preset already holds its sequence (RECORD steps or the fractal's), so a song is only a list of preset numbers.
+
+Built (P7t):
+
+- **RAM first.** `settings_load`'s union and `settings_save`'s struct were static (about 1.3 KB each); both now use
+  `fz_io` (the bank buffer, never kept across frames: the settings are written only after bank work ends, never while
+  a backup holds it, `bu_held`). 2,592 B of RAM back: with the songs, about 3.3 KB left of 98,304 (worked out from the sizes;
+  the owner's device build gives the real number).
+- **The songs** (`song[NSLOTS][SONG_N]`, `song_on[NSLOTS]`: 260 B, plus `sg[]`, the playing state, about 48 B): 32
+  entries a slot, each `{pre, bars}` (pre 0 END, 1 REST, 2.. preset 1..32; bars 1..64). Kept at the end of the
+  settings object (`song_on` then `song` after `scope`: `SET_SONG`, `SET_SIZE` 1,556 B of 3,840); an older object
+  ends before them (no songs). No registry ID and no store object is used.
+- **SEQ SONG** (`PG_SONG`, page 9 of 41: the SEQ group's third page; DRUMS has it too): K1 ENTRY (up to the END
+  after the last), K2 PRESET (END, REST, 01..32; from END the first detent is the slot's preset), K3 BARS (fast
+  turns 4 at a time), K4 SONG (OFF, ON). The list shows 8 entries (number, preset and name, bars), the playing one
+  marked with a progress bar. A long SEQ copies the entry in after itself (`song_ins`), a long REC deletes it
+  (`song_del`).
+- **The render** (synth.c): each slot keeps the tick its sequence started from step 1 (`seq_t0`), a tick at which it
+  plays step 1 again (`seq_at`; silent until then) and a count of its starts (`seq_gen`), published as `song_tk` and
+  `song_gen` (`seq_begin`: PLAY, long PLAY and GLO + PLAY's `restart_all`, MIDI Start and Continue). `seq_due`
+  replaces the sequence's `clk_step` test. New event **EV_SEQ_AT** (a: the bar from the start, 16 bits); EV_SEQ_PLAY's
+  b 1 (a song's start) waits for the clock's next bar line when another slot is on the clock.
+- **The main loop** (`song_frame`, each frame unless `bu_held`): a new `song_gen` finds the entry from `song_tk` (a
+  Song Position from a MIDI master included); otherwise a step before the entry's end (at least 60 ms, at most a
+  beat) the next entry's preset is loaded (`slot_from_preset` + `slot_took`: the ARP keeps its notes, the settings
+  aren't written, a Program Change goes out with PROGRAM on) and EV_SEQ_AT sent. A REST sets `syn_par.seq_on` 0
+  (`slot_apply` reads `sg[].rest`). The same preset as the entry before is not reloaded (edits kept). PLAY,
+  GLO + PLAY and long PLAY load entry 1 before they send their events (`song_start`).
+- **Fixes from the code review**: the ARP's and SEQ's swing gate lengths follow the clock's step (`seq_n`, `arp_n`)
+  as `grid_n` times them (the pattern's step swapped long and short every cycle with an odd STEPS); leaving a slot
+  (ALGO) turns its LFOs off unless a row reads them (its LFO page had kept them on).
+- **Limits**: a new preset's tables are rebuilt as the entry starts, so its first notes may come from the old
+  waveform (the usual crossfade); dotted RATEs start step 1 on the bar line, then follow the clock's grid.
+- **Tests**: `38_song` (entries, REST, the loop, step 1 at each entry, GLO + PLAY, the bar-line start, long SEQ and
+  REC, kept over a reboot); `6_ring` and `18_drums` for the third SEQ page, every `expect page` past 8 moved on.
+

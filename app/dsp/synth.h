@@ -46,7 +46,11 @@ typedef int16_t syn_tab_t;
 enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_ALL_OFF, EV_SEQ_PLAY, EV_SEQ_STOP, EV_BEND, EV_ARP_CLEAR, EV_PRESS,
        EV_REC_SKIP, EV_SEQ_ALL,          /* EV_REC_SKIP a: a step the sequencer passes once in silence (just recorded);
                                             EV_SEQ_ALL a: a mask of slots whose sequences restart together (long PLAY) */
-       EV_SUS, EV_WHEEL };               /* (Appendix M) a: the sustain pedal down (1) or up (0); the mod wheel, 0..127 */
+       EV_SUS, EV_WHEEL,                 /* (Appendix M) a: the sustain pedal down (1) or up (0); the mod wheel, 0..127 */
+       EV_SEQ_AT };                      /* (Appendix T) a: the bar, counted from the sequence's start, at which it
+                                            plays step 1 again (a song's next entry); its steps until then are silent.
+                                            EV_SEQ_PLAY b 1: a song's start: with another slot on the clock, from step
+                                            1 at the clock's next bar line */
 enum { LFO_PITCH, LFO_FILTER, LFO_AMP, LFO_WARP, LFO_NDEST };   /* (v1's LFO destinations: migration only) */
 enum { ARP_OFF, ARP_ON, ARP_LATCH, ARP_NMODE };
 /* the ARP's MODE (ARP SET K4; 0 and 1 were phase 5's TRIGGER STEP / CHANGE): the fractal picks the nearest held note
@@ -230,6 +234,10 @@ typedef struct {                       /* one slot, render -> screen */
     float comp_gain;                   /* COMP's gain now (1: none; the FX5 page's meter) */
     float out_pk;                      /* (Appendix O) the slot's output peak since the screen took it (after LEVEL
                                           and PAN, about full scale at 1: GLO2's meters); the screen sets it to 0 */
+    int32_t song_tk;                   /* (Appendix T) the clock's 1/24 beats since the sequence started from step 1
+                                          (below 0: it waits for a bar line); 0 when it isn't playing */
+    uint32_t song_gen;                 /* counts the sequence's starts from step 1 (PLAY, long PLAY, a MIDI Start or
+                                          Continue): a song begins again from where song_tk says */
 } syn_status_t;
 
 /* DRUMS: the pattern (main loop -> render; single bytes): 0 off, 1 a hit, 2 an accent */
