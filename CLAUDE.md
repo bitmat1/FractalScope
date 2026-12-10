@@ -97,7 +97,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
   ENV + GLO then PLAY still draws random sounds; drawn ARP/SEQ STEPS are 4, 8, 16 or 32 only. **Appendix S (P7s)**,
   waiting for the owner's report: a long SEQ on DRUMS' SEQ pages draws a new drum sequence (steady KICK and SNARE),
   the LFOs' SYNC RATEs 32 BAR to 1/64 (`SYN_LDIV`, `PRE_VERSION 12`), **GLO6 SCOPE** (CHANNELS L+R or L/R,
-  LISSAJOUS, TIME, GAIN; kept in the settings; the tap in stereo; 40 pages), and the header's key only with KEY LOCK. **Appendix T (P7t)**, waiting for the owner's report and device build: a **song** per slot (SEQ
+  LISSAJOUS, TIME, GAIN; kept in the settings; the tap in stereo; 40 pages), and the header's key only with KEY LOCK. **Appendix T (P7t)** (the owner: "it works fine"): a **song** per slot (SEQ
   SONG, page 9 of 41: up to 32 entries of a preset or REST and 1-64 bars, kept at the end of the settings: `song`,
   `sg`, `song_frame`; the render's `seq_t0`/`seq_at`/`seq_gen`, `EV_SEQ_AT`), and the settings read and written
   through `fz_io` (2.6 KB of RAM back). The LFO tables are int16 and single-buffered and `fz_raw` shares RAM

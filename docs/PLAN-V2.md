@@ -1593,10 +1593,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   (`PRE_VERSION 12`), GLO6 SCOPE (CHANNELS, LISSAJOUS, TIME, GAIN), the key in the header only with KEY LOCK**:
   built 2026-12-10, host tests pass, device build ok (every check). Waiting for the owner's report. Test:
   37_scope_drums new; 6_ring, 14_slots, 25_clock (40 pages).
-- [ ] **P7t Appendix T: a song for each slot (SEQ SONG: up to 32 entries of a preset or REST and 1-64 bars), the
+- [x] **P7t Appendix T: a song for each slot (SEQ SONG: up to 32 entries of a preset or REST and 1-64 bars), the
   settings read and written through `fz_io` (2.6 KB of RAM back), swing's gate lengths by the clock's step**: built
-  2026-12-10, host tests pass. The device build was **not run** (the session's network blocks the JieLi toolchain);
-  the owner builds it. Test: 38_song new; 6_ring, 18_drums and every `expect page` past 8 (41 pages).
+  2026-12-10, host tests pass. The device build was run by the owner (the session's network blocks the JieLi
+  toolchain); the owner: "it works fine" (memory numbers not reported yet). Test: 38_song new; 6_ring, 18_drums and every `expect page` past 8 (41 pages).
 
 ### Build log (fill in per phase)
 
