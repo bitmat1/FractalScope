@@ -25,11 +25,49 @@ are fractal windows (or a Lorenz attractor that never repeats), a fractal arpegg
 note in key, three LFOs, three envelopes and a 16-row modulation matrix. It starts with a zoom into the Mandelbrot set that you can take over and
 fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 
-**Contents:** [Installing](#installing) · [Playing](#playing) · [The screen and the knobs](#the-screen-and-the-knobs)
+**Contents:** [Shortcuts](#shortcuts) · [Installing](#installing) · [Playing](#playing) · [The screen and the knobs](#the-screen-and-the-knobs)
 · [The four oscillators](#the-four-oscillators-slots-13) · [LFOs, ARP, SEQ](#lfos-arpeggiator-sequencer-and-recording)
 · [Effects](#effects-envelopes-matrix) · [DRUMS](#drums-slot-4) · [Slots and MIDI](#slots-midi-the-speaker-and-the-cpu-meter)
 · [Presets](#presets) · [Reference numbers](#reference-numbers) · [Troubleshooting](#troubleshooting) ·
 [Building](#build-test-install) · Developers and AI assistants: [docs/DEVELOPING.md](docs/DEVELOPING.md)
+
+## Shortcuts
+
+**Button combinations**
+
+| Shortcut | What it does |
+| --- | --- |
+| **OCT-** and **OCT+** together | Screensaver (PLAY turns its sound on and off; anything else ends it) |
+| **GLO** held + **PLAY** | Start every slot's sequence from step 1 together; again stops them |
+| **ENV** + **GLO**, then **PLAY** | New random sounds for every preset of every slot, names kept (**your saved ones too**) |
+| Hold **SAVE** while powering on, then **SAVE** | Factory presets back (**your saved ones too**) |
+| Tap **SEQ** on GLO1 or GLO5 | Tap tempo (two taps set it, up to five are averaged) |
+| Any button or key during the intro | Skip it (turn a knob instead to fly the zoom) |
+
+**Long presses**
+
+| Hold | What it does |
+| --- | --- |
+| **HOME** with keys held | LATCH the held notes |
+| **HOME** with no keys held | Stop everything: LATCH off, every note off, every sequence stopped |
+| **PLAY** | Restart every running sequence and ARP from step 1 together |
+| **SAVE** | Quick save over the slot's own preset |
+| **ARP** | ARP on/off |
+| **REC** | Clear the sequence: every step a rest (DRUMS: every track) |
+| **FX** | FX1–FX3: that effect on/off (elsewhere: those three) |
+| **SEL** on an LFO, ARP or SEQ page | Edit that window |
+| **EDIT** | Matrix on/off |
+| **GLO** | SCALE and KEY LOCK on/off for the edited slot |
+
+**Randomize**
+
+| Shortcut | What it does |
+| --- | --- |
+| Hold **SEL** on a SEL, HOME2, HOME3 or EDIT page | RANDOMIZE: a new sound for the edited slot (ARP, SEQ and recorded steps kept) |
+| Hold **SEL** again within 3 s | Undo the RANDOMIZE |
+| Hold **SEQ** on DRUMS' SEQ SEQUENCE or SEQ DRUM page | A new drum sequence; hold again within 3 s to undo |
+| **ENV** + **GLO**, then **PLAY** | Every preset of every slot randomized (see above) |
+| **Randomize** in the web editor | The same as a long SEL, with **Undo** for 3 s |
 
 | | | | |
 | --- | --- | --- | --- |
