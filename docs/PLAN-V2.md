@@ -1554,7 +1554,25 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P7m2 Appendix M.5 and M.7: a shared reverb (FX6 REVERB), the screensaver's strange sounds, mute and PLAY**:
   built 2026-12-09, host tests pass, device build ok (every check). Waiting for the owner's report. As built: M.5's
   "As built" and M.7. Tests: 28_reverb and reverb_check.py new; 27_saver rewritten; every test's pages from 15 on
-  moved by one (36 pages).
+  moved by one (36 pages). The owner confirmed the screensaver (its sounds, PLAY, the keys ending it); the reverb has
+  no report yet.
+
+- [ ] **P7n Appendix N: the LFOs' RATE 0.001–100 Hz, the drums' step pages on the top black keys**: built
+  2026-12-09, host tests pass, device build ok (every check). Waiting for the owner's report. Test: 29_rates new.
+- [ ] **P7n2 Appendix N.4 (option A): LFO3 and LFO4, ENV3 and ENV4, 16 matrix rows, FRB4**: built 2026-12-09, host
+  tests pass, device build ok (every check). Waiting for the owner's report (and the CPU meter with rows on ENV3 and
+  ENV4). Test: 30_mods new; every test's pages from 26 on moved (40 pages); 5_foundations' bank size 3,832.
+- [ ] **P7n3 Appendix N.5: the SOURCE order, LFOs and envelopes always on, ENV + GLO randomizes every preset (names
+  kept), basic shapes zoomed out to 8 cycles**: built 2026-12-09, host tests pass, device build ok (every check).
+  Waiting for the owner's report. Test: 31_order new; 7_long, 10_matrix, 13_osc2, 17_chaos and 30_mods' SOURCE steps.
+- [ ] **P7n4 Appendix N.6: the render lighter (one mip level a table while fading, the second level skipped under 1/8,
+  silent slots' effects not worked out), LFO4 and ENV4 gone (38 pages)**: built 2026-12-10, host tests pass, device
+  build ok (every check). Waiting for the owner's CPU meter. Test: 30_mods, 31_order, 6_ring and every page number
+  from 27 on.
+- [ ] **P7n5 Appendix N.7: LFO1-3 on only while a row reads them, row 1 VEL -> AMP +50 % in every drawn FRACTAL
+  sound, presets stranger with their number, the screensaver's matrix wild with slow LFOs and envelopes**: built
+  2026-12-10, host tests pass, device build ok (every check). Waiting for the owner's report. Test: 32_weird new;
+  13_osc2's row counts.
 
 ### Build log (fill in per phase)
 
@@ -1582,6 +1600,11 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7l (App. L) | 254,832 | 86,380 | 327,396 | not measured | the shared clock (whole beats + fraction; steps counted in 1/24 beats, 32-bit), the sequences and ARPs stepped from it, `EV_SEQ_ALL` (long PLAY). Pool left: 16,668 B; RAM left: 11,924 B. |
 | P7m (App. M) | 264,592 | 87,472 | 327,396 | not measured | GLO5 SYNC (IDs 226–228, `SET_GEN 3`), clock SEND (the tick queue, `app_tick_fast`) and FOLLOW (stamped ticks, Start/Stop/Continue/SPP), CC in (the fixed map, 20–23, 102–117, sustain, WHEEL) and out, Program Change, tap tempo, the screensaver (OCT- + OCT+, 10 minutes). Pool left: 16,668 B; RAM left: 10,832 B. |
 | P7m2 (App. M.5, M.7) | 269,764 | 90,520 | 335,048 | not measured | FX6 REVERB (the lines 7,650 B of pool, 16-bit floats; `rev_run` in RAM code: 16,820 B of RAMTEXT for the app, 21,404 of 32,768 in all), IDs 230–232 (`PRE_VERSION 8`, `SET_GEN 4`), 36 pages; the screensaver's sounds kept in `sv_keep` (2,736 B RAM) and drawn strange, muted at the start, PLAY. Pool left: 9,016 B; RAM left: 7,784 B. |
+| P7n (App. N) | 271,012 | 90,568 | 335,048 | not measured | The screensaver's fixes (sliced picture, latched keys, the signed idle check, sequences stopped) and Appendix N (LFO RATE 0..200 for 0.001–100 Hz, `PRE_VERSION 9`; the drums' step pages, `fu.dpage`). Pool left: 9,016 B; RAM left: ~7,800 B. |
+| P7n2 (App. N.4) | 278,632 | 92,568 | 335,380 | not measured | LFO3/LFO4, ENV3/ENV4, 16 rows, FRB4 (956-byte presets: the slots, `sv_keep` and the bank buffer longer), 40 pages. Pool left: 8,684 B (the build's 8 KB spare kept); RAM left: 5,736 B; RAMTEXT 21,480 of 32,768 B. |
+| P7n3 (App. N.5) | 279,496 | 92,568 | 335,380 | not measured | The SOURCE order, always-on LFOs and envelopes, the ENV + GLO question (`randomize_all`), `fr_zoom_min`. RAM, pool and RAMTEXT (21,480 B) unchanged. |
+| P7n4 (App. N.6) | 277,420 | 92,184 | 335,380 | not measured | The fade on one mip level of each table, a level under 1/8 skipped, silent slots' effect values skipped; LFO4 and ENV4 gone (`SYN_LX`, `SYN_EX` 1; their IDs OLD), 38 pages. RAMTEXT 21,468 B. |
+| P7n5 (App. N.7) | 278,932 | 92,200 | 335,380 | not measured | `lx_on`, `pre_wild_rows`, `pre_randomize`'s weird. RAMTEXT 21,396 B. |
 
 ---
 
@@ -1610,6 +1633,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | `26_cc.txt` (P7m) | The CC map, CC 20–23, sustain, the WHEEL source, Program Change, CC OUT, tap tempo (Appendix M.4). |
 | `27_saver.txt` (P7m, P7m2) | The screensaver: OCT- + OCT+, its strange sounds, muted at the start, PLAY on and off, a key ends it with the slots' sounds back, the 10-minute timer (Appendix M.6, M.7). |
 | `28_reverb.txt` (P7m2) | SIZE, TONE, SEND, two slots' sends, a stereo tail (Appendix M.5). |
+| `30_mods.txt` (P7n2) | ENV3/ENV4 and LFO3/LFO4 pages and defaults, LFO3 SQUARE restarted by a note (+100, then -100), ENV3 through attack, sustain and release, rows 12 and 13 (the page scrolls), a save and reboot, an FRB3 bank converted (version 8's RATE moved, v1's ID reset, rows 1 and 8 kept; version 9; INIT) (Appendix N.4). |
+| `31_order.txt` (P7n3) | The SOURCE knob's order (OFF, VEL, KEY, PRESS, ENV1–3, LFO1–3, WHEEL, RAND, ARP, SEQ1, SEQ2; N.6), ENV and LFO lit dim by a row and with no long press, ENV + GLO: another button and a key say no (the key plays nothing), PLAY randomizes 128 presets with their names kept, the ARP's SQUARE zoomed out to 2^-3, an oscillator's ZOOM kept at 0 (Appendix N.5). |
+| `32_weird.txt` (P7n5) | LFO1 and LFO3 on only while a row reads them, preset 1's row 1 VEL -> AMP 50 % and 3 rows at most, preset 32 and RANDOMIZE there 8 rows or more, the screensaver 10 rows or more and LFO1's RATE slow (Appendix N.7). |
+| `29_rates.txt` (P7n) | The LFOs' RATE at its ends (1000 S, 100 HZ) and INIT's, the old scale moved to the new one, the drums' step pages (F#5, C#5, D#5, OCT), none with 16 steps (Appendix N). |
 | `21_extras.txt` (done, P7h) | DIST's three types and MIX 0, COMP on a loud and a soft note, PAN hard left with the jack in, SPEAKER MONO and MONO INV with the jack out (stereo again with it in), GLO2's faders set another slot's LEVEL, LATCH off silences the slot, PLAY per slot and a second slot joining in step, a delay's tail after the voice is free. `extras_check.py`: each DIST type moves the harmonics by 4 dB or more on average within 6 dB of the dry's loudness, MIX 0 dry, COMP narrows the loud−soft gap by 3 dB or more, MONO's L = R and MONO INV's L = −R to the bit, the tail above −40 dB from the note for 2.6 s. |
 | `5_foundations.txt` (done, P0) | the registry, slots, the CPU meter, the harness's new commands and checks |
 | existing 1–4 | must keep passing, `audio_check` included (pitch < 10 cents, off-harmonic < −30 dB). Rewritten in P1 for the ring (the oscillator is edited on EDIT1/EDIT2). |
@@ -2505,10 +2532,193 @@ The owner, after P7m:
   picture still reacts to the sound). The top line says MUTED - PLAY: SOUND ON, the bottom PRESS ANY KEY - EXCEPT
   PLAY. **PLAY** turns the sound on (PLAY lit green, the top line PLAY: MUTE) and off again; it does not end it. Any
   other key, button or knob ends it.
-- **Back to normal**: the slots' own sounds and edited marks come back, and the sequences that were playing when it
-  started (paused while it ran) play again. Notes that were sounding are released as it starts.
+- **Back to normal**: the slots' own sounds and edited marks come back. Every sequence is stopped as it starts and
+  stays stopped after (the owner's second report; it first played them again). Notes that were sounding are released
+  as it starts.
 - **Fixed on the way**: OCT- + OCT+ put the octave back but left the slot marked edited, and did not apply the
   octave to the sound until the next change; now both are put back.
+- **Owner's report (2026-12-09)**: the sounds are great and PLAY mutes and unmutes, but other keys did not end it.
+  The likely cause: each frame worked out the whole picture (120 × 120 points, up to 64 iterations) while the render
+  was busy with the strange sounds, so a frame was long on the FM-1, and the buttons were read once a frame as held: a
+  press that came and went inside one frame was never seen (the harness's frames are instant, so its tests passed).
+  Now the picture is worked out a few rows a frame (5 ms of rows, 48 iterations at most) and shown when whole, and the
+  buttons and keys are read between the rows and between the screen's bands, every press remembered until the frame
+  acts on it (`saver_poll`). The harness's `blip NAME K` holds a button for one read inside a frame; 27_saver uses it.
+  Device build: image 269,844 B, RAM 90,584 B, pool 335,048 B.
+- **Owner's second report**: other keys now ended it only while the sound was on; muted, they did not. The real
+  cause, of both reports: the key did end it, but it started again in the same frame, muted. The end sets the idle
+  timer to `plat_ms()`, the 10-minute check then compared it with the frame's start (`now`, a few ms earlier), and
+  `now - active_at`, unsigned, wrapped to a huge number; the check's "nothing sounding" was also stale (it is not
+  worked out while the screensaver runs). Whether it bit depended on the frame's timing. The check is signed now. The
+  harness's `msdrift 1` moves `plat_ms()` on within a frame; 27_saver uses it, and fails without the fix. Also asked
+  then: a sequence playing stays stopped after the screensaver (above).
 - **Test 27_saver** (rewritten): it starts muted (the output's gain 0, PLAY dark), PLAY unmutes (gain 100 %, PLAY
   green, a recording with sound) and mutes again, a key ends it with the sound and edited mark as before, an edited
-  slot stays edited, a playing sequence pauses and plays again after, and the 10-minute timer.
+  slot stays edited, a playing sequence stops and stays stopped after, keys ending it muted or not while time moves
+  within a frame (`msdrift`), and the 10-minute timer.
+- **Confirmed** by the owner on the FM-1 (2026-12-09): "the screensaver is working perfectly now".
+
+## Appendix N: the owner's thirteenth request (2026-12-09), as written, and what was built
+
+> the screensaver is working perfectly now.
+> is there enough space for two more lfos and two more envelopes?
+> i would also like to increase the range of the lfo rates from 0.001Hz to 100Hz instead.
+> Also is there space to make an extra 8 modulators and another matrix modulation page or for the current page to
+> scroll down to 16 modulators instead of 8.
+> When the drum sequencer steps are greater than 16 then pressing the top f# button should make the white keys show
+> steps 17 to 32 of the sequence and pressing the to c# or d# should make it show the steps 1 to 16 again.
+
+### N.1 The LFOs' RATE (built, P7n)
+
+- LFO1's and LFO2's RATE (IDs 11 and 105) run 0..200 (`LRATE_HI`) for 0.001 .. 100 Hz, evenly in octaves (`lrate_hz`:
+  0.001 · 2^(v · 16.61 / 200), about 12 steps an octave, finer than the old 14.6 over a wider span). Below 0.1 Hz the
+  value shows the period (`F_LRATE`: 10 S .. 1000 S), above it the rate (0.10 HZ .. 100 HZ).
+- INIT is unchanged in sound: 121 is 1.04 Hz (old 64), 109 is 0.53 Hz (old 50). RANDOMIZE draws 40..117 (100 s ..
+  0.9 Hz, the old draw's span and more on the slow side).
+- Older presets keep their rates: `PRE_VERSION 9`, `pre_v8` (and `pre_v7`, `pre_to_v7` for older ones) move both
+  values to the new scale with `lrate_from_old`; v1's saved sound as well. The matrix's RATE push (`MD_L1RATE`,
+  `MD_L2RATE`) still works in octaves; the modulated rate is held to 0..200 Hz in the render.
+- The CHAOS LFO is safe at 100 Hz: its Euler steps are capped at 16 a block and its state restarts on a blow-up
+  (it goes round about 1 turn a cycle, so at 100 Hz it is a buzz).
+- The chorus's RATE keeps the old scale (`lfohz_of`).
+
+### N.2 The drums' step pages (built, P7n)
+
+- With STEPS above 16, the top black keys after the eight drums choose which steps the white keys show: **F#5 (key
+  25)** steps 17–32, **C#5 (key 20) or D#5 (key 22)** steps 1–16 (`DK_PAGE1`, `DK_PAGE2`, `fu.dpage`; `drum_page()`
+  is 0 or 16, and always 0 with 16 steps or fewer). OCT+ and OCT- still turn the page (as before, but now through
+  `fu.dpage`, not the octave's value). With 16 steps or fewer the keys say so and change nothing.
+- The page key shown is half lit; a grey bar above the grid (SEQ, SEQ DRUM, REC) marks the 16 steps the white keys
+  play. The page is not stored (it starts at 1–16).
+
+### N.3 Room for LFO3/LFO4, ENV3/ENV4 and 16 matrix rows (not built: the owner to choose)
+
+Measured on the P7n device build:
+
+| Resource | Left | What the additions would take |
+| --- | --- | --- |
+| RAM (.data+.bss) | ~7.7 KB of 96 KB | ~1.5 KB: two envelopes for 8 voices × 3 slots, two LFOs' state, 8 more rows' state |
+| Pool | ~9 KB (the build wants 8 KB spare) | **fractal LFOs: 16 KB** (each LFO table is 2 × 256 floats, double buffered, × 4 slots) plus 2 KB of unfolded windows. Shape-only LFOs: 0 |
+| Registry | **full**: 312 of 312 IDs used; 4 old v1 IDs free (6, 12, 13, 16) | ~8 values per fractal LFO, ~4 per shape LFO, 4–5 per envelope |
+| A preset (store) | **46 B a preset** (4 presets in a 3,840 B object: 3,656 B used) | fractal LFOs 2 × (8 values + a 20 B window) = 72 B; envelopes 2 × 5 values = 20 B; 8 rows = 32 B |
+| Flash for more bank objects | 20 KB (2 objects) | 3 presets an object would need 43 objects instead of 32: does not fit |
+| CPU | peak 76 % (Appendix J) | LFOs and envelopes run per chunk: small. 16 rows double the matrix's per-voice work: probably a few %. Needs the FM-1's meter |
+
+So, as asked in full (two more fractal LFOs, two envelopes, 8 more rows), **it does not fit**: the pool and the preset
+are both short. What would fit:
+
+- **A. LFO3 and LFO4 as basic shapes** (SINE, TRIANGLE, SAW, SQUARE, S&H, CHAOS: no window, no table), **ENV3 and
+  ENV4** (ADSR, as ENV2), and **16 matrix rows on one page that scrolls** (SELECT moves through the rows, a scroll
+  bar at the side). It needs a new preset layout (`FRB4`): the rows packed into 3 bytes (source 4 bits, destination 9,
+  depth 8: 48 B for 16, 16 B more than now) and about 16 new values, 4 of them on the free v1 IDs: 12 more stored
+  (24 B). 40 B of the 46 B, so it fits, with 6 B to spare. Older banks convert on load. New pages: LFO3, LFO4, ENV3, ENV4 (40 pages). New matrix sources: LFO3, LFO4, ENV3, ENV4.
+- **B. Only 16 matrix rows** (scrolling, packed rows): small, low risk.
+- **C. Fewer presets per slot** (24 instead of 32) to make room for full fractal LFO3/LFO4: still short of pool.
+
+Scrolling the existing MATRIX page is simpler than a second page (one page to learn, no page added to the ring).
+
+### N.4 Option A, as built (P7n2; the owner: "Build option A")
+
+- **Registry**: ENV3 in v1's retired IDs (`P_E3A` = 6, `P_E3D` = 12, `P_E3S` = 13, `P_E3R` = 16: v1's sound reads
+  them first, `pre_v1_rows`, then resets them); ENV4 (312–315), LFO3 (316–320: SHAPE, RATE, SYNC, DIV, RETRIG) and
+  LFO4 (321–325) appended: `NPARAM` 326. None is a matrix destination (`MOD_NONE`). The factory draw is unchanged:
+  ID 6 keeps FLT ENV's random range (one draw), the rest have none.
+- **Preset**: `PRE_VERSION 10`, bank `FRB4`: 956 bytes (326 values, 8 windows, **16 rows of 3 bytes**:
+  `pre_prow_t`, `pre_row_get`/`pre_row_put`: source 5 bits, destination 11, depth 8; the slot keeps `pre_row_t`),
+  4 to a bank, 3,832 of 3,840 bytes. An FRB3 bank converts as it loads (`pre_from_frb3`: its version's steps, then
+  `pre_n_ids`); an FRB2 bank as before (`pre_from_v4`, its rows unpacked). `pre_upgrade` (version 1: never read) is
+  gone.
+- **Settings**: unchanged (`SET_NG` 312 values; every global is below it).
+- **Sources**: `MS_LFO3`, `MS_LFO4`, `MS_ENV3`, `MS_ENV4` (13–16; stored, appended). Rows 9–16 are not destinations
+  (M1–M8 stay rows 1–8's depths: `SYN_DROWS`).
+- **Synth**: LFO3/LFO4 per slot (`lx_*`): SINE, TRIANGLE, SAW, RAMP, SQUARE, S&H (a hashed value each cycle), CHAOS
+  (Lorenz, rho 28, as LFO1's); RATE on `lrate_hz`, SYNC, RETRIG (NOTE, FIRST: `lx_restart`). ENV3/ENV4 per voice (`ex`,
+  `xst`), stepped per chunk like ENV2, and only while a row reads them (`ex_on`). `voice_chunk` is flash code: no
+  RAM code added.
+- **Pages**: ENV3, ENV4 after ENV2; LFO3, LFO4 after LFO2 SETTINGS (40 pages; DRUMS has no ENV pages). LFO3/LFO4
+  draw two cycles of the shape and a dot where it is; a page whose source no row reads says "NO ROW USES IT". A long
+  LFO on them says they are on when a row uses them. MATRIX shows 8 of the 16 rows (`fu.mtop`) with a scroll bar.
+
+### N.5 The owner's next request (2026-12-09), as written, and what was built
+
+> it all works fine but in the matrix page the order should be vel,key,press,env1,env2,env3,env4,
+> lfo1,lfo2,lfo3,lfo4,wheel, then rand as the options for source on the second knob. Dont' worry about the current
+> presets being saved, keep the names but randomize all presets if necessary on next boot and also with a special
+> key press of env and global together which is followed by a dialog box saying "are you sure you want to randomize
+> all presets, play for yes any other key for no". on an answer of yes all presets are randomized. Remove the ability
+> to turn on and off the lfo and env functions with long press, make them on all the time but only used when
+> assigned in the matrix. The square wave function on the arp shows just a straight line, allow the zoom to zoom
+> out to 8 wave cycles of the function.
+
+Built (P7n3):
+
+- **SOURCE order** (`matrix_turn`, `C_MSRC`): OFF, VEL, KEY, PRESS, ENV1–ENV4, LFO1–LFO4, WHEEL, RAND, then ARP, SEQ1,
+  SEQ2 (the request leaves them out; kept, after RAND). Only the knob's order: the stored `MS_*` numbers are unchanged.
+- **No boot randomize**: the FRB3 banks convert on load (N.4), so nothing needed it ("if necessary"). ENV + GLO does
+  it by hand.
+- **ENV + GLO** (`fu.rndall`): the second of the two pressed asks, over any page; PLAY → `randomize_all` (every bank
+  of every slot drawn with `slot_factory`, each preset's name put back, `pre_seal`, written; every slot loads its
+  preset again, unsaved edits go); any other button or a key → "PRESETS KEPT" (the key is swallowed until let go:
+  `fu.key_eat`). Neither press does its own thing at release. SAVE held at power-on (Appendix D) stays: new names too.
+- **Always on**: `lfo_on` is always 1; ENV2 (as ENV3/ENV4) is worked out only while a row reads it (`row_uses`). ENV
+  and LFO have no long press (`has_long`); they light dim while a row uses ENV2–4 or an LFO. The registry's
+  `P_ENV2_ON`, `P_LFO1_ON` and `P_LFO2_ON` stay (stored), unread. ENV2's page says when no row uses it.
+- **ZOOM out**: `fr_zoom_min` lets a basic shape (SINE .. NOISE) go to -48 (2^-3: 8 cycles in the window;
+  `fr_raw` folds the phase so it is exact), for the LFO, ARP and SEQ windows (`zoom_lo`). An oscillator's stays at 0
+  (more cycles in its table would only be octaves up). Presets saved with a negative ZOOM load in older firmware's
+  check as bad windows and are reset; this firmware accepts down to `FR_ZOOM_LO`.
+
+### N.6 The owner's next request (2026-12-10), as written, and what was built
+
+> please analyse this code to see where some processor usage can be reduced, and reduce the number of envelopes and
+> lfos to three each. The cpu meter is peaking at over 100 now and cauding audio glitches, so 4 envelopes is too much
+
+**What costs what.** A host benchmark of `synth_render` (8 voices, 4 table oscillators each, a 256-frame block; the
+host's times are not the device's, but their proportions guide) gave: nothing playing 5.1 µs; each voice about 1.9
+µs (ENV1, the filter, the mix) plus 1.15 µs for each oscillator; the effects little; **ENV3 and ENV4 on: nothing
+measurable** (they step once a chunk, 32 samples, and only while a row reads them); 16 matrix rows +4 %. **A table
+fade cost +55 %** (61 → 96 µs): while a table fades in, each sample read both mip levels of both tables. N.5 made
+LFO1 and LFO2 always on, so every preset's LFO rows on a window (the curated LFO2 → OSC:X and LFO1 → OSC:MORPH among
+them) now move it, and a window moved every frame keeps its oscillators fading all the time. That, more than the
+envelopes, is the likely cause of the meter's rise.
+
+Built (P7n4):
+
+- **The fade on one level** (`tab_chunk`): each table read at the nearer level of its pair only (the brighter while
+  `wl` < 0.5, where it is clean, else the darker), so never past Nyquist: the fade's cost +55 % → +15 %.
+- **A level all but weightless skipped**: outside a fade, `wl` < 1/8 reads the brighter level alone, > 7/8 the darker
+  alone (−4 %).
+- **Silent slots** (`slot_chunk`): a slot with no voice and past its tails (the same test that skips `slot_out`)
+  works out its clock, LFOs and matrix (the screen and the windows read them) but not its effects' values: nothing
+  playing 5.1 → 2.9 µs.
+- **LFO4 and ENV4 gone**: `SYN_LX` and `SYN_EX` 1; their pages removed (ENV 3 pages, LFO 5; 38 in all); SOURCE turns
+  through OFF, VEL, KEY, PRESS, ENV1–ENV3, LFO1–LFO3, WHEEL, RAND, ARP, SEQ1, SEQ2. `MS_LFO4` and `MS_ENV4` stay as
+  stored numbers: a row reading one loads as OFF. Their IDs (312–315, 321–325) are OLD, free for a later use.
+- With 8 voices of 4 oscillators the host's block went from 96 µs (fading) / 61 µs (steady) to 68 / 55 µs.
+
+### N.7 The owner's next request (2026-12-10), as written, and what was built
+
+> stop LFO1 and LFO2 running in presets where no row uses them, if a row in the matrix uses an lfo then that turns on
+> the lfo, otherwise it is off. Make all patches have env1 assigned with 50% to the amp level on the 1st line so
+> they are all velocity sensitive. Make the presets sound weirder as the preset number gets higher, so more
+> modulation on 24-32. Also lots of modulation on the screensaver sounds which should go from random sources to
+> random destinations, with very large and slow lfo and env values to make sounds even stranger on screensaver
+
+Built (P7n5):
+
+- **LFOs on by the matrix**: `lfo_on` (LFO1, LFO2) and the new `lx_on` (LFO3) are `row_uses`; an LFO that is off
+  reads 0 and its CHAOS attractor isn't stepped. An LFO's own page keeps it running while open (`app_frame`), so its
+  picture moves; with no row it is still heard nowhere. (The saving is small: a row that reads an LFO still moves what it
+  moves; the window rows were N.6's cost.)
+- **Row 1 VEL -> AMP +50 %** in every FRACTAL sound drawn (the factory set, ENV + GLO, RANDOMIZE, the screensaver):
+  ENV1 -> AMP would not answer velocity (ENV1 is the same at every velocity), so the row reads VEL, as the request
+  means. The DRUMS have their own VELO. Saved presets keep their rows until drawn again (ENV + GLO).
+- **Stranger with the number** (`pre_randomize`'s weird, 0..100 = preset 1..32): after row 1 and the 1-2 curated
+  rows, `round(7 q^2)` rows more (q = weird / 100: none up to preset 8, 2 at 16, 4 at 24, 7 at 32) from random
+  sources (ENV1-3, LFO1-3, RAND, KEY, VEL, ARP, SEQ1) to random destinations (pitch, filter, AMP, PAN, WARP, the
+  delay, the LFOs' rates, the oscillators' levels and windows; the drums: their tracks and the bus), depths 10-40 %
+  up to 25-100 %; a pitch row a third as deep. Past preset 16 the oscillators heard more and more often RING, PM or
+  FEED. LFO3's SHAPE and RATE and ENV3's times are drawn. RANDOMIZE draws as strangely as its preset's place.
+- **The screensaver**: row 1 VEL -> AMP, then 9-14 rows (the drums 6-10) from random sources to random destinations,
+  45-100 % deep; LFO1-3 at 180 s .. 2.4 s a cycle; ENV2 and ENV3 slow (attacks and releases long).
+

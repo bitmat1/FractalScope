@@ -5,11 +5,11 @@ frames 25
 frames 10
 # LFO1: its window, then its settings (K3 DEPTH and K4 DEST until the matrix)
 press LFO
-expect page 26
+expect page 27
 frames 10
 shot lfo_window
 press LFO
-expect page 27
+expect page 28
 enc K3 20
 enc K4 -1 slow
 frames 5

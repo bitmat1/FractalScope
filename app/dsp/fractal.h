@@ -47,7 +47,7 @@ enum { FR_FOLD, FR_CLIP, FR_WRAP, FR_NEDGE };
 typedef struct {                       /* v2's window (docs/PLAN-V2.md section 6.11): 20 bytes, stored in presets */
     uint32_t x;                        /* window centre: Q32 of the period (1-D); of 4.0 on the real axis (2-D) */
     float y;                           /* 1-D: window heights from the mean; 2-D: the scanline's imaginary part */
-    int16_t zoom;                      /* 0 .. fr_zoom_max(func): window width = 2^(-zoom/16) */
+    int16_t zoom;                      /* fr_zoom_min(func) .. fr_zoom_max(func): window width = 2^(-zoom/16) */
     uint16_t morph;                    /* 0..1000: the function's own shape parameter */
     uint16_t morph2;                   /* 0..1000: its second (section 6.6) */
     uint16_t rsv2;
@@ -116,6 +116,10 @@ float fr_drive(const fr_view_t *v);
 const char *fr_morph_name(int func, int second);   /* MORPH's (second: MORPH2's) name for the function, 0: the usual */
 uint32_t fr_noise_segs(const fr_view_t *v);        /* NOISE: random values a period (0: not NOISE) */
 int fr_zoom_max(int func);
+/* (Appendix N.5) the least ZOOM: a basic shape's window may hold up to 8 cycles (-3 octaves; the app keeps the
+ * oscillators' at 0), the others 0 */
+int fr_zoom_min(int func);
+#define FR_ZOOM_LO (-3 * FR_ZOOM_PER_OCT)
 void fr_defaults(fr_view_t *v, int func);      /* the function's starting window (edge and detail kept) */
 void fr_prep(fr_ctx_t *c, const fr_view_t *v);
 float fr_raw(const fr_ctx_t *c, float u);       /* the function at window position u in [-0.5, 0.5) */

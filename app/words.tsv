@@ -31,8 +31,11 @@ FX2	effect two
 FX3	effect three
 ENV1	envelope one
 ENV2	envelope two
+ENV3	envelope three
 LFO1	L F O one
 LFO2	L F O two
+LFO3	L F O three
+S&H	sample and hold
 OSC1	oscillator one
 OSC2	oscillator two
 OSC3	oscillator three

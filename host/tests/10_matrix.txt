@@ -11,7 +11,7 @@ press HOME
 press HOME
 press HOME
 press EDIT
-expect page 30
+expect page 32
 expect mrow 0
 expect rows 0
 # no rows: a steady pitch
@@ -24,7 +24,7 @@ recstop 0.01
 # the destinations: 118, PITCH first, the rows' depths last
 expect n_dst 118
 # row 1: LFO1 -> PITCH +10 % (2.4 semitones)
-enc K2 3
+enc K2 7
 expect row_src 3
 enc K3 -200
 expect row_dst 49
@@ -45,7 +45,7 @@ recstop 0.01
 # row 2: VEL -> row 1's depth, -13 %: 0.10 - 100/127 x 0.13 = 0, so no vibrato while a note sounds
 enc K1 1
 expect mrow 1
-enc K2 8
+enc K2 1
 expect row_src 8
 enc K3 200
 expect dst_index 117
@@ -66,10 +66,10 @@ recstop 0.01
 frames 60
 expect rdepth_0 10
 # OFF rows do nothing: row 2 off, row 1 off
-enc K2 -8
+enc K2 -1
 expect row_src 0
 enc K1 -1
-enc K2 -3
+enc K2 -7
 expect row_src 0
 expect rows 0
 rec mtx_off
@@ -88,7 +88,7 @@ press HOME
 press HOME
 press HOME
 press EDIT
-enc K2 2
+enc K2 5
 enc K3 87 slow
 expect dst_index 87
 expect row_dst 4
@@ -113,7 +113,7 @@ press HOME
 press HOME
 press EDIT
 enc K1 1
-enc K2 8
+enc K2 1
 enc K3 -200
 frames 10
 enc K3 90 slow
@@ -131,7 +131,7 @@ expect ftype 0
 # the slots share: Appendix G; each fade a little longer than the time between them), no full builds
 enc K1 1
 expect mrow 2
-enc K2 3
+enc K2 7
 enc K3 -200
 frames 10
 enc K3 4 slow

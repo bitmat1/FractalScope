@@ -90,6 +90,8 @@ int fr_zoom_max(int func)
     return (int)OCT[func < FR_NFUNC ? func : 0] * FR_ZOOM_PER_OCT;
 }
 
+int fr_zoom_min(int func) { return func >= FR_SINE && func <= FR_NOISE ? FR_ZOOM_LO : 0; }
+
 static int clampi_s(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 /* ETCHSKETCH: the points in the window's first 16 bytes, two to a byte */
 static uint8_t *sk_bytes(fr_view_t *v) { return (uint8_t *)v; }
@@ -233,8 +235,8 @@ void fr_prep(fr_ctx_t *c, const fr_view_t *v)
             c->ramp[n] = (float)(2 * fr_sk_get(&c->v, n) - (FR_SK_LV - 1)) * (1.0f / (float)(FR_SK_LV - 1));
         return;
     }
-    if (c->v.zoom < 0)
-        c->v.zoom = 0;
+    if (c->v.zoom < fr_zoom_min(c->v.func))
+        c->v.zoom = (int16_t)fr_zoom_min(c->v.func);
     if (c->v.zoom > fr_zoom_max(c->v.func))
         c->v.zoom = (int16_t)fr_zoom_max(c->v.func);
     if (c->v.detail > FR_DETAIL_MAX)
@@ -559,7 +561,13 @@ float fr_raw(const fr_ctx_t *c, float u)
         float d = u * c->re_w;
         return value_at(c, c->re_c + d * c->tc, c->im + d * c->ts);
     }
-    xq = c->v.x + (uint32_t)(int32_t)(u * c->width * F_Q32);
+    if (c->width > 1.0f) {             /* (Appendix N.5) several cycles: only the phase within one matters */
+        float t = u * c->width;
+        t -= f_floor(t + 0.5f);
+        xq = c->v.x + (uint32_t)(int32_t)(t * F_Q32);
+    } else {
+        xq = c->v.x + (uint32_t)(int32_t)(u * c->width * F_Q32);
+    }
     switch (c->v.func) {
     case FR_WEIER:
         for (n = 0; n < c->oct; n++)

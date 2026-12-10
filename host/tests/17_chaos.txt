@@ -93,8 +93,8 @@ press HOME
 press HOME
 press HOME
 press EDIT
-expect page 30
-enc K2 3
+expect page 32
+enc K2 7
 expect row_src 3
 enc K3 -200
 expect dst_index 0

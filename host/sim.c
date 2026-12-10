@@ -7,10 +7,12 @@
  *
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | midi cc N V [CH] | midi pc N [CH] |
- *   midi clock N BPM | midi start | midi stop | midi cont | midi spp N | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | intro | midiclear | jack in|out | # comment
+ *   midi clock N BPM | midi start | midi stop | midi cont | midi spp N | blip NAME K | msdrift 0|1 | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
+ *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | v3store | intro | midiclear | jack in|out | # comment
  *
- * press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
+ * msdrift 1: plat_ms() moves on 1 ms at each call within a frame (time passing in a slow frame); 0: off.
+ * blip NAME K: NAME held for one read of the buttons only, the Kth from now (a press quicker than a frame), then a
+ * frame. press: down one frame, then up. long: down 36 frames (600 ms: past a 500 ms long press), then up.
  * enc NAME D: D detents read at once, in one frame. fast: one detent a frame (17 ms apart: an encoder spun quickly);
  * slow: one detent every 5 frames (83 ms apart: turned slowly).
  * expect: the app's checks (app_expect), and the harness's own: lit_NAME, dim_NAME, mid_NAME (a button's light; NAME as
@@ -21,7 +23,7 @@
  * messages out), midi_cc_last_N (CC N's last value out), midi_pc (the last Program Change out + 1; 0 none).
  * midi clock N BPM: N clock ticks at that tempo, stamped where they land (time passes between them: frames run). 
  * v1store: the settings object as v1 saved it (app_host_v1store). v4store: slot 2's first bank as Appendix F saved it
- * (app_host_v4store). */
+ * (app_host_v4store). v3store: slot 1's first bank as Appendix G .. M saved it, FRB3 (app_host_v3store). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,8 +51,17 @@ static uint32_t mo_on[128], mo_ons, mo_repeats;   /* MIDI out note-ons since mid
 static uint32_t mo_ch[16];               /* ... on each channel */
 static int mo_last = -1;
 
-uint32_t plat_ms(void) { return (uint32_t)(sim_samples * 1000u / 44100u); }
-uint32_t plat_buttons(void) { return sim_btn; }
+static uint32_t ms_drift, ms_calls;      /* msdrift: each plat_ms call in a frame 1 ms more than the last (a slow
+                                          * frame on the FM-1: time passes while the app works) */
+uint32_t plat_ms(void) { return (uint32_t)(sim_samples * 1000u / 44100u) + (ms_drift ? ms_calls++ : 0u); }
+static uint32_t blip_btn, blip_left;     /* blip: a button held for one read only, blip_left reads from now */
+uint32_t plat_buttons(void)
+{
+    uint32_t b = sim_btn;
+    if (blip_left && !--blip_left)       /* (a press shorter than the app's frame: between two of its reads) */
+        b |= blip_btn;
+    return b;
+}
 int32_t plat_enc(int role)
 {
     int32_t d = sim_enc[role];
@@ -341,6 +352,7 @@ static void frame(void)
 {
     sim_samples += 735;                  /* 60 frames a second */
     render_until(sim_samples);
+    ms_calls = 0;
     app_frame();
 }
 
@@ -500,6 +512,19 @@ int main(int argc, char **argv)
                 sim_keys |= 1u << k;
             }
             frame();
+        } else if (!strcmp(cmd, "msdrift")) {
+            ms_drift = (uint32_t)atoi(a);
+        } else if (!strcmp(cmd, "blip")) {
+            int i = lookup(BTN, NB, a);
+            if (i < 0 || atoi(b) < 1) {
+                printf("line %d: blip %s %s?\n", ln, a, b);
+                failures++;
+                continue;
+            }
+            blip_btn = 1u << i;
+            blip_left = (uint32_t)atoi(b);
+            frame();
+            frame();
         } else if (!strcmp(cmd, "press") || !strcmp(cmd, "long") || !strcmp(cmd, "hold") ||
                    !strcmp(cmd, "release")) {
             int i = lookup(BTN, NB, a);
@@ -643,6 +668,8 @@ int main(int argc, char **argv)
             app_host_v1store();
         } else if (!strcmp(cmd, "v4store")) {
             app_host_v4store();
+        } else if (!strcmp(cmd, "v3store")) {
+            app_host_v3store();
         } else if (!strcmp(cmd, "reboot")) {
             app_panic();
             memset(&fu, 0, sizeof fu);
