@@ -665,7 +665,11 @@ void pre_randomize(preset_t *p, uint32_t *rng, int sound, int weird)
     for (i = 0; i < NPARAM; i++)         /* registry order: each value with a random range */
         if (REG[i].scope == SC_PRESET && REG[i].rlo <= REG[i].rhi && !(sound && seq_part(i)) && pre_drawn(i, e))
             p->val[i] = (int16_t)par_random(i, rng);
-    if (!sound) {
+    if (!sound) {                        /* (Appendix R) the ARP's and SEQ's steps: 4, 8, 16 or 32, never between */
+        static const uint8_t ST_ARP[10] = {4, 4, 8, 8, 8, 16, 16, 16, 32, 32}, ST_SEQ[10] = {4, 8, 8, 16, 16, 16, 16,
+                                                                                         32, 32, 32};
+        p->val[P_ASTEPS] = ST_ARP[rng_range(rng, 0, 9)];
+        p->val[P_SSTEPS] = ST_SEQ[rng_range(rng, 0, 9)];
         p->val[P_ARP_ON] = rng_range(rng, 0, 99) < 25;
         p->val[P_SEQ_ON] = rng_range(rng, 0, 99) < 20;
     }

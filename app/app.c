@@ -420,10 +420,11 @@ static void pre_init_eng(preset_t *p, int e)   /* INIT for engine e */
     pre_seal(p);
 }
 
-/* The factory set (Appendix H): every preset of every slot drawn, from a seed (each remake a new one). Slots 1-3:
- * the FRACTAL engine's random draw, OSC1 a STRING in most of slot 2's and a CHAOS in most of slot 3's; DRUMS: the 16
- * kits' patterns (twice), each with its sounds drawn. Each a name of two words. */
-#define FAC_GEN 2                        /* banks_made: the factory set's generation (2: Appendix H's) */
+/* The factory set: slots 1-3 (Appendix R) 96 named sounds, each made by its recipe (factory.c); DRUMS (Appendix H):
+ * the 16 kits' patterns (twice), each with its sounds drawn, from a seed (each remake a new one). ENV + GLO, then
+ * PLAY (Appendix N.5) draws slots 1-3 at random instead: the FRACTAL engine's draw, OSC1 a STRING in most of slot 2's
+ * and a CHAOS in most of slot 3's, under the names they had */
+#define FAC_GEN 3                        /* banks_made: the factory set's generation (2: Appendix H's; 3: R's named) */
 static uint32_t fac_seed = 0x2F6B1D35u;  /* the set's draws (a new one each power-on and remake; the harness: this) */
 
 /* DRUMS' factory kits (presets 1..16; 17..32 INIT). Each track: its steps ('.' off, 'x' a hit, 'X' an accent), or
@@ -551,7 +552,11 @@ static void drm_factory(preset_t *p, int n)   /* DRUMS' preset n (0..31) as its 
     pre_seal(p);
 }
 
-static void slot_factory(preset_t *p, int g, int n)   /* slot g's preset n (0..31) in the factory set */
+static void fac_named(preset_t *p, int g, int n);   /* (factory.c) slot g's preset n as its recipe makes it */
+
+/* slot g's preset n (0..31) in the factory set: slots 1-3 (Appendix R) the named sounds (factory.c), or (drawn: ENV +
+ * GLO, then PLAY) a random draw */
+static void slot_factory(preset_t *p, int g, int n, int drawn)
 {
     uint32_t rng = f_hash(fac_seed ^ ((uint32_t)g * 0x9E3779B9u) ^ ((uint32_t)(n + 1) * 0x85EBCA6Bu));
     if (!rng)
@@ -574,6 +579,10 @@ static void slot_factory(preset_t *p, int g, int n)   /* slot g's preset n (0..3
             return;
         }
 #endif
+        if (!drawn) {                    /* (Appendix R) the named sound */
+            fac_named(p, g, n);
+            return;
+        }
         pre_randomize(p, &rng, 0, n % NPRESETS * 100 / (NPRESETS - 1));   /* (Appendix N.7: 1-8 plain .. 25-32 wild) */
         if (g == 1 && rng_range(&rng, 0, 99) < 60)
             pre_random_func(p, PW_OSC, FR_STRING, &rng);
@@ -683,7 +692,7 @@ static void slot_banks_make(int g, uint32_t mask, int keep_names)
 #endif
             for (i = 0; i < PRE_PER_BANK; i++) {
                 int n = b * PRE_PER_BANK + i;
-                slot_factory(&BK->p[i], g, n);
+                slot_factory(&BK->p[i], g, n, keep_names);
                 if (keep_names) {        /* (Appendix N.5) new sounds under the names they had */
                     char nm[PRE_NAME + 1];
                     __builtin_memcpy(nm, pre_names[g * NPRESETS + n], PRE_NAME);
@@ -841,6 +850,7 @@ static void rec_publish(const slot_t *sl)   /* the steps into the sequencer (sin
 static int iround(float x) { return (int)(x + (x < 0.0f ? -0.5f : 0.5f)); }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+#include "factory.c"                     /* (Appendix R) the named factory presets: needs clampi */
 
 /* DRUMS' pattern (section 8.6): 8 tracks x 32 steps of 2 bits (0 off, 1 hit, 2 accent), the 64 bytes of rec[] */
 static int drum_get(const slot_t *sl, int tr, int i)
@@ -5560,7 +5570,7 @@ static void draw_main_area(void)
         if (fu.remake) {                 /* SAVE held at power-on */
             text_centre(20, &FONT_M, "REMAKE PRESETS", C_HI);
             text_centre(52, &FONT_B, "ALL 32 OF EVERY SLOT", C_WHITE);
-            text_centre(74, &FONT_S, "NEW SOUNDS: SAVED ONES GO TOO", C_GRAY);
+            text_centre(74, &FONT_S, "THE FACTORY SET: SAVED ONES GO", C_GRAY);   /* (Appendix R) */
             text_centre(108, &FONT_B, "PRESS SAVE TO REMAKE", C_AMB);
             text_centre(130, &FONT_S, "ANY OTHER BUTTON: KEEP THEM", C_GRAY);
             break;
@@ -5937,7 +5947,7 @@ static void load_all(void)               /* the settings, the names and the slot
         for (b = 0; b < NBANKS; b++)     /* the missing banks' names now, as first_run_make will write them */
             if (bank_miss[s] >> b & 1u)
                 for (i = 0; i < PRE_PER_BANK; i++) {
-                    slot_factory(&pre_tmp, s, b * PRE_PER_BANK + i);
+                    slot_factory(&pre_tmp, s, b * PRE_PER_BANK + i, 0);
                     __builtin_memcpy(pre_names[s * NPRESETS + b * PRE_PER_BANK + i], pre_tmp.name, PRE_NAME);
                 }
     }
@@ -5946,7 +5956,7 @@ static void load_all(void)               /* the settings, the names and the slot
         if (s == 0 && migrated)
             continue;
         if (bank_miss[s] >> ((n - 1) / PRE_PER_BANK) & 1u) {   /* (its bank made later: the factory's now) */
-            slot_factory(&pre_tmp, s, n - 1);
+            slot_factory(&pre_tmp, s, n - 1, 0);
             pre_to_slot(&pre_tmp, &slot[s]);
             slot[s].preset = (uint8_t)n;
             slot[s].dirty = 0;
@@ -6014,8 +6024,8 @@ static void first_run_make(void)         /* the missing banks (Appendix F): abou
     settings_save();
 }
 
-/* SAVE held at power-on, then SAVE (Appendix H): every preset of every slot made again, a new random set (the
- * saved ones go too). The slots that weren't edited load their new sound */
+/* SAVE held at power-on, then SAVE (Appendix H): every preset of every slot made again (Appendix R: slots 1-3 the
+ * named sounds, the drums a new draw; the saved ones go too). The slots that weren't edited load their new sound */
 static void factory_remake(void)
 {
     int s;
@@ -6024,7 +6034,7 @@ static void factory_remake(void)
 #else
     fac_seed = f_hash(fac_seed);
 #endif
-    making_screen("NEW SOUNDS IN EVERY SLOT");
+    making_screen("THE FACTORY SET IN EVERY SLOT");
     for (s = 0; s < NSLOTS; s++)
         slot_banks_make(s, (1u << NBANKS) - 1u, 0);
     banks_made = FAC_GEN;
@@ -6965,8 +6975,29 @@ int app_expect(const char *what, int *got)
         *got = banks_made;
     else if (!strcmp(what, "name_init"))
         *got = name_is(ES->name, "INIT");
+    else if (!strcmp(what, "fac_bad")) {   /* (Appendix R) the recipes' tokens that don't read, all 96 made */
+        int g, n;
+        fac_bad = 0;
+        for (g = 0; g < 3; g++)
+            for (n = 0; n < NPRESETS; n++)
+                fac_named(&pre_tmp, g, n);
+        *got = fac_bad;
+    }
+    else if (!strcmp(what, "rnd_steps_bad")) {   /* (Appendix R) of 1000 random draws, ARP or SEQ STEPS not 4, 8,
+                                                     16 or 32 */
+        uint32_t r = 12345u;
+        int i, a, q;
+        *got = 0;
+        for (i = 0; i < 1000; i++) {
+            pre_init_eng(&pre_tmp, ENG_FRACTAL);
+            pre_randomize(&pre_tmp, &r, 0, i % 101);
+            a = pre_tmp.val[P_ASTEPS];
+            q = pre_tmp.val[P_SSTEPS];
+            *got += !(a == 4 || a == 8 || a == 16 || a == 32) || !(q == 4 || q == 8 || q == 16 || q == 32);
+        }
+    }
     else if (!strcmp(what, "name_fac1")) {   /* the name is slot 1's first factory preset's */
-        slot_factory(&pre_tmp, 0, 0);
+        slot_factory(&pre_tmp, 0, 0, 0);
         *got = name_is(ES->name, pre_tmp.name);
     }
     else if (!strcmp(what, "name_len"))

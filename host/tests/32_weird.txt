@@ -26,7 +26,8 @@ enc K2 -9 slow
 expect row_src 0
 frames 2
 expect lfo_on_2 0
-# preset 1: row 1 VEL -> AMP 50 %, plain (2-3 rows) (the first turn: UNSAVED, TURN AGAIN)
+# preset 1 (Appendix R: GRAND PIANO, a named sound): row 1 VEL -> AMP 50 %, then its recipe's 3 rows (the first
+# turn: UNSAVED, TURN AGAIN)
 enc PRESET -1
 frames 2
 enc PRESET -16
@@ -35,14 +36,15 @@ expect preset 1
 expect rsrc_0 8
 expect rdst_0 50
 expect rdep_0 50
-atmost rows 3
-# preset 32: the strangest (8-10 rows)
+expect rows 4
+expect fac_bad 0
+# preset 32 (SITAR): VEL -> AMP alone; RANDOMIZE there draws the strangest (8-10 rows: the preset's place)
 enc PRESET -1
 frames 25
 expect preset 32
 expect rsrc_0 8
 expect rdst_0 50
-atleast rows 8
+expect rows 1
 shot weird_32
 # RANDOMIZE there: as strange
 press SEL

@@ -1,15 +1,14 @@
 # Appendix G (docs/PLAN-V2.md): CHAOS, one of every oscillator's functions: a Rossler attractor's orbit as the
 # waveform, a turn a period, its step trimmed to the note (EDIT2 K1 CHAOS, K2 SHAPE, K3 EDGE; EDIT1 K2 SEED, K3 DRIVE,
-# K4 TEXTURE), here in slot 3, whose factory sounds lead with it. Recordings for host/chaos_check.py: the pitch at
-# low CHAOS, a period doubling an octave down, LFO1 sweeping CHAOS (never silent, never NaN), every corner of CHAOS,
-# SHAPE and TEXTURE sounding.
+# K4 TEXTURE), here in slot 3 (Appendix R: in some of its named sounds). Recordings for host/chaos_check.py: the
+# pitch at low CHAOS, a period doubling an octave down, LFO1 sweeping CHAOS (never silent, never NaN), every corner of
+# CHAOS, SHAPE and TEXTURE sounding.
 frames 10
 enc ALGO 2
 expect slot 2
 expect engine 0
 expect n_pre 32
-# its factory set, drawn (most of slot 3's sounds lead with CHAOS: Appendix H), made because the store had no bank
-# (objects 18..25)
+# its factory set (Appendix R: the named sounds), made because the store had no bank (objects 18..25)
 expect preset 1
 expect saves_18 1
 expect saves_25 1

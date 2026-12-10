@@ -55,8 +55,9 @@ const param_t REG[NPARAM] = {
     R(P_ADIV, "RATE", "ARP", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
     R(P_AOCT, "OCTAVES", "ARP", 1, 4, 2, NR, 1, F_NUM, MOD_NONE, SC_PRESET, 0),   /* v2 phase 5: unused (TRIGGER) */
     R(P_AGATE, "GATE", "ARP", 5, 100, 60, 20, 90, 4, F_PCT, MOD_S, SC_PRESET, 0),
-    R(P_ASTEPS, "STEPS", "ARP", 2, SYN_MAX_STEPS, 8, 4, 16, 4, F_NUM, MOD_S, SC_PRESET, 0),
-    R(P_SSTEPS, "STEPS", "SEQ", 2, SYN_MAX_STEPS, 16, 8, 16, 4, F_NUM, MOD_S, SC_PRESET, 0),
+    /* (Appendix R) the steps drawn by pre_randomize: 4, 8, 16 or 32 */
+    R(P_ASTEPS, "STEPS", "ARP", 2, SYN_MAX_STEPS, 8, NR, 4, F_NUM, MOD_S, SC_PRESET, 0),
+    R(P_SSTEPS, "STEPS", "SEQ", 2, SYN_MAX_STEPS, 16, NR, 4, F_NUM, MOD_S, SC_PRESET, 0),
     R(P_SDIV, "RATE", "SEQ", 2, SYN_NDIV - 1, 8, 4, 9, 1, F_DIV, MOD_S, SC_PRESET, 0),
     R(P_SRANGE, "RANGE", "SEQ", 1, 4, 2, 1, 3, 1, F_OCT, MOD_S, SC_PRESET, 0),
     R(P_SDENS, "DENSITY", "SEQ", 0, 100, 75, 40, 100, 4, F_PCT, MOD_S, SC_PRESET, 0),

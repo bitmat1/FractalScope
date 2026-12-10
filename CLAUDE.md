@@ -91,7 +91,10 @@ onto a fractal function is the oscillator's waveform. It is an app for
   and the SEQ page's knobs K1 FUNCTION, K2 ZOOM, K3 X, K4 Y. **Appendix Q (P7q)** (the owner: "That all seems to work now"): the bulk paced to
   fm1-base's 384-byte SysEx ring, GLO5 PROGRAM **128** (n: slot n / 32, preset n % 32 + 1; `PC_128`, the old ON) or
   SLOT, sent when PRESET picks; **GLO held + PLAY** all four sequences; SysEx TRANSPORT, NOTE, RANDOMIZE; the editor's
-  keybed, transport and preset list. The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
+  keybed, transport and preset list. **Appendix R (P7r)**, waiting for the owner's report: slots 1-3's factory
+  presets are **96 named sounds** (`app/factory.c`: recipes of KEY=VALUE changes from INIT read by `fac_named`; slot 1
+  traditional, slot 2 classic synth, slot 3 weird with many rows), `FAC_GEN 3` (an update remakes every bank once),
+  ENV + GLO then PLAY still draws random sounds; drawn ARP/SEQ STEPS are 4, 8, 16 or 32 only. The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
   with `fz_v4` to fit. The registry is full (326), with 8 bytes a bank spare. Memory: ~8.3 KB of pool (the build
   wants 8 KB spare), ~3.2 KB of RAM and ~11 KB of RAMTEXT
   left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
@@ -110,7 +113,8 @@ onto a fractal function is the oscillator's waveform. It is an app for
 | Path | What |
 | --- | --- |
 | `app/params.[ch]` | The parameter registry: every control value by stable ID (never renumber), its range, format, random range, modulation class and scope. Included by `app.c`. |
-| `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the factory names and the random draw (first run and RANDOMIZE). Included by `app.c`. |
+| `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the random draw and its names (RANDOMIZE, ENV + GLO then PLAY). Included by `app.c`. |
+| `app/factory.c` | (Appendix R) Slots 1-3's 96 named factory sounds, each a recipe of KEY=VALUE changes from INIT (the keys are listed at its top), read by `fac_named`. Included by `app.c`. |
 | `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
 | `app/dsp/fractal.[ch]` | The 17 functions (8 fractals, 6 shapes, ETCHSKETCH, the STRING and CHAOS pictures) and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
 | `app/dsp/synth.[ch]` | Voices with four oscillators (int16 tables, int16 string lines, the Rössler attractor; MIX/RING/PM/FEED) and the drums, mip-mapped tables (crossfaded on a swap), three ADSRs, SVF filter types, three LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, DIST, COMP, chorus, int16 delay, the SPEAKER mode. Runs in the audio interrupt; its inner loops are `PLAT_RAM_CODE` (called through `PLAT_FAR`; every helper they use always inline, or the link fails). |
