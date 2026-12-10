@@ -11,7 +11,7 @@ press HOME
 press HOME
 press HOME
 press EDIT
-expect page 32
+expect page 33
 expect mrow 0
 expect rows 0
 # no rows: a steady pitch
@@ -21,8 +21,8 @@ frames 120
 key 4 up
 frames 20
 recstop 0.01
-# the destinations: 118, PITCH first, the rows' depths last
-expect n_dst 118
+# the destinations: 128, PITCH first, the rows' depths last
+expect n_dst 128
 # row 1: LFO1 -> PITCH +10 % (2.4 semitones)
 enc K2 7
 expect row_src 3
@@ -48,7 +48,7 @@ expect mrow 1
 enc K2 1
 expect row_src 8
 enc K3 200
-expect dst_index 117
+expect dst_index 127
 frames 10
 enc K3 -7 slow
 expect row_dst 110
@@ -89,8 +89,8 @@ press HOME
 press HOME
 press EDIT
 enc K2 5
-enc K3 87 slow
-expect dst_index 87
+enc K3 97 slow
+expect dst_index 97
 expect row_dst 4
 enc K4 40 slow
 expect row_depth 50
@@ -116,7 +116,7 @@ enc K1 1
 enc K2 1
 enc K3 -200
 frames 10
-enc K3 90 slow
+enc K3 100 slow
 expect row_dst 92
 enc K4 100 fast
 expect row_depth 100

@@ -14,7 +14,10 @@
 #define PRE_NAME 18                      /* room for a name in the stored preset (padded with 0) */
 #define PRE_NAME_MAX 16                  /* a name's characters at most: uppercase A-Z 0-9 space - ! ? . ' & + */
 #define PRE_MAGIC 0x31505246u            /* "FRP1" (little-endian, as stored) */
-#define PRE_VERSION 10u                  /* 10 (Appendix N, FRB4): room for 326 values (ENV3 in v1's IDs 6, 12, 13,
+#define PRE_VERSION 11u                  /* 11 (Appendix O): as 10, LFO3 a window, kept in val[] at its IDs (312-316,
+                                            321-324: pre_view_put), its PHASE at 325; a version-10 preset's LFO3
+                                            SHAPE becomes its FUNCTION (pre_v10).
+                                            10 (Appendix N, FRB4): room for 326 values (ENV3 in v1's IDs 6, 12, 13,
                                             16, ENV4, LFO3, LFO4 after), 16 matrix rows of 3 bytes (pre_prow_t). An
                                             FRB3 bank's presets (versions 5-9) are converted as they load
                                             (pre_from_frb3, pre_n_ids).
@@ -34,7 +37,7 @@
 #define PRE_MAXVALS 326                  /* registry values a preset has room for (NPARAM <= this; 312 before
                                             Appendix N) */
 #define PRE_VIEW_B 20                    /* bytes kept for each window (phase 3's fr_view_t is 20 bytes) */
-#define PRE_NVIEW 8                      /* windows in view[]: PW_* order */
+#define PRE_NVIEW 8                      /* windows in view[]: PW_* order (PW_LFO3, the ninth, in val[]) */
 #define PRE_ROWS 16                      /* matrix rows (8 before Appendix N) */
 #define PRE_STEPS 32                     /* recorded steps */
 #define PRE_PER_BANK 4
@@ -87,7 +90,7 @@ void pre_view_put(preset_t *p, int pw, const fr_view_t *w);
 void pre_init(preset_t *p);              /* INIT: the registry's defaults, the default windows, no rows */
 /* a version-4 preset (PRE4_SIZE bytes, as stored) into p, its layers made oscillators; 0: not one (bad CRC) */
 int pre_from_v4(const uint8_t *b, preset_t *p);
-/* (Appendix N) an FRB3 preset (versions 5-9, PRE3_SIZE bytes as stored) into p, made version 10; 0: not one */
+/* (Appendix N) an FRB3 preset (versions 5-9, PRE3_SIZE bytes as stored) into p, made version 11; 0: not one */
 int pre_from_frb3(const uint8_t *b, preset_t *p);
 void pre_row_get(const preset_t *p, int i, pre_row_t *r);   /* row i unpacked */
 void pre_row_put(preset_t *p, int i, const pre_row_t *r);   /* row i packed */
@@ -95,10 +98,11 @@ void pre_name(preset_t *p, const char *n);   /* (cut to PRE_NAME_MAX) */
 void pre_name_fix(char *n);              /* a stored name: an old factory name longer than 16 renamed, then cut */
 void pre_seal(preset_t *p);              /* magic, version, count and CRC, before it is stored */
 int pre_ok(const preset_t *p);           /* 1: a preset this firmware can read */
-int pre_v5(preset_t *p);                 /* a version-5 preset made version 10 in place (1), or not one (0) */
-int pre_v6(preset_t *p);                 /* a version-6 preset made version 10 in place (1), or not one (0) */
-int pre_v7(preset_t *p);                 /* a version-7 preset made version 10 in place (1), or not one (0) */
-int pre_v8(preset_t *p);                 /* a version-8 preset made version 10 in place (1), or not one (0) */
+int pre_v5(preset_t *p);                 /* a version-5 preset made version 11 in place (1), or not one (0) */
+int pre_v6(preset_t *p);                 /* a version-6 preset made version 11 in place (1), or not one (0) */
+int pre_v7(preset_t *p);                 /* a version-7 preset made version 11 in place (1), or not one (0) */
+int pre_v8(preset_t *p);                 /* a version-8 preset made version 11 in place (1), or not one (0) */
+int pre_v10(preset_t *p);                /* (Appendix O) a version-10 preset made version 11 in place (1), or not one */
 #define DF_OLD_GROOVE 1                  /* a DRUMS track's FUNCTION before Appendix K: GROOVE (the SEQ window's) */
 #define DF_OLD_EUCLID 2
 void pre_drums_k(preset_t *p);           /* a DRUMS preset's tracks from before Appendix K, in place (not sealed) */

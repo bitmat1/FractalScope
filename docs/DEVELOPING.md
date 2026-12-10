@@ -46,7 +46,8 @@ the flash store and the audio DMA; the app fills in a small contract (`app_init`
 | `app/dsp/fmath.h` | Float maths without libm: sin, exp2, log2, pow, tan, soft clip, hash |
 | `app/fm1.toml` | fm1-base's build settings (name, package identity, `o2 = ["dsp/*.c"]`: the DSP at -O2 outside the unity build) |
 | `app/words.tsv` | Words for fm1-base's screen reader: on-screen text, then what to say |
-| `host/` | The host harness: `sim.c` stubs the platform, draws the screen and runs scripts in `host/tests/`; the `*_check.py` scripts measure the recordings |
+| `host/` | The host harness: `sim.c` stubs the platform, draws the screen and runs scripts in `host/tests/`; the `*_check.py` scripts measure the recordings; `sysex_check.js` checks the web editor's codec against the firmware's dumps |
+| `web/editor/` | The web editor and librarian (Appendix P): `fractal.js` the SysEx protocol and the stored preset, `editor.js` the page, `fractal_data.js` the firmware's tables, written by the harness (`build/host/sim host/web_data.txt web/editor`) |
 
 **Two threads of work.** The **audio interrupt** (`app_render` → `synth_render`) renders 256 frames at 44.1 kHz
 (5.8 ms) in chunks of 32. The **main loop** (`app_frame`, about 60 times a second) handles input, drawing and the
@@ -115,7 +116,7 @@ read `glob[]` (a global); add a host test; add any new on-screen words to `words
 
 **A new page.** Add a `PG_*` value to the enum (the pages are numbered by position, so every test's `expect page N`
 after it moves: update them), its `PG[]` entry, its button group's count in `GROUP[]`, a draw function in
-`draw_main_area()`, and its place in the README's page list. The ring is currently 38 pages.
+`draw_main_area()`, and its place in the README's page list. The ring is currently 39 pages.
 
 **A new oscillator function.** Functions are stored in presets by their number in the `FR_*` enum, so inserting
 one renumbers every function after it in every saved preset. Either add it at the end (before `FR_NFUNC`; it is then
@@ -148,6 +149,12 @@ build/param_table > docs/PARAMS.md     # then put the heading back
   (on the FM-1 every preset is drawn at random).
 - Keep `audio_check.py` passing: pitch within 10 cents, off-harmonic energy below −30 dB.
 - After changing a screen, look at the screenshots in `build/host/` and copy the README's into `docs/img/`.
+- **The web editor's tables are made from the firmware's**: after changing the registry, a page, a value's format,
+  a function or the preset layout, run `build/host/sim host/web_data.txt web/editor` and commit
+  `web/editor/fractal_data.js`; `run.sh` fails while it is out of date. `host/sysex_check.js` (node) checks the
+  editor's codec against 34_sysex's dumps. SysEx commands live in `app_sysex` (`app.c`); the editor's copy of the
+  protocol in `web/editor/fractal.js`: change both. The app's SysEx statics are `frx_*`, since the unity build puts
+  fm1-base's USB code (`sx_*`) beside them.
 - **The host's timing means nothing for the FM-1.** Measure CPU on the device with GLO3's meter (AUDIO LOAD, PEAK,
   XRUNS, SHED).
 

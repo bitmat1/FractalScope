@@ -7,7 +7,7 @@ _Static_assert(sizeof(preset_t) == 956u, "the stored preset's layout (FRB4)");
 _Static_assert(NMS <= 32, "a stored row keeps its source in 5 bits");
 _Static_assert(sizeof(bank_t) <= 3840u, "a bank fits a store object (PLAT_STORE_MAX)");
 _Static_assert(NPARAM <= PRE_MAXVALS, "a preset has room for every registry value");
-_Static_assert(PRE_NVIEW == NPW, "a preset has room for every window");
+_Static_assert(PRE_NVIEW + 1 == NPW, "a preset has room for every window (LFO3's in val[]: pre_view_put)");
 _Static_assert(sizeof(fr_view_t) == PRE_VIEW_B, "a window fills its place in the preset");
 
 /* the 32 factory names (section 5.3), in order */
@@ -53,8 +53,9 @@ static const uint8_t PRE_SCALES[] = {1, 2, 3, 10, 11, 5, 8};
 
 void pre_view_default(fr_view_t *w, int pw)
 {
-    static const uint8_t FUNC[NPW] = {FR_WEIER, FR_TAKAGI, FR_TAKAGI, FR_FBM, FR_WEIER, FR_SAW, FR_SINE, FR_SQUARE};
-    int osc = pw == PW_OSC || pw >= PW_OSC2;
+    static const uint8_t FUNC[NPW] = {FR_WEIER, FR_TAKAGI, FR_TAKAGI, FR_FBM, FR_WEIER, FR_SAW, FR_SINE, FR_SQUARE,
+                                      FR_SINE};
+    int osc = pw == PW_OSC || (pw >= PW_OSC2 && pw <= PW_OSC4);
     __builtin_memset(w, 0, sizeof *w);
     w->edge = FR_FOLD;
     w->detail = osc ? FR_DETAIL_DEFAULT : 40;   /* smoother windows for the slow parts */
@@ -80,8 +81,38 @@ void pre_view_v1(const uint8_t *b, fr_view_t *w)
     w->morph2 = (uint16_t)fr_morph2_default(w->func);
 }
 
+/* (Appendix O) LFO3's window, kept in val[] at its own 8 IDs and P_W5_X (SC_VIEW: they hold nothing else), each
+ * value 2 bytes of the window: bytes 0-13 (x, y, zoom, morph, morph2), then 16-19 (func, edge, detail, rsv); rsv2
+ * (14-15) is always 0 */
+static const uint16_t W5_ID[9] = {P_W5_0, P_W5_0 + 1, P_W5_0 + 2, P_W5_0 + 3, P_W5_0 + 4, P_W5_5, P_W5_5 + 1,
+                                  P_W5_5 + 2, P_W5_X};
+static void w5_get(const preset_t *p, fr_view_t *w)
+{
+    uint8_t b[PRE_VIEW_B];
+    int i;
+    __builtin_memset(b, 0, sizeof b);
+    for (i = 0; i < 9; i++)
+        __builtin_memcpy(b + (i < 7 ? 2 * i : 2 * i + 2), &p->val[W5_ID[i]], 2);
+    __builtin_memcpy(w, b, sizeof *w);
+}
+static void w5_put(preset_t *p, const fr_view_t *w)
+{
+    uint8_t b[PRE_VIEW_B];
+    int i;
+    __builtin_memcpy(b, w, sizeof *w);
+    for (i = 0; i < 9; i++)
+        __builtin_memcpy(&p->val[W5_ID[i]], b + (i < 7 ? 2 * i : 2 * i + 2), 2);
+}
+
 void pre_view_get(const preset_t *p, int pw, fr_view_t *w)
 {
+    if (pw == PW_LFO3) {
+        if (p->version < 11u)            /* (before Appendix O: pre_v10 made it as the preset converted) */
+            pre_view_default(w, pw);
+        else
+            w5_get(p, w);
+        return;
+    }
     if (pw >= PW_OSC2 && p->version < 5u) {   /* (v1's sound, upgraded: INIT's) */
         pre_view_default(w, pw);
         return;
@@ -160,17 +191,25 @@ void pre_row_put(preset_t *p, int i, const pre_row_t *r)
 static void row_clear(preset_t *p, int i) { p->mtx[i].b[0] = p->mtx[i].b[1] = p->mtx[i].b[2] = 0; }
 static int row_dst_of(const preset_t *p, int i) { return p->mtx[i].b[1] | (p->mtx[i].b[0] >> 5) << 8; }
 
-/* (Appendix N, version 10) the values an older preset hasn't: ENV3 (in v1's IDs), ENV4, LFO3, LFO4 at defaults */
+/* (Appendix N, version 10) the values an older preset hasn't: ENV3 (in v1's IDs), and LFO3 (Appendix O: its window
+ * and SETTINGS) at defaults */
 static void pre_n_ids(preset_t *p)
 {
     int i;
+    fr_view_t w;
     v1_ids_reset(p->val);
-    for (i = P_E4A; i < NPARAM; i++)
+    for (i = P_W5_0; i < NPARAM; i++)
         p->val[i] = REG[i].def;
+    pre_view_default(&w, PW_LFO3);
+    w5_put(p, &w);
 }
 
 void pre_view_put(preset_t *p, int pw, const fr_view_t *w)
 {
+    if (pw == PW_LFO3) {
+        w5_put(p, w);
+        return;
+    }
     __builtin_memset(p->view[pw], 0, PRE_VIEW_B);
     __builtin_memcpy(p->view[pw], w, sizeof *w);
 }
@@ -398,6 +437,27 @@ int pre_v8(preset_t *p)
     return 1;
 }
 
+/* (Appendix O) a version-10 preset made version 11 in place: LFO3's SHAPE becomes its window's FUNCTION (S&H a
+ * STAIRS, RAMP a SAW turned over), RATE, SYNC and RETRIG kept, PHASE 0; ENV4's and LFO4's values (gone since N.6)
+ * make room for its window */
+int pre_v10(preset_t *p)
+{
+    static const uint8_t F[LS_N] = {FR_SINE, FR_TRI, FR_SAW, FR_SAW, FR_SQUARE, FR_STAIRS, FR_CHAOS};
+    int sh;
+    fr_view_t w;
+    if (p->magic != PRE_MAGIC || p->version != 10u || p->nvals < 1u || p->nvals > PRE_MAXVALS || p->crc != pre_crc(p))
+        return 0;
+    sh = p->val[P_OLD_L3SHAPE];
+    pre_view_default(&w, PW_LFO3);
+    fr_defaults(&w, F[sh >= 0 && sh < LS_N ? sh : LS_SINE]);
+    if (sh == LS_RAMP)
+        w.y = 0.0f, w.x += 0x80000000u;  /* (half a turn on: a SAW falls where it rose) */
+    p->val[P_L3PHASE] = REG[P_L3PHASE].def;
+    w5_put(p, &w);
+    pre_seal(p);
+    return 1;
+}
+
 /* FRB3 (Appendix G .. M): magic 0, version 4, nvals 6, name 8, val[312] 26, view[8][20] 650, mtx[8] (4 bytes each)
  * 810, rec 842, crc 908 */
 int pre_from_frb3(const uint8_t *b, preset_t *p)
@@ -458,7 +518,7 @@ static void random_view(fr_view_t *w, int pw, uint32_t *rng)
         func = rng_range(rng, 0, FR_NOISE + 2);   /* (the last two: STRING, CHAOS) */
         func = func == FR_NOISE ? FR_SINE : func > FR_NOISE ? func + 1 : func;
     }
-    else if (pw == PW_LFO1 || pw == PW_LFO2)
+    else if (pw == PW_LFO1 || pw == PW_LFO2 || pw == PW_LFO3)
         func = LFO_F[rng_range(rng, 0, (int)sizeof LFO_F - 1)];
     else
         func = rng_range(rng, 0, FR_FBM);
@@ -495,7 +555,8 @@ static void random_view_f(fr_view_t *w, int pw, int func, uint32_t *rng)   /* wi
         w->x = rng_next(rng);
         w->y = (float)rng_range(rng, -64, 64) * (1.0f / 128.0f);
     }
-    w->detail = (uint8_t)(pw == PW_OSC || pw >= PW_OSC2 ? rng_range(rng, 40, 80) : rng_range(rng, 20, 60));
+    w->detail = (uint8_t)(pw == PW_OSC || (pw >= PW_OSC2 && pw <= PW_OSC4) ? rng_range(rng, 40, 80)
+                                                                          : rng_range(rng, 20, 60));
     w->morph = (uint16_t)rng_range(rng, 0, FR_MORPH_MAX);
     w->morph2 = (uint16_t)(fr_is2d(func) ? rng_range(rng, 300, 700) : rng_range(rng, 0, FR_MORPH_MAX));
     if (fr_is_basic(func)) {             /* a shape: where it starts, a little folding at most */
@@ -567,11 +628,11 @@ void pre_wild_rows(preset_t *p, uint32_t *rng, int from, int n, int lo, int hi, 
                                   MS_RAND, MS_KEY, MS_VEL, MS_ARP, MS_SEQ1};
     static const uint8_t DSRC[] = {MS_LFO1, MS_LFO2, MS_LFO3, MS_RAND, MS_VEL};   /* (DRUMS: no envelopes, no ARP) */
     static const int16_t DST[] = {P_PITCH, P_CUT, P_CUT, P_RES, P_AMP, P_PAN, P_WARP, P_DTIME, P_DFB, P_DMIX, P_LRATE,
-                                  P_L2RATE, P_OMIX, P_OLEV3, P_OPIT3, P_WIN(PW_OSC, WF_ZOOM), P_WIN(PW_OSC, WF_X),
+                                  P_L2RATE, P_L3RATE, P_OMIX, P_OLEV3, P_OPIT3, P_WIN(PW_OSC, WF_ZOOM), P_WIN(PW_OSC, WF_X),
                                   P_WIN(PW_OSC, WF_Y), P_WIN(PW_OSC, WF_MORPH), P_WIN(PW_OSC, WF_MORPH2),
                                   P_WIN(PW_OSC, WF_DETAIL), P_WIN(PW_OSC2, WF_X), P_WIN(PW_OSC2, WF_MORPH),
                                   P_WIN(PW_OSC2, WF_ZOOM), P_WIN(PW_OSC3, WF_Y), P_WIN(PW_OSC3, WF_MORPH)};
-    static const int16_t DDST[] = {P_CUT, P_RES, P_DTIME, P_DFB, P_PAN, P_LRATE, P_L2RATE};
+    static const int16_t DDST[] = {P_CUT, P_RES, P_DTIME, P_DFB, P_PAN, P_LRATE, P_L2RATE, P_L3RATE};
     int i;
     for (i = from; i < from + n && i < PRE_ROWS; i++) {
         int src, dst = -1, d, tries = 0;
@@ -655,9 +716,8 @@ void pre_randomize(preset_t *p, uint32_t *rng, int sound, int weird)
     }
     for (i = 0; i < PRE_ROWS; i++)       /* 1-2 rows from the curated list, none twice */
         row_clear(p, i);
-    {                                    /* (Appendix N.7) LFO3 and ENV3: drawn (heard only when a row reads them) */
-        p->val[P_L3SHAPE] = (int16_t)rng_range(rng, 0, LS_N - 1);
-        p->val[P_L3RATE] = (int16_t)rng_range(rng, 50, 140);   /* (32 s .. 3 Hz) */
+    {                                    /* (Appendix N.7) ENV3: drawn (heard only when a row reads it; Appendix O:
+                                            LFO3's window and RATE are drawn as LFO1's and LFO2's) */
         /* (ENV3's ATTACK, ID 6: its own random range, drawn above) */
         p->val[P_E3D] = (int16_t)rng_range(rng, 40, 120);
         p->val[P_E3S] = (int16_t)rng_range(rng, 0, 100);

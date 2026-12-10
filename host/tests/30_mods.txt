@@ -1,5 +1,6 @@
-# Appendix N (docs/PLAN-V2.md N.3, option A): ENV3 (in v1's retired IDs 6, 12, 13, 16) and LFO3 (basic shapes; N.6:
-# ENV4 and LFO4 gone, their IDs OLD), 16 matrix rows on one page that scrolls, presets of 956 bytes (FRB4) and FRB3 banks converted.
+# Appendix N (docs/PLAN-V2.md N.3, option A): ENV3 (in v1's retired IDs 6, 12, 13, 16) and LFO3 (N.6: ENV4 and LFO4
+# gone; Appendix O: LFO3 a window as LFO1 and LFO2, in their IDs), 16 matrix rows on one page that scrolls, presets of
+# 956 bytes (FRB4) and FRB3 banks converted.
 enc PRESET -16
 frames 25
 frames 5
@@ -9,7 +10,7 @@ expect p6 24
 expect p12 85
 expect p13 60
 expect p16 82
-expect p316 0
+expect vfunc_8 8
 expect p317 121
 expect ex_on_0 0
 # ENV: three pages now
@@ -25,26 +26,29 @@ frames 4
 shot env3_page
 press ENV
 expect page 24
-# LFO: five (Appendix N.6: LFO4 gone); LFO3 SQUARE at 0.98 Hz, restarted by each note
+# LFO: six pages (Appendix O: LFO3 and LFO3 SETTINGS); LFO3 SQUARE (K1: FUNCTION, as the oscillators') at 0.98 Hz,
+# restarted by each note
 press LFO
 press LFO
 press LFO
 press LFO
 press LFO
 expect page 31
-enc K1 4 slow
-expect p316 4
-enc K2 -1 slow
-expect p317 120
-enc K4 1 slow
-expect p320 1
+enc K1 3 slow
+expect vfunc_8 11
 frames 4
 shot lfo3_page
+press LFO
+expect page 32
+enc K1 -1 slow
+expect p317 120
+enc K3 1 slow
+expect p320 1
 press LFO
 expect page 27
 # the matrix: 16 rows, 8 shown; row 12 LFO3 -> PITCH, row 13 ENV3 -> CUTOFF
 press EDIT
-expect page 32
+expect page 33
 expect mtop 0
 enc K1 11 slow
 expect mrow 11
@@ -71,14 +75,15 @@ expect mtop 8
 enc K1 -15 slow
 frames 2
 expect mtop 0
-# LFO3: +100 just after the note (its phase restarted), -100 a little past half a cycle on
+# LFO3 (its window's SQUARE: low, then high): -100 just after the note (its phase restarted), +100 a little past half
+# a cycle on
 key 5 down 100
 frames 6
-expect srcv_13 100
+expect srcv_13 -100
 # ENV3 (ATTACK 9 ms): 0.1 s on still above SUSTAIN (falling from its peak), then at SUSTAIN 60 % while held, then gone after the release
 atleast srcv_15 64
 frames 30
-expect srcv_13 -100
+expect srcv_13 100
 frames 30
 atleast srcv_15 57
 atmost srcv_15 63
@@ -92,7 +97,7 @@ expect store_6 3832
 reboot
 frames 5
 expect p6 34
-expect p316 4
+expect vfunc_8 11
 expect p320 1
 expect rsrc_11 13
 expect rdst_11 49
@@ -114,7 +119,7 @@ expect p11 121
 expect p6 24
 expect p12 85
 expect p230 25
-expect p316 0
+expect vfunc_8 8
 expect rsrc_0 3
 expect rdst_0 4
 expect rdep_0 40

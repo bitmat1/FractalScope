@@ -26,6 +26,11 @@ int plat_midi_in(uint32_t *pkt, int *port);
 void plat_midi_send(uint32_t pkt, uint32_t to);
 int plat_store_load(uint32_t obj, void *dst, uint32_t max);
 int plat_store_save(uint32_t obj, const void *src, uint32_t len);
+/* (Appendix P) SysEx to the computer over USB (the harness keeps each frame; sysex_log writes them to a file) */
+int plat_sysex_send(const uint8_t *frame, uint32_t n);   /* 0 = sent; -1 = no computer */
+uint32_t plat_sysex_room(void);
+uint32_t plat_sysex_queued(void);        /* the bytes the ring takes now (0: no computer) */
+uint32_t plat_usb_session(void);       /* 0: no computer; else a number for this connection */
 void plat_leds(uint32_t buttons, uint32_t keys);
 void plat_glow(int on);
 /* lights: bright and dim buttons and keys (glow 0 dim off, 1 low, 2 high); bit NB = PLAY's green LED */

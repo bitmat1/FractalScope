@@ -68,11 +68,11 @@ expect sk_4 2
 # an LFO's FUNCTION skips STRING (Appendix J: CHAOS is the last, run as an attractor): TAKAGI back two is CHAOS,
 # back three ETCHSKETCH
 press LFO
-enc K4 -2
+enc K1 -2
 frames 5
 expect vfunc_1 16
 frames 10
-enc K4 -1 slow
+enc K1 -1 slow
 frames 5
 expect vfunc_1 14
 # an Appendix F bank in slot 2: its preset 1's layers become oscillators (OSC1 30 % and OSC2 20 % from FRACTAL 50 %

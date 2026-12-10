@@ -155,7 +155,7 @@ press SEQ
 expect page 7
 frames 5
 shot seq_record
-enc K4 1
+enc K1 1
 expect p131 0
 expect rec_ties 3
 frames 10
@@ -165,7 +165,7 @@ frames 150
 press PLAY
 atleast seq_held10 4
 atmost seq_held10 6
-enc K4 -1
+enc K1 -1
 expect p131 1
 expect rec_0 60
 press PLAY

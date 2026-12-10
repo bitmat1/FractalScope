@@ -1,0 +1,134 @@
+# SPDX-License-Identifier: MPL-2.0
+# (Appendix Q) GLO held + PLAY: every slot's sequence from step 1 together, again with all four playing: all stop;
+# PROGRAM 128 (a Program Change n: slot n / 32's preset n % 32 + 1, the edited slot) and SLOT, both ways; the web
+# editor's TRANSPORT and NOTE (KEY LOCK as the keys)
+frames 30
+expect slot 0
+hold GLO
+frames 2
+press PLAY
+frames 2
+release GLO
+frames 5
+expect seq_0 1
+expect seq_1 1
+expect seq_2 1
+expect seq_3 1
+expect page 0
+hold GLO
+frames 2
+press PLAY
+frames 2
+release GLO
+frames 5
+expect seq_0 0
+expect seq_1 0
+expect seq_2 0
+expect seq_3 0
+expect page 0
+# PLAY alone: the edited slot's
+press PLAY
+frames 3
+expect seq_0 1
+expect seq_1 0
+press PLAY
+frames 3
+expect seq_0 0
+# PROGRAM 128 (the default): Program Change 37 is slot 2's preset 6, and slot 2 is edited
+midi pc 37 1
+frames 3
+expect slot 1
+expect preset 6
+expect dirty 0
+# a preset picked by PRESET on slot 2 (nothing edited: the first turn moves): Program Change 32 + 6 = 38 out
+midiclear
+enc PRESET 1
+frames 25
+expect preset 7
+expect midi_pc 39
+# Program Change 100 on a channel no slot has: slot 4's preset 5
+midi pc 100 16
+frames 3
+expect slot 3
+expect preset 5
+# PROGRAM SLOT (set from the editor): Program Change 3 on slot 2's channel (2) is its preset 4; slot 4 stays edited
+sysex F0 7D 46 52 30 7F 64 01 02 00 00 66 F7
+expect p228 2
+midi pc 3 2
+frames 3
+expect slot 3
+enc ALGO -2
+frames 3
+expect slot 1
+expect preset 4
+midiclear
+enc PRESET 1
+frames 25
+expect preset 5
+expect midi_pc 5
+sysex F0 7D 46 52 30 7F 64 01 01 00 00 65 F7
+expect p228 1
+enc ALGO -1
+frames 3
+expect slot 0
+# TRANSPORT: slot 4's sequence alone, then every slot's, then all stopped
+sysex F0 7D 46 52 36 03 01 04 F7
+frames 3
+expect seq_3 1
+expect seq_0 0
+sysex F0 7D 46 52 36 03 00 03 F7
+frames 3
+expect seq_3 0
+sysex F0 7D 46 52 36 00 02 02 F7
+frames 3
+expect seq_0 1
+expect seq_1 1
+expect seq_2 1
+expect seq_3 1
+sysex F0 7D 46 52 36 00 03 03 F7
+frames 3
+expect seq_0 0
+expect seq_3 0
+# a bad op: ACK 6
+sysex F0 7D 46 52 36 00 07 07 F7
+expect sx_err 6
+# NOTE: C4 on slot 1 sounds, then stops
+midiclear
+sysex F0 7D 46 52 37 00 3C 64 20 F7
+frames 5
+expect snotes_0 1
+expect midi_on_60 1
+sysex F0 7D 46 52 37 00 3C 00 3C F7
+frames 200
+expect snotes_0 0
+# KEY LOCK and SCALE on (C major): C#4 plays a note of the scale, and its off stops that one
+sysex F0 7D 46 52 30 00 1E 00 01 00 00 1F F7
+sysex F0 7D 46 52 30 00 2C 00 01 00 00 2D F7
+expect p30 1
+midiclear
+sysex F0 7D 46 52 37 00 3D 64 21 F7
+frames 5
+expect snotes_0 1
+expect midi_on_61 0
+expect midi_ons 1
+sysex F0 7D 46 52 37 00 3D 00 3D F7
+frames 200
+expect snotes_0 0
+# RANDOMIZE from the editor (the FM-1's own draw, as a long SEL), its undo within 3 s; an undo too late: ACK 6
+sysex F0 7D 46 52 30 00 01 00 7F 00 00 00 F7
+expect p1 127
+sysex F0 7D 46 52 38 00 00 00 F7
+expect sx_err 0
+expect undo 1
+expect random_ok 1
+expect dirty 1
+sysex F0 7D 46 52 38 00 01 01 F7
+expect sx_err 0
+expect undo 0
+expect p1 127
+sysex F0 7D 46 52 38 00 01 01 F7
+expect sx_err 6
+# on another slot: it becomes the edited one, as the FM-1 shows the draw
+sysex F0 7D 46 52 38 02 00 02 F7
+expect slot 2
+expect undo 1

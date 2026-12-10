@@ -46,4 +46,17 @@ if python3 -c 'import numpy' 2>/dev/null; then
     echo "== reverb_check"
     python3 "$HERE/reverb_check.py" "$OUT/28_reverb" || status=1
 fi
+# (Appendix P) the web editor's tables, made again from the firmware's: web/editor/fractal_data.js must be the same;
+# and the editor's SysEx codec against the firmware's own dumps (34_sysex; needs node)
+echo "== web_data"
+mkdir -p "$OUT/web_data"
+if ! "$OUT/sim" "$HERE/web_data.txt" "$OUT/web_data" >/dev/null ||
+   ! cmp -s "$OUT/web_data/fractal_data.js" "$ROOT/web/editor/fractal_data.js"; then
+    echo "FAIL web/editor/fractal_data.js is out of date: build/host/sim host/web_data.txt web/editor"
+    status=1
+fi
+if command -v node >/dev/null 2>&1; then
+    echo "== sysex_check"
+    node "$HERE/sysex_check.js" "$OUT/34_sysex" || status=1
+fi
 exit $status

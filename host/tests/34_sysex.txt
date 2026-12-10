@@ -1,0 +1,141 @@
+# Appendix P: presets to and from a computer as SysEx (F0 7D 46 52 cmd body sum F7)
+frames 30
+# HELLO: INFO back
+sysex_log info.syx
+sysex F0 7D 46 52 01 00 F7
+expect sx_frames 1
+# a bad sum: ACK with status 1 (FRAME)
+sysex F0 7D 46 52 01 05 F7
+expect sx_err 1
+# LOAD slot 1's preset 17 (INIT): ACK 0
+sysex F0 7D 46 52 40 00 11 11 F7
+expect sx_err 0
+expect preset 17
+expect p46 80
+expect dirty 0
+# the working copy out (GET 0 0): two DUMP frames
+sysex_log work.syx
+sysex F0 7D 46 52 10 00 00 00 F7
+expect sx_frames 5
+sysex_log off
+# a knob changes LEVEL (HOME1); the dump sent back puts the sound back, unsaved
+expect page 0
+enc K1 -20 slow
+expect p46 60
+sysex_file work.syx
+expect sx_taken 1
+expect sx_err 0
+expect p46 80
+expect dirty 1
+expect preset 17
+# SET: slot 1's LEVEL 55 (as a knob: unsaved); a global (TEMPO 133); an ID that isn't one (ACK 6)
+sysex F0 7D 46 52 30 00 2E 00 37 00 00 65 F7
+expect p46 55
+sysex F0 7D 46 52 30 7F 1D 00 05 01 00 22 F7
+expect p29 133
+sysex F0 7D 46 52 30 00 10 03 01 00 00 14 F7
+expect sx_err 6
+# NAME, ROW (row 3: LFO1 -> CUTOFF +40 %; a source that isn't one: ACK 6), VIEW (OSC1 a TRIANGLE; LFO1 a STRING: no), FUNC,
+# STEPS (step 1 C4)
+sysex F0 7D 46 52 33 00 53 59 53 45 58 20 54 45 53 54 20 20 20 20 20 20 3C F7
+expect sxname_0 83
+sysex F0 7D 46 52 32 00 02 03 04 00 0C 01 16 F7
+expect sxrow_0_2 3140
+sysex F0 7D 46 52 32 00 02 1E 04 00 0C 01 31 F7
+expect sx_err 6
+expect sxrow_0_2 3140
+sysex F0 7D 46 52 31 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 09 00 3C 00 45 F7
+expect sxfunc_0_0 9
+sysex F0 7D 46 52 31 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 0F 00 3C 00 4C F7
+expect sx_err 6
+# FUNC (as K1 turns it): LFO1 a SAW with its defaults; LFO1 a STRING: no; then back to WEIERSTRASS
+sysex F0 7D 46 52 35 00 01 0A 0B F7
+expect sxfunc_0_1 10
+sysex F0 7D 46 52 35 00 01 0F 10 F7
+expect sx_err 6
+expect sxfunc_0_1 10
+sysex F0 7D 46 52 35 00 01 00 01 F7
+expect sxfunc_0_1 0
+sysex F0 7D 46 52 34 00 00 3C 64 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 20 F7
+expect rec_0 60
+frames 20
+shot sysex_edited
+# STORE it as preset 20; GET 20 into a file; INIT stored over 20; the file sent back: 20 is the edited sound again
+sysex F0 7D 46 52 41 00 14 14 F7
+expect sx_err 0
+expect pname_20 83
+expect dirty 0
+expect preset 20
+sysex_log p20.syx
+sysex F0 7D 46 52 10 00 14 14 F7
+sysex_log off
+sysex F0 7D 46 52 40 00 11 11 F7
+sysex F0 7D 46 52 41 00 14 14 F7
+expect pname_20 73
+sysex_file p20.syx
+expect sx_taken 2
+expect pname_20 83
+expect preset 20
+expect p46 80
+sysex F0 7D 46 52 40 00 14 14 F7
+expect p46 55
+expect sxname_0 83
+expect sxfunc_0_0 9
+expect rec_0 60
+expect p29 133
+# NAMES and GLOBALS: one frame each
+sysex_log names.syx
+sysex F0 7D 46 52 13 00 00 F7
+sysex F0 7D 46 52 12 00 F7
+sysex_log off
+# BULK every slot: 128 presets, 256 frames, then END, at the ring's pace (one a screen frame: the ring holds
+# 384 bytes, a frame is 558; Appendix Q)
+sysex_log all.syx
+sysex F0 7D 46 52 11 7F 7F F7
+expect sx_tx 1
+frames 250
+expect sx_tx 1
+frames 10
+expect sx_tx 0
+expect sx_count 128
+sysex_log off
+# the SAVE page: past preset 32, SYSEX: the sound (two frames), the slot (32 presets), all (128)
+press SAVE
+expect page 3
+enc K1 13
+expect sv_slot 33
+frames 2
+shot save_sysex
+sysex_log sound.syx
+press SAVE
+expect sx_tx 0
+sysex_log off
+enc K1 1
+expect sv_slot 34
+press SAVE
+expect sx_tx 1
+frames 3
+shot save_sysex_sending
+frames 65
+expect sx_tx 0
+expect sx_count 32
+enc K1 1
+expect sv_slot 35
+enc K1 1
+expect sv_slot 1
+# no computer: nothing goes, and SAVE says so
+enc K1 -1
+usb off
+press SAVE
+expect sx_tx 0
+usb on
+# DRUMS: its working copy out and back
+enc ALGO 3
+frames 25
+expect engine 3
+sysex_log drums.syx
+sysex F0 7D 46 52 10 03 00 03 F7
+sysex_log off
+sysex_file drums.syx
+expect sx_err 0
+expect sx_taken 3

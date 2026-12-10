@@ -12,7 +12,8 @@ key 4 down 100
 frames 40
 expect scope_trig 1
 frames 2
-atmost scope_diff 15
+# (the movement since the last redraw: 2-16 tenths of a row from frame to frame; free running it is hundreds)
+atmost scope_diff 20
 atleast scope_pk 5
 shot home_scope
 key 4 up

@@ -9,7 +9,7 @@ press GLO
 press GLO
 press GLO
 press GLO
-expect page 36
+expect page 37
 expect p309 1
 expect p310 2
 expect p311 3
@@ -104,13 +104,13 @@ shot sketch_random
 press LFO
 expect page 27
 expect lfofunc 1
-enc K4 -2 slow
+enc K1 -2 slow
 expect lfofunc 16
 frames 40
 expect lfocha 1
 frames 200
 shot lfo_chaos
-enc K4 1 slow
+enc K1 1 slow
 expect lfofunc 0
 frames 40
 expect lfocha 0

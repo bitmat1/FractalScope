@@ -32,10 +32,10 @@ typedef int16_t syn_tab_t;
 #define SYN_MIP_SIZE 1018              /* the levels (1016 values), then the fundamental's cos and sin parts */
 #define SYN_MIP_TAG SYN_MIP_SIZE       /* then the tag: uint16, turns x 65536 */
 #define SYN_MIP_ALLOC (SYN_MIP_SIZE + 2)   /* a table buffer's values (even: 4-byte aligned buffers) */
-#define SYN_LFO_N 256
-/* (Appendix N.6) the simple LFOs (LFO3) and the extra envelopes (ENV3): one each (N.4 had two: LFO4, ENV4 gone, the
- * CPU meter past 100 %) */
-#define SYN_LX 1
+#define SYN_LFO_N 256                  /* an LFO's table: int16, x SYN_LQ (Appendix O: floats before) */
+#define SYN_LQ 32767.0f
+#define SYN_NLFO 3                     /* (Appendix O) LFO1 .. LFO3, each a window (LFO3 had basic shapes alone) */
+/* (Appendix N.6) the extra envelopes (ENV3): one (N.4 had two: ENV4 gone, the CPU meter past 100 %) */
 #define SYN_EX 1
 #define SYN_CHUNK 32                   /* control rate: modulation, clock and envelopes' coefficients */
 #define SYN_MAX_STEPS 32
@@ -61,7 +61,8 @@ enum { XT_FUZZ, XT_FOLD, XT_CRUSH, XT_N };   /* DIST's TYPE (Appendix H) */
  * its inverse on R (a speaker wired across L and R hears L - R) */
 enum { SPK_STEREO, SPK_MONO, SPK_MONO_INV, SPK_N };
 enum { RT_FREE, RT_NOTE, RT_FIRST };
-/* LFO3's and LFO4's SHAPE (Appendix N): stored, never renumber */
+/* LFO3's and LFO4's SHAPE (Appendix N): stored, never renumber (Appendix O: an older preset's LFO3 SHAPE, read
+ * once as it is converted to LFO3's window) */
 enum { LS_SINE, LS_TRI, LS_SAW, LS_RAMP, LS_SQUARE, LS_SH, LS_CHAOS, LS_N };
 /* an oscillator's MODE (Appendix G): MIX into the voice, or act on the oscillator before it (OSC n on OSC n-1, its
  * LEVEL the depth): RING it, bend its phase (PM), or FEED into it (a table: its frequency; STRING: into the loop;
@@ -98,6 +99,7 @@ enum { MD_NONE,
        MD_LEVEL = MD_S0, MD_PAN, MD_DRIVE, MD_DTIME, MD_DFB, MD_DMIX, MD_CRATE, MD_CDEPTH, MD_CMIX,
        MD_L1RATE, MD_L2RATE, MD_L1PH, MD_L2PH, MD_AGATE, MD_SGATE,
        MD_RVSEND,                                                                /* (Appendix M.5) */
+       MD_L3RATE, MD_L3PH,                                                       /* (Appendix O) */
        MD_DTUNE0, MD_DDEC0 = MD_DTUNE0 + SYN_TRACKS, MD_DTONE0 = MD_DDEC0 + SYN_TRACKS,   /* DRUMS' tracks (S) */
        MD_DLEV0 = MD_DTONE0 + SYN_TRACKS, MD_DLAST = MD_DLEV0 + SYN_TRACKS - 1,
        MD_DEPTH0,                                                                /* a row's depth: + its row */
@@ -158,15 +160,15 @@ typedef struct {                       /* one slot's sound: written by the main 
     float dly_time, dly_fb, dly_mix;   /* seconds, 0..0.95, 0..1 */
     int32_t cho_type;
     float cho_rate, cho_depth, cho_mix;   /* Hz, 0..1, 0..1 */
-    float lfo_hz[2], lfo_phase[2];     /* free rate; the start phase (turns) */
-    int32_t lfo_sync[2], lfo_div[2], lfo_retrig[2], lfo_on[2];
-    int32_t lfo_cha[2];                /* (Appendix J) the LFO's window is CHAOS: a Lorenz attractor, not the table */
-    float lfo_rho[2], lfo_shape[2], lfo_seed[2];   /* its rho (25..55: MORPH), x to z (0..1: MORPH2), SEED (X) */
-    float lfo_drive[2];                /* DRIVE (Y): its gain, 1..5, clipped to -1..1 after */
-    /* (Appendix N) LFO3 and LFO4: basic shapes (params.h LS_*), no window; ENV3 and ENV4, per voice like ENV2 */
-    float lx_hz[SYN_LX];               /* free rate, Hz */
-    int32_t lx_shape[SYN_LX], lx_sync[SYN_LX], lx_div[SYN_LX], lx_retrig[SYN_LX];
-    int32_t lx_on[SYN_LX];             /* (Appendix N.7) a matrix row reads it (else off) */
+    /* LFO1 .. LFO3 (Appendix O: LFO3 a window too) */
+    float lfo_hz[SYN_NLFO], lfo_phase[SYN_NLFO];   /* free rate; the start phase (turns) */
+    int32_t lfo_sync[SYN_NLFO], lfo_div[SYN_NLFO], lfo_retrig[SYN_NLFO];
+    int32_t lfo_on[SYN_NLFO];          /* (Appendix N.7) a matrix row reads it (else off) */
+    int32_t lfo_cha[SYN_NLFO];         /* (Appendix J) the LFO's window is CHAOS: a Lorenz attractor, not the table */
+    float lfo_rho[SYN_NLFO], lfo_shape[SYN_NLFO], lfo_seed[SYN_NLFO];   /* its rho (25..55: MORPH), x to z (0..1:
+                                                                           MORPH2), SEED (X) */
+    float lfo_drive[SYN_NLFO];         /* DRIVE (Y): its gain, 1..5, clipped to -1..1 after */
+    /* (Appendix N) ENV3, per voice like ENV2 */
     float ex_atk[SYN_EX], ex_dec[SYN_EX], ex_sus[SYN_EX], ex_rel[SYN_EX];   /* seconds, seconds, 0..1, seconds */
     int32_t ex_on[SYN_EX];             /* a matrix row reads it (else not worked out: the CPU) */
     int32_t arp_mode, arp_div, arp_order, arp_steps;   /* arp_order: AM_* */
@@ -210,8 +212,7 @@ typedef struct {                       /* the generated parts' patterns (main lo
 
 typedef struct {                       /* one slot, render -> screen */
     int32_t arp_step, seq_step;        /* -1: not stepping */
-    float lfo_phase[2], lfo_val[2];
-    float lx_phase[SYN_LX], lx_val[SYN_LX];   /* (Appendix N) LFO3's */
+    float lfo_phase[SYN_NLFO], lfo_val[SYN_NLFO];
     int32_t seq_playing, arp_held, transpose;
     uint8_t held[SYN_HELD];            /* the ARP's pool, low to high (arp_held of them) */
     int32_t arp_note;                  /* the note the ARP played last (-1: none) */
@@ -223,6 +224,8 @@ typedef struct {                       /* one slot, render -> screen */
     float src[SYN_NSRC];               /* the matrix's sources now (per-voice ones: the newest voice) */
     float depth[SYN_ROWS];             /* each row's depth now (rows modulate rows) */
     float comp_gain;                   /* COMP's gain now (1: none; the FX5 page's meter) */
+    float out_pk;                      /* (Appendix O) the slot's output peak since the screen took it (after LEVEL
+                                          and PAN, about full scale at 1: GLO2's meters); the screen sets it to 0 */
 } syn_status_t;
 
 /* DRUMS: the pattern (main loop -> render; single bytes): 0 off, 1 a hit, 2 an accent */
@@ -285,7 +288,7 @@ void synth_shed(void);                                    /* the render ran late
 void syn_set_osc(int slot, int osc, const syn_tab_t *mip);   /* osc: 0 .. SYN_OSC - 1 */
 void syn_osc_settle(void);             /* before the audio starts (app_init) only: each published table playing */
 int syn_osc_uses(int slot, int osc, const syn_tab_t *mip);   /* 1: published, playing, or fading out */
-void syn_set_lfo(int slot, int which, const float *tab);  /* LFO1 (0) or LFO2 (1): SYN_LFO_N floats, or 0 */
+void syn_set_lfo(int slot, int which, const int16_t *tab);   /* LFO1 .. LFO3 (0..2): SYN_LFO_N values x SYN_LQ, or 0 */
 void syn_set_exc(int slot, const float *tab);  /* DRUMS' GROOVE (its FRACTAL track's tone): SYN_EXC_N floats, no DC,
                                                   or 0 */
 /* the mip-map: src (SYN_TABLE samples, any DC; used as scratch) into dst (SYN_MIP_ALLOC), the DC taken off */

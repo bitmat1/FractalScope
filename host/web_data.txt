@@ -1,0 +1,3 @@
+# (Appendix P) the web editor tables: build/host/sim host/web_data.txt web/editor
+frames 2
+webdata fractal_data.js
