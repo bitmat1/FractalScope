@@ -6268,10 +6268,52 @@ static void draw_sync(void)              /* (Appendix M) GLO5 SYNC: the clock's 
     cv_text(10, 142, &FONT_XS, "SEQ HERE OR ON GLO1: TAP THE TEMPO", C_HI);
 }
 
+/* the header's battery gauge (fm1-base's APP_BATTERY_RAW): a white outline the BPM's size, under it, filled green
+ * by the level, red when low. The reading is ADC counts, where plat_battery's bars start at 531 / 561 / 591; the gauge
+ * reads 501 as empty and 621 as full (an estimate: not measured against the cell's volts), and is red under 531 (no
+ * bars) until 535. Charging (plat_battery_charging 2): the fill steps from the level to full, twice a second */
+#define BAT_EMPTY 501
+#define BAT_FULL 621
+#define BAT_LOW 531
+#define BAT_GREEN RGB(60, 210, 90)
+#define BAT_RED RGB(240, 60, 50)
+static uint8_t bat_low;                  /* the gauge is red */
+static int32_t bat_w(void)               /* the outline's width: a three-digit BPM's ("120"), less its trailing pixel */
+{
+    return text_w(&FONT_XS, "120") - 1;
+}
+static int32_t bat_fill(uint32_t now)    /* the fill's pixels, of bat_w() - 4; -1: not read yet */
+{
+    int32_t raw = plat_battery_raw(), wi = bat_w() - 4, f;
+    if (raw <= 0)
+        return -1;
+    if (raw < BAT_LOW)
+        bat_low = 1;
+    else if (raw >= BAT_LOW + 4)
+        bat_low = 0;
+    f = ((raw - BAT_EMPTY) * wi + (BAT_FULL - BAT_EMPTY) / 2) / (BAT_FULL - BAT_EMPTY);   /* (rounded) */
+    f = f < 0 ? 0 : f > wi ? wi : f;
+    if (bat_low && f < 1)
+        f = 1;                           /* (the red always shows) */
+    if (plat_battery_charging() == 2)
+        f += (wi - f) * (int32_t)(now / 500u % 4u) / 3;
+    return f;
+}
+static void draw_battery(int32_t xr, uint32_t now)   /* xr: the BPM's right edge */
+{
+    int32_t w = bat_w(), x = xr - 1 - w, f = bat_fill(now);
+    cv_rect(x, 21, w, 1, C_WHITE);
+    cv_rect(x, 29, w, 1, C_WHITE);
+    cv_rect(x, 21, 1, 9, C_WHITE);
+    cv_rect(x + w - 1, 21, 1, 9, C_WHITE);
+    if (f > 0)
+        cv_rect(x + 2, 23, f, 5, bat_low ? BAT_RED : BAT_GREEN);
+}
+
 static void draw_top(void)
 {
     char t[48], u[16];
-    int32_t x, xr = 236, w;
+    int32_t x, xr = 236, w, xb;
     int v = page_view(fu.page), s, i;
     uint32_t now = plat_ms();
     cv_begin(240, TOP_H, C_BLACK);
@@ -6289,6 +6331,7 @@ static void draw_top(void)
     tempo_text(u);
     w = text_w(&FONT_XS, u);
     cv_text(xr - w, 6, &FONT_XS, u, C_WHITE);
+    xb = xr;
     xr -= w + 8;
     /* (Appendix S) the key, bold and white, while KEY LOCK is on; off: not shown (the drums have no scale) */
     if (eng(ed_slot) != ENG_DRUMS && pv(ES, P_KLOCK)) {
@@ -6354,9 +6397,10 @@ static void draw_top(void)
         }
         if (fu.page == PG_GLO2 || fu.page == PG_GLO3) {   /* the CPU meter, while GLO2 or GLO3 is open */
             cpu_text(t);
-            cv_text(236 - text_w(&FONT_XS, t), 22, &FONT_XS, t, C_AMB);
+            cv_text(xb - 1 - bat_w() - 6 - text_w(&FONT_XS, t), 22, &FONT_XS, t, C_AMB);   /* (left of the battery) */
         }
     }
+    draw_battery(xb, now);
     cv_rect(0, TOP_H - 1, 240, 1, C_LINE);
     cv_blit(0, 0);
 }
@@ -7767,6 +7811,18 @@ void app_frame(void)
             fu.redraw |= RD_FOOT;
         }
     }
+    {                                    /* the battery gauge: looked at four times a second, drawn when it changes */
+        static uint32_t bat_at;
+        static int32_t bat_was = -2;
+        if (now - bat_at >= 250u) {
+            int32_t k = bat_fill(now) * 2 + bat_low;
+            bat_at = now;
+            if (k != bat_was) {
+                bat_was = k;
+                fu.redraw |= RD_TOP;
+            }
+        }
+    }
     {                                    /* the CPU meter, twice a second */
         static uint32_t cpu_at;
         if ((fu.page == PG_GLO2 || fu.page == PG_GLO3) && now - cpu_at >= 500u) {
@@ -8037,6 +8093,10 @@ int app_expect(const char *what, int *got)
         else
             return 0;
     }
+    else if (!strcmp(what, "batfill"))   /* the battery gauge's fill in pixels (-1: not read yet) */
+        *got = bat_fill(plat_ms());
+    else if (!strcmp(what, "batlow"))    /* the gauge is red */
+        *got = bat_low;
     else if (!strcmp(what, "pending"))   /* PRESET turned, not loaded yet: the target (0: none) */
         *got = fu.pre_pending ? fu.pre_target : 0;
     else if (!strcmp(what, "migrated"))

@@ -104,7 +104,8 @@ onto a fractal function is the oscillator's waveform. It is an app for
   42: P01-P32 the presets' own sequences, S01-S16 16 more in store objects 34-35, `sq_rec_t`, `sq_read`/`sq_write`;
   a long SEQ loads one over the sound, SAVE stores into S places) and the song's **SEQ** column (K3: OWN, Pnn, Snn;
   `song_seq` in the settings) with **SAME** entries (the sound kept); a long SEQ on SEQ SONG turns the song on, a
-  long SEL copies an entry. Backup format 3 (2 still restores). The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
+  long SEL copies an entry. Backup format 3 (2 still restores). **Appendix U (P7u)**, waiting for the owner's report: a **battery gauge** under the
+  header's tempo on every page (`APP_BATTERY_RAW`, `draw_battery`, `bat_fill`: 501-621 counts, red under 531). The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
   with `fz_v4` to fit. The registry is full (326), with 8 bytes a bank spare. Memory: ~8.3 KB of pool (the build
   wants 8 KB spare), ~3 KB of RAM (worked out from the sizes after Appendices T and T.2; the owner's build gives the real number) and ~11 KB of RAMTEXT
   left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)

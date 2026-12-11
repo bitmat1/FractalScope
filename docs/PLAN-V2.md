@@ -1602,6 +1602,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   two new store objects), the song's SEQ column (OWN, Pnn, Snn) and SAME entries**: built 2026-12-11, host tests
   pass. The device build is the owner's (the session's network blocks the JieLi toolchain). Waiting for the owner's
   report. Test: 39_seqlib new; 38_song, 6_ring, 18_drums and every `expect page` past 9 (42 pages).
+- [ ] **P7u Appendix U: the header's battery gauge (APP_BATTERY_RAW)**: built 2026-12-11, host tests pass. The
+  device build is the owner's. Waiting for the owner's report. Test: 40_battery new; the README's screenshots
+  taken again (they show the gauge).
+
 
 ### Build log (fill in per phase)
 
@@ -2872,3 +2876,27 @@ Built (P7t2):
 - **Tests**: `39_seqlib` (SAVE into S01, P places refused, a long SEQ load and its undo, SAME + S01 in a song, OWN
   shown on P17, kept over a reboot, the drums' own places); `38_song` for the new knobs; `6_ring` and `18_drums`
   for the fourth SEQ page; every `expect page` past 9 moved on.
+
+## Appendix U: a battery gauge in the header (2026-12-11)
+
+The owner's build warned that fm1-base's `supply_t` (device/main_fm1.c) was unused: it is the supply's timer, used
+only for an app built with `APP_BATTERY_RAW`. The owner: "use that variable and show the battery reading as a small
+white rectangle on every page with the inside filled with green representing the battery level and changing to red
+when the battery is low. it should be the same size as the bpm displayed at the top right of every page and just
+below it on the right".
+
+Built (P7u):
+
+- `APP_BATTERY_RAW` in app.h builds fm1-base's `plat_battery_raw` (ADC channel 3's slow average, in counts; the
+  stock bars' thresholds 531 / 561 / 591) and `plat_battery_charging` (the chip's power registers, read twice a
+  second through `supply_t`: 0 on the cell, 1 5 V, 2 charging; fm1-base says these registers are not yet measured
+  on an FM-1). The warning goes.
+- `draw_top` draws `draw_battery` under the tempo: a white 1-pixel outline as wide as a three-digit BPM ("120",
+  14 px) and 9 px high (the digits' height), right-aligned with the BPM's digits (y 21-29). The fill is green, 2
+  px inside, `bat_fill`: 501 counts empty to 621 full (an estimate: the counts are not yet measured against the
+  cell's volts), rounded; red under 531 (plat_battery's no bars) until 535. Charging (2): the fill steps from the
+  level to full twice a second. Not read yet (0): the outline alone. GLO2/GLO3's CPU meter moves left of it.
+- `app_frame` looks at the gauge four times a second and redraws the header only when its fill or colour changes.
+- The host harness: `battery RAW [CHARGING]` sets the reading (620 and 0 by default); expect `batfill`, `batlow`.
+- **Memory**: a byte and a few words of RAM; no pool.
+- **Tests**: `40_battery` (full, half, low and its hysteresis, not read, charging, GLO3's meter beside it).

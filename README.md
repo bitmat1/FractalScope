@@ -89,7 +89,7 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > and Program Change were tried on the FM-1 and work; Appendix R's named factory presets and Appendix S (GLO6 SCOPE,
 > the drum sequence's random draw, the LFOs' longer SYNC RATEs, the key in the header) are the newest and have not
 > been tried on hardware yet. Appendix T's songs (SEQ SONG) were tried on the FM-1 and work; Appendix T.2's sequence library (SEQ LIBRARY, the
-> song's SEQ column) is the newest and untried on hardware. The history is in
+> song's SEQ column) is newer and untried on hardware, and the header's battery gauge is the newest of all. The history is in
 > [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from an earlier FRACTAL or FractalScope:** the first start of this one writes the new named factory set over every
@@ -150,8 +150,10 @@ in the middle. It stays until you press a button or a key, which starts the synt
 
 The header shows the edited slot and preset (`2·07 JULIA JAMS`, `*` while edited), the key in bold white while
 KEY LOCK is on (`C MAJOR`; nothing while it is off, and never on DRUMS) and the tempo, ▶ while the
-transport runs, and a dot per slot, lit in its colour while it sounds. Its second row names the page, or shows the
-value just turned, large.
+transport runs, and a dot per slot, lit in its colour while it sounds. Under the tempo, on every page, is the
+**battery**: a white outline filled green by the charge, red when it is low (an empty outline until the first
+reading; while the FM-1's own charger runs, the green steps up to full). Its second row names the page, or shows
+the value just turned, large.
 
 **K1–K4 always edit the four values in the footer.** A value that the matrix is moving shows where it is now beside
 where it is set. The encoders accelerate: turn slowly for the finest steps, spin for big moves.
