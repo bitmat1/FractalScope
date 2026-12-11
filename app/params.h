@@ -59,8 +59,9 @@ enum {                                   /* the registry IDs: never renumber */
     /* phase 7d: DRUMS (section 8.6): each kind a value per track, KICK .. FRACTAL (synth.h TR_*) */
     P_DTUNE0, P_DDEC0 = P_DTUNE0 + 8, P_DTONE0 = P_DDEC0 + 8,   /* EDIT1 KIT */
     P_DLEV0 = P_DTONE0 + 8, P_DPAN0 = P_DLEV0 + 8, P_DDRV0 = P_DPAN0 + 8,   /* EDIT2 MIX */
-    P_DFUNC0 = P_DDRV0 + 8, P_DDENS0 = P_DFUNC0 + 8, P_DROT0 = P_DDENS0 + 8,   /* the sequencer: FUNCTION, DENSITY,
-                                                                            ROTATE */
+    P_DFUNC0 = P_DDRV0 + 8, P_DDENS0 = P_DFUNC0 + 8, P_DROT0 = P_DDENS0 + 8,   /* the sequencer: FUNCTION, DENSITY
+                                                    (a fractal's ZOOM -48..100, EUCLID's HITS 0..100), ROTATE (0..31;
+                                                    Appendix V: a fractal's Y, -32..31 thirty-seconds of its height) */
     P_DLAST = P_DROT0 + 7,
     /* Appendix F: slots 1-3 one engine, FRACTAL with STRING and CHAOS as layers of every voice (EDIT6 LAYERS, EDIT7
      * TUNE). (Below 256: the matrix's destination list keeps IDs in a byte) */

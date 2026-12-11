@@ -1087,15 +1087,19 @@ static void drum_put(slot_t *sl, int tr, int i, int v)
 }
 
 static int drum_steps(const slot_t *sl) { return clampi(pd(sl, P_SSTEPS), 1, SYN_MAX_STEPS); }
-static int drum_at(const slot_t *sl, int tr, int i)   /* the stored step that plays at step i (ROTATE: later) */
+static int drum_at(const slot_t *sl, int tr, int i)   /* the stored step that plays at step i (ROTATE: later; a
+                                                         fractal's is its Y: Appendix V) */
 {
     int n = drum_steps(sl);
+    if (pv(sl, P_DFUNC0 + tr) >= DF_FRAC0)
+        return i % n;
     return ((i - pv(sl, P_DROT0 + tr)) % n + n) % n;
 }
 
 /* (Appendix K) each track's fractal (FUNCTION DF_FRAC0 + f) at its steps, x127 in window units: the function's own
- * window (fr_defaults) at the track's ZOOM (P_DDENS0: 16 a doubling), moved by its X (P_DX0: 128 a window's width).
- * Worked out again only when one of those or the steps change (dr_key). One DRUMS slot: one set */
+ * window (fr_defaults) at the track's ZOOM (P_DDENS0: 16 a doubling; Appendix V: a 1-D function's down to -48, 8
+ * cycles), moved by its X (P_DX0: 128 a window's width) and its Y (P_DROT0: 32 the window's height, up moves the curve
+ * down). Worked out again only when one of those or the steps change (dr_key). One DRUMS slot: one set */
 static int8_t dr_fv[SYN_TRACKS][SYN_MAX_STEPS];
 static uint32_t dr_key[SYN_TRACKS];      /* 1 + what dr_fv[tr] was worked out from (0: nothing yet) */
 static fr_ctx_t dr_ctx PLAT_POOL;
@@ -1103,7 +1107,9 @@ static fr_ctx_t dr_ctx PLAT_POOL;
 static void drum_frac(const slot_t *sl, int tr, int n)
 {
     int f = pv(sl, P_DFUNC0 + tr) - DF_FRAC0, z = pv(sl, P_DDENS0 + tr), x = pv(sl, P_DX0 + tr), j;
-    uint32_t key = 1u + ((uint32_t)f | (uint32_t)z << 5 | (uint32_t)x << 12 | (uint32_t)n << 19);
+    int y = pv(sl, P_DROT0 + tr);
+    uint32_t key = 1u + ((uint32_t)f | (uint32_t)(z + 48) << 4 | (uint32_t)x << 12 | (uint32_t)n << 19
+                         | (uint32_t)(y + 32) << 25);
     float raw[SYN_MAX_STEPS], wd;
     fr_view_t v;
     fr_norm_t nm;
@@ -1114,10 +1120,17 @@ static void drum_frac(const slot_t *sl, int tr, int n)
     fr_defaults(&v, f);
     if (z > fr_zoom_max(f))
         z = fr_zoom_max(f);
+    if (z < (fr_is2d(f) ? 0 : FR_ZOOM_LO))
+        z = fr_is2d(f) ? 0 : FR_ZOOM_LO;
     v.zoom = (int16_t)z;
     wd = f_exp2(-(float)z / (float)FR_ZOOM_PER_OCT);   /* the window's width, periods (1-D) or of 4.0 (2-D) */
-    v.x += (uint32_t)((float)x * (1.0f / 128.0f) * wd * 4294967040.0f);
+    v.x += (uint32_t)((float)x * (1.0f / 128.0f) * (wd < 1.0f ? wd : 1.0f) * 4294967040.0f);   /* (X: one period at
+                                                                                                    most) */
+    v.y += (float)y * (1.0f / 32.0f) * (fr_is2d(f) ? 2.0f * wd : 1.0f);   /* (2-D: the line through the plane moved
+                                                                             up to half the window's width) */
     fr_prep(&dr_ctx, &v);
+    if (z < 0)                           /* (a fractal stops at one period: its window spans several, as a shape's) */
+        dr_ctx.width = wd;
     for (j = 0; j < n; j++)
         raw[j] = fr_raw(&dr_ctx, ((float)j + 0.5f) / (float)n - 0.5f);
     nm = fr_measure(&dr_ctx, raw, (uint32_t)n);
@@ -1773,6 +1786,7 @@ enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its 
        C_SLEV0 = -26, C_SLEV3 = -29,     /* GLO2 SLOTS (Appendix H): slot 1's .. slot 4's LEVEL (its HOME's) */
        C_GSLOT = -30, C_COL1 = -31, C_COL2 = -32,     /* GLO3 (Appendix K): the slot coloured; its two colours */
        C_DK3 = -33, C_DK4 = -34,         /* DRUMS SEQ DRUM (Appendix K): ZOOM or HITS; X or ROTATE (page_ctl) */
+       C_DK5 = -47,                      /* (Appendix V) and a fractal's Y (its ROTATE's value) */
        C_SC0 = -35, C_SC3 = -38,         /* GLO6 SCOPE (Appendix S): sc_set[C_SC0 - c] */
        C_SG_ENT = -39, C_SG_PRE = -40, C_SG_BARS = -41, C_SG_SEQ = -42,   /* SEQ SONG (Appendix T; T.2: SEQ) */
        C_SL = -43, C_SL_DST = -44, C_SL_UNTIL = -45, C_SL_COPY = -46 };   /* SEQ LIBRARY (Appendix T.2; T.3: a copy's
@@ -1868,7 +1882,8 @@ static const page_t PG_DRM[7] = {
     {"EDIT3", "SHAPE", B_SEL, -1, {C_TRACK, P_DSWP0, P_DBEND0, P_DSNAP0}, {0}},   /* (Appendix F) */
     {"EDIT4", "COLOR", B_SEL, -1, {C_TRACK, P_DNOIS0, P_DATK0, P_DVEL0}, {0}},
     {"SEQ", "SEQUENCE", B_SEQ, V_SEQ, {P_SSTEPS, P_SDIV, P_SDENS, P_SWING}, {0}},   /* (Appendix K: the whole */
-    {"SEQ", "DRUM", B_SEQ, V_SEQ, {C_TRACK, P_DFUNC0, C_DK3, C_DK4}, {0}},          /* sequence; a drum's) */
+    {"SEQ", "DRUM", B_SEQ, V_SEQ, {P_DFUNC0, C_DK3, C_DK4, C_DK5}, {0}},            /* sequence; a drum's, the
+                                                                                       black keys pick it: V) */
     {"REC", "RECORD", B_REC, V_SEQ, {C_TRACK, C_RSTEP, C_DVAL, P_DROT0}, {0}},
 };
 static const page_t *pgp(int p);         /* page p as the edited slot's engine has it */
@@ -2077,18 +2092,38 @@ static void slot_palette(int s)          /* the screen in slot s's colours */
 }
 
 /* ------------------------------------------------------------- controls */
-/* knob i's control on the page now: DRUMS' SEQ DRUM's K3 and K4 follow the track's FUNCTION (Appendix K): a fractal's
- * ZOOM and X, EUCLID's HITS and ROTATE, RECORD's ROTATE alone */
+/* knob i's control on the page now: DRUMS' SEQ DRUM's K2-K4 follow the track's FUNCTION (Appendix K; V: K1 the
+ * FUNCTION): a fractal's ZOOM, X and Y, EUCLID's HITS and ROTATE, RECORD's ROTATE alone */
 static int page_ctl(int i)
 {
     int c = pgp(fu.page)->ctl[i];
-    if (c == C_DK3 || c == C_DK4) {
+    if (c == C_DK3 || c == C_DK4 || c == C_DK5) {
         int f = pv(ES, P_DFUNC0 + fu.dtrack);
         if (c == C_DK3)
             return f == DF_RECORD ? C_NONE : P_DDENS0;
-        return f >= DF_FRAC0 ? P_DX0 + fu.dtrack : P_DROT0;
+        if (c == C_DK4)
+            return f >= DF_FRAC0 ? P_DX0 + fu.dtrack : P_DROT0;
+        return f >= DF_FRAC0 ? P_DROT0 : C_NONE;
     }
     return c;
+}
+
+/* (Appendix V) a drum track's value v for id, kept to what its FUNCTION reads: EUCLID's HITS and a 2-D fractal's ZOOM
+ * from 0 (a 1-D function's from -48: 8 cycles), RECORD's and EUCLID's ROTATE from 0 (a fractal's Y from -32) */
+static int drum_lim(const slot_t *sl, int id, int v)
+{
+    int tr, f;
+    if (id >= P_DDENS0 && id < P_DDENS0 + SYN_TRACKS) {
+        tr = id - P_DDENS0;
+        f = pv(sl, P_DFUNC0 + tr);
+        if (f < DF_FRAC0 || fr_is2d(f - DF_FRAC0))
+            return v < 0 ? 0 : v;
+    } else if (id >= P_DROT0 && id < P_DROT0 + SYN_TRACKS) {
+        tr = id - P_DROT0;
+        if (pv(sl, P_DFUNC0 + tr) < DF_FRAC0)
+            return v < 0 ? 0 : v;
+    }
+    return v;
 }
 
 static int page_view(int p)              /* the window page p shows (-1: none) */
@@ -2263,6 +2298,8 @@ static const char *ctl_name(int i)
         int id = ctl_param(c);
         if (id >= P_DDENS0 && id < P_DDENS0 + SYN_TRACKS && pv(ES, P_DFUNC0 + id - P_DDENS0) == DF_EUCLID)
             return "HITS";               /* (Appendix K: a drum's K3 is EUCLID's HITS, a fractal's ZOOM) */
+        if (id >= P_DROT0 && id < P_DROT0 + SYN_TRACKS && pv(ES, P_DFUNC0 + id - P_DROT0) >= DF_FRAC0)
+            return "Y";                  /* (Appendix V: a fractal's ROTATE is its Y) */
         if (fu.page == PG_MIX1)          /* HOME2 LEVELS: the four oscillators' (Appendix K: no picture names them) */
             return i == 0 ? "OSC1" : i == 1 ? "OSC2" : i == 2 ? "OSC3" : "OSC4";
         return REG[id].name;
@@ -2830,6 +2867,8 @@ static void drum_take(int tr)
         return;
     for (i = 0; i < n; i++)
         drum_put(ES, tr, drum_at(ES, tr, i), syn_drum[tr][i]);
+    if (pv(ES, P_DFUNC0 + tr) >= DF_FRAC0)   /* (Appendix V: its Y is no rotation) */
+        pset(ES, P_DROT0 + tr, 0);
     pset(ES, P_DFUNC0 + tr, DF_RECORD);
     param_changed(P_DFUNC0 + tr);
 }
@@ -2980,9 +3019,17 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
             return;
     }
     if (c >= 0) {                        /* a parameter */
-        int id = ctl_param(c), x = par_step(id, pv(ES, id), d, mult);
+        int id = ctl_param(c), x = drum_lim(ES, id, par_step(id, pv(ES, id), d, mult));
         if (x != pv(ES, id)) {
+            if (id >= P_DFUNC0 && id < P_DFUNC0 + SYN_TRACKS
+                && (x >= DF_FRAC0) != (pv(ES, id) >= DF_FRAC0)) {   /* (Appendix V: ROTATE and a fractal's Y share
+                                                                       a value: from 0 again) */
+                pset(ES, P_DROT0 + id - P_DFUNC0, 0);
+            }
             pset(ES, id, x);
+            if (id >= P_DFUNC0 && id < P_DFUNC0 + SYN_TRACKS)   /* (and ZOOM or HITS as the new FUNCTION reads it) */
+                pset(ES, P_DDENS0 + id - P_DFUNC0, drum_lim(ES, P_DDENS0 + id - P_DFUNC0,
+                                                           pv(ES, P_DDENS0 + id - P_DFUNC0)));
             param_changed(id);
             cc_out_param(id, x);
         }
@@ -6647,6 +6694,9 @@ static void draw_grid(int rec)
             t_cat(t, " X ");
             t_int(u, pv(ES, P_DX0 + fu.dtrack));
             t_cat(t, u);
+            t_cat(t, " Y ");             /* (Appendix V) */
+            t_int(u, pv(ES, P_DROT0 + fu.dtrack));
+            t_cat(t, u);
         }
         cv_text(6, MAIN_H - 22, &FONT_XS, t, C_GRAY);
     }
@@ -8024,7 +8074,13 @@ int app_expect(const char *what, int *got)
         *got = ES->view[V_OSC].func;
     else if (!strcmp(what, "intro"))     /* the start's animation has the screen */
         *got = intro_on;
-    else if (!strcmp(what, "introhand")) /* ... and a knob has taken its zoom over (Appendix K) */
+    else if (!strncmp(what, "kctl_", 5)) {   /* (Appendix V) kctl_K: the value knob K+1 edits on the page now (its
+                                                registry ID; < 0 a control, -1 none), kctl_K = 1000 + ID when named Y */
+        int c = page_ctl(atoi(what + 5) & 3);
+        *got = c >= 0 ? ctl_param(c) : c;
+        if (c >= 0 && !strcmp(ctl_name(atoi(what + 5) & 3), "Y"))
+            *got += 1000;
+    } else if (!strcmp(what, "introhand")) /* ... and a knob has taken its zoom over (Appendix K) */
         *got = intro_on && intro_hand;
     else if (!strcmp(what, "introzoom")) /* ... the zoom, tenths of an octave */
         *got = (int)(intro_oct * 10.0f + 0.5f);

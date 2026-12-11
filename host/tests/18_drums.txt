@@ -279,11 +279,13 @@ enc K1 -8 slow
 expect p21 8
 press SEQ
 expect page 8
-enc K1 4
+key 13 down 100
+frames 2
+key 13 up
 expect dtrack 5
-enc K2 1
+enc K1 1
 expect dfunc_5 1
-enc K3 -12 slow
+enc K2 -12 slow
 atmost p215 40
 atleast p215 36
 expect dcount_5 3
@@ -294,7 +296,7 @@ expect drum_5_1 0
 frames 3
 shot drums_seq_set
 # a fractal of its own (WEIERSTRASS): above the sequence's DENSITY: none at 0, every step at 100, some between
-enc K2 1
+enc K1 1
 expect dfunc_5 2
 frames 3
 shot drums_seq_frac

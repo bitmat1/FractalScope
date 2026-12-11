@@ -1610,6 +1610,9 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   SOURCE opens on the slot's own preset's (OWN), SEQ SONG's header shows TOTAL - n BARS, and the named factory
   presets draw their sequences (`FAC_GEN` 4): the owner, after installing: "Installed and working". Test: 39_seqlib
   rewritten; 38_song.
+- [ ] **P7v Appendix V: DRUMS' SEQ DRUM page K1 FUNCTION, K2 ZOOM (out to 8 cycles), K3 X, K4 Y; the track by the
+  black keys alone**: built 2026-12-11, host tests pass. Waiting for the owner's report. Test: 41_drumseq new;
+  18_drums.
 
 
 ### Build log (fill in per phase)
@@ -2956,3 +2959,28 @@ the initial presets, so that they are not all the same on 1st boot".
   first start after this update remakes every bank once (saved presets too, as Appendix R's did); the songs, the
   library's S places and the settings are kept. 5_foundations and 8_presets expect `banks_made` 4.
 - **Tests**: 39_seqlib (SOURCE opens on P17; P01 and P02's drawn steps), 38_song (`songtotal_0`).
+
+## Appendix V: DRUMS' SEQ DRUM page, K1-K4 (2026-12-11)
+
+The owner: "on the drum sequence second page make k1 select function, k2 zoom, k3 x, and k4 is y. selection of drum
+track is only by black keys. allow zoom to zoom out further so there a few wavecycles of the function".
+
+Built (P7v):
+
+- **The page**: `{P_DFUNC0, C_DK3, C_DK4, C_DK5}`; the track is the black keys' alone (TRACK off the page). `page_ctl`:
+  RECORD K3 ROTATE; EUCLID K2 HITS, K3 ROTATE; a fractal or shape K2 ZOOM, K3 X, K4 **Y**.
+- **Y** has no registry ID of its own (the registry is full): a fractal track's **ROTATE** value is its Y (`ctl_name`
+  shows `Y`; ROTATE's range is now -32..31). `drum_at` doesn't rotate a fractal track, `drum_frac` adds Y/32 of the
+  window's height to the view's y (2-D: the line through the plane moved up to half the window's width); up moves
+  the curve down against DENSITY (fewer hits). No factory kit has a fractal track with a rotation (their GROOVE
+  tracks have none), so no stored kit changes; a FUNCTION turn across fractal / not fractal sets the value to 0, and
+  `drum_take` (a step edited on a fractal track) does too. On the REC page K4 is Y for a fractal track.
+- **ZOOM out**: ZOOM's range is -48..100 (16 a doubling): `drum_frac` lets a 1-D function's window out to
+  `FR_ZOOM_LO` (8 cycles: `dr_ctx.width` set after `fr_prep`, which stops a fractal at one period; `fr_raw` already
+  takes the phase within a cycle); X moves one period at most. MANDEL, JULIA and SHIP stop at 0, and so does EUCLID's
+  HITS (`drum_lim`, also as a FUNCTION turn lands). The cache key (`dr_key`) holds ZOOM + 48 and Y + 32.
+- **Memory**: a few dozen bytes of code; no RAM, pool or store.
+- **Tests**: `41_drumseq` new (each FUNCTION's knobs, `kctl_K`; HITS and ROTATE from 0; ZOOM to -48; Y +31 fewer
+  hits, -32 every step; MANDEL from 0; back to RECORD, Y gone); 18_drums picks TOM with its black key, K1 FUNCTION,
+  K2 HITS. web/editor/fractal_data.js, the bundle and docs/PARAMS.md made again; docs/img/drums_seq_drum.png taken
+  again.

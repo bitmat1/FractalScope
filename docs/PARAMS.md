@@ -210,22 +210,22 @@
 | 207 | FUNCTION | SEQ | 0..15 | 0 | preset | RECORD, EUCLID, WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE |
 | 208 | FUNCTION | SEQ | 0..15 | 0 | preset | RECORD, EUCLID, WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE |
 | 209 | FUNCTION | SEQ | 0..15 | 0 | preset | RECORD, EUCLID, WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE |
-| 210 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 211 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 212 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 213 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 214 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 215 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 216 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 217 | ZOOM | SEQ | 0..100 | 50 | preset |  |
-| 218 | ROTATE | SEQ | 0..31 | 0 | preset |  |
-| 219 | ROTATE | SEQ | 0..31 | 0 | preset |  |
-| 220 | ROTATE | SEQ | 0..31 | 0 | preset |  |
-| 221 | ROTATE | SEQ | 0..31 | 0 | preset |  |
-| 222 | ROTATE | SEQ | 0..31 | 0 | preset |  |
-| 223 | ROTATE | SEQ | 0..31 | 0 | preset |  |
-| 224 | ROTATE | SEQ | 0..31 | 0 | preset |  |
-| 225 | ROTATE | SEQ | 0..31 | 0 | preset |  |
+| 210 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 211 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 212 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 213 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 214 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 215 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 216 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 217 | ZOOM | SEQ | -48..100 | 50 | preset |  |
+| 218 | ROTATE | SEQ | -32..31 | 0 | preset |  |
+| 219 | ROTATE | SEQ | -32..31 | 0 | preset |  |
+| 220 | ROTATE | SEQ | -32..31 | 0 | preset |  |
+| 221 | ROTATE | SEQ | -32..31 | 0 | preset |  |
+| 222 | ROTATE | SEQ | -32..31 | 0 | preset |  |
+| 223 | ROTATE | SEQ | -32..31 | 0 | preset |  |
+| 224 | ROTATE | SEQ | -32..31 | 0 | preset |  |
+| 225 | ROTATE | SEQ | -32..31 | 0 | preset |  |
 | 226 | CLOCK | GLO5 | 0..2 | 0 | global | INTERNAL, SEND, FOLLOW |
 | 227 | CC | GLO5 | 0..2 | 1 | global | OFF, IN, IN + OUT |
 | 228 | PROGRAM | GLO5 | 0..2 | 1 | global | OFF, 128, SLOT |

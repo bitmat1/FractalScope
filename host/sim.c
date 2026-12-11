@@ -482,6 +482,8 @@ static void wd_engine(int e)
                 } else if (c == C_RSTEP) {
                     wd_item(e == ENG_DRUMS ? "grid" : "steps", 0, 0);
                     glob_only = 0;
+                } else if (c == C_DK5) {
+                    glob_only = 0;           /* (Appendix V: a fractal's Y, its ROTATE: C_DK4's) */
                 } else if (c == C_DK3 || c == C_DK4) {
                     wd_param(c == C_DK3 ? P_DDENS0 : P_DX0, e);
                     if (c == C_DK4)

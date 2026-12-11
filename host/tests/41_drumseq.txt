@@ -1,0 +1,74 @@
+# Appendix V: DRUMS' SEQ DRUM page: K1 FUNCTION, K2 ZOOM (EUCLID: HITS), K3 X (EUCLID and RECORD: ROTATE), K4 Y (a
+# fractal's); the black keys alone pick the track. A 1-D fractal's ZOOM goes out to -48 (8 cycles across the steps), a
+# 2-D one's and EUCLID's HITS stop at 0; Y moves the curve against the sequence's DENSITY (up: fewer hits)
+frames 10
+enc ALGO 3
+expect slot 3
+expect engine 3
+press SEQ
+expect page 7
+enc K3 -100 slow
+enc K3 50 slow
+expect p24 50
+press SEQ
+expect page 8
+# the black keys pick the track (TOM: the sixth)
+key 13 down 100
+frames 2
+key 13 up
+expect dtrack 5
+# RECORD: K1 FUNCTION, K3 ROTATE alone
+enc K1 -20
+expect dfunc_5 0
+expect kctl_0 207
+expect kctl_1 -1
+expect kctl_2 223
+expect kctl_3 -1
+# EUCLID: K2 HITS (from 0), K3 ROTATE (from 0)
+enc K1 1
+expect dfunc_5 1
+expect kctl_1 215
+expect kctl_2 223
+expect kctl_3 -1
+enc K2 -200 slow
+expect p215 0
+enc K3 -10 slow
+expect p223 0
+enc K2 40 slow
+# WEIERSTRASS: K2 ZOOM, K3 X, K4 Y; ROTATE's 3 made Y 0 again
+enc K3 3 slow
+expect p223 3
+enc K1 1
+expect dfunc_5 2
+expect p223 0
+expect kctl_1 215
+expect kctl_2 138
+expect kctl_3 1223
+# ZOOM out past 0, to -48: 8 cycles, the hits spread through the steps
+enc K2 -200 slow
+expect p215 -48
+frames 3
+shot drumseq_zoomout
+# Y: up (the curve down), fewer hits; down, more
+enc K4 31 slow
+expect p223 31
+atmost dcount_5 4
+enc K4 -63 slow
+expect p223 -32
+atleast dcount_5 12
+frames 3
+shot drumseq_ydown
+enc K4 32 slow
+expect p223 0
+# MANDELBROT (2-D): its ZOOM stops at 0
+enc K1 5
+expect dfunc_5 7
+expect p215 0
+enc K2 -10 slow
+expect p215 0
+# back to RECORD: Y gone, the steps as they were heard kept
+enc K4 9 slow
+expect p223 9
+enc K1 -20
+expect dfunc_5 0
+expect p223 0

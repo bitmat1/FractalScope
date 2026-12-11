@@ -360,7 +360,7 @@ the sequence, so one sound can play several patterns without saving it into seve
 ![SEQ COPY TO LIBRARY asking before a copy](docs/img/seqlib_copy.png)
 
 A slot's **sequence** is its SEQ window and recorded steps with STEPS, RATE, RANGE, DENSITY, GATE, KEYS and SOURCE
-(DRUMS: STEPS, RATE, DENSITY and the eight tracks' steps, FUNCTION, ZOOM/HITS and X/ROTATE). The sound, the ARP and
+(DRUMS: STEPS, RATE, DENSITY and the eight tracks' steps, FUNCTION, ZOOM/HITS, X/ROTATE and Y). The sound, the ARP and
 everything else stay with the preset. Each slot has 48 places for sequences: **P01–P32**, the sequence saved in
 each of its presets, and **S01–S16**, 16 more (the library).
 
@@ -413,7 +413,7 @@ each of its presets, and **S01–S16**, 16 more (the library).
 | EDIT3 SHAPE | TRACK | SWEEP | BEND | SNAP |
 | EDIT4 COLOR | TRACK | NOISE | ATTACK | VELO |
 | SEQ SEQUENCE | STEPS | RATE | DENSITY | SWING (GLO1's) |
-| SEQ DRUM | DRUM | FUNCTION | ZOOM (EUCLID: HITS) | X (EUCLID and RECORD: ROTATE) |
+| SEQ DRUM | FUNCTION | ZOOM (EUCLID: HITS) | X (EUCLID and RECORD: ROTATE) | Y (a fractal's) |
 | REC | TRACK | STEP | VALUE | ROTATE |
 
 * **The kit**: KICK, SNARE, CLAP, C-HAT, O-HAT (the closed hat cuts the open one), TOM, PERC and FRACTAL (a tone read
@@ -430,9 +430,12 @@ each of its presets, and **S01–S16**, 16 more (the library).
   hit the same). The bars show every drum's value, and the edited drum lights as it plays.
 * **The sequencer**: 8 tracks of up to 32 steps, each step OFF, HIT or ACCENT. **SEQ SEQUENCE** sets the whole
   sequence: STEPS, RATE, DENSITY (how many steps the fractal tracks play) and SWING. **SEQ DRUM** sets one drum's
-  track (K1 picks it): its FUNCTION is **RECORD** (its own steps; ROTATE shifts them), **EUCLID** (HITS spread evenly,
-  the first an accent; ROTATE shifts them) or any of the fractals and shapes, WEIER to NOISE (a window of its own,
-  with its ZOOM and X: a hit where it rises above DENSITY, an accent well above it). The grid shows each track's
+  track; play its black key to pick it. K1 sets its FUNCTION: **RECORD** (its own steps; K3 ROTATE shifts them),
+  **EUCLID** (K2 HITS spread evenly, the first an accent; K3 ROTATE shifts them) or any of the fractals and shapes,
+  WEIER to NOISE: a window of its own, a hit where the curve rises above DENSITY and an accent well above it. For
+  those, K2 **ZOOM** goes in, or out past 0 to -48, where the window holds 8 cycles of the function and the hits
+  spread through the steps (MANDEL, JULIA and SHIP stop at 0); K3 **X** moves along it; K4 **Y** moves the curve
+  (up: fewer hits, down: more, -32 to 31). The grid shows each track's
   function as R, E or F, the fractal tracks' curves behind their steps, and the playhead.
 * **A new drum sequence**: hold **SEQ** on SEQ SEQUENCE or SEQ DRUM. KICK and SNARE always play steadily, as EUCLID
   or RECORD: the kick on every beat, or on 1 and 3 with a push before the next bar, the snare on the backbeat
