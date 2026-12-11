@@ -7,7 +7,7 @@ frames 5
 expect preset 17
 # SOURCE: OFF, VEL, KEY, PRESS, ENV1-3, LFO1-3, WHEEL, RAND, then ARP, SEQ1, SEQ2 (N.6: no ENV4, LFO4)
 press EDIT
-expect page 34
+expect page 35
 expect row_src 0
 enc K2 1 slow
 expect row_src 8
@@ -53,13 +53,13 @@ hold LFO
 frames 70
 release LFO
 frames 2
-expect page 28
+expect page 29
 expect p41 1
 hold ENV
 frames 70
 release ENV
 frames 2
-expect page 25
+expect page 26
 expect p40 1
 # ENV + GLO: the question; another button: no
 hold ENV
@@ -69,7 +69,7 @@ frames 2
 release ENV
 frames 2
 expect rndall 1
-expect page 25
+expect page 26
 frames 4
 shot rnd_ask
 press HOME
@@ -116,7 +116,7 @@ frames 30
 shot arp_square_8
 # an oscillator's ZOOM stays at 0 or more (more cycles would only be octaves up)
 press SEL
-expect page 17
+expect page 18
 enc K1 11 slow
 expect vfunc_0 11
 enc K2 -100 slow

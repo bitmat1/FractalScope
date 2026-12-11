@@ -191,7 +191,29 @@ static sk_keep_t sk_keep[NSLOTS][NVIEW];
 enum { SONG_END, SONG_REST, SONG_PRE };
 typedef struct { uint8_t pre, bars; } song_ent_t;
 static song_ent_t song[NSLOTS][SONG_N];
-static uint8_t song_on[NSLOTS];          /* the slot's sequence follows its song (SONG page K4) */
+static uint8_t song_on[NSLOTS];          /* the slot's sequence follows its song (a long SEQ on SEQ SONG) */
+#define SONG_SAME (SONG_PRE + NPRESETS)  /* (Appendix T.2) an entry's pre: the sound already loaded, kept */
+/* (Appendix T.2) a sequence apart from its sound: the recorded steps, the SEQ window and the sequence's values
+ * (sq_ids: the engine's). A song entry's sequence (song_seq) and the slot's own now (sq_cur): SQ_OWN (its preset's),
+ * SQ_P0 + n - 1 (preset n's) or SQ_S0 + n - 1 (the library's place n, kept in OBJ_SEQ0/OBJ_SEQ0 + 1) */
+#define SQ_N 16                          /* the library's places a slot */
+enum { SQ_OWN = 0, SQ_P0 = 1, SQ_S0 = SQ_P0 + NPRESETS, SQ_END = SQ_S0 + SQ_N };
+#define SQ_NV 35                         /* values a sequence keeps (DRUMS': 35; FRACTAL's: 7) */
+typedef struct {                         /* a sequence as kept: 119 bytes (an empty library place: v[0], STEPS, 0) */
+    pre_step_t rec[PRE_STEPS];
+    uint8_t view[PRE_VIEW_B];            /* the SEQ window (fr_view_t) */
+    uint8_t v[SQ_NV];                    /* sq_ids' values (each 0..127) */
+} sq_rec_t;
+_Static_assert(sizeof(sq_rec_t) == 119, "a sequence: 119 bytes");
+typedef struct {                         /* a library object: two slots' 16 places (3,816 of 3,840 bytes) */
+    uint32_t magic;
+    uint16_t size, count;                /* bytes stored; places (2 x SQ_N) */
+    sq_rec_t r[2][SQ_N];
+} sq_bank_t;
+#define SQ_MAGIC 0x31515246u             /* "FRQ1" */
+static uint8_t song_seq[NSLOTS][SONG_N]; /* each entry's sequence (SQ_*) */
+static uint8_t sq_cur[NSLOTS];           /* the sequence each slot's working copy has (SQ_*: SQ_OWN after a preset
+                                            loads; edits don't change it) */
 static struct {                          /* a song as it plays (main loop) */
     int32_t next;                        /* the bar, from the sequence's start, at which the next entry begins */
     uint32_t gen;                        /* the render's song_gen as last seen */
@@ -215,14 +237,15 @@ typedef struct {
                                             all 0) */
     uint8_t song_on[4];                  /* (Appendix T) each slot's SONG on; its song (older: none, all END) */
     song_ent_t song[NSLOTS][SONG_N];
+    uint8_t song_seq[NSLOTS][SONG_N];    /* (Appendix T.2) each entry's sequence (older: none, all OWN) */
 } fz_settings_t;
 #define SET_HEAD ((uint32_t)__builtin_offsetof(fz_settings_t, g))
 #define SET_SK ((uint32_t)__builtin_offsetof(fz_settings_t, sk))
 #define SET_COL ((uint32_t)__builtin_offsetof(fz_settings_t, col))
 #define SET_SCO ((uint32_t)__builtin_offsetof(fz_settings_t, scope))   /* (Appendix K's objects end here) */
 #define SET_SONG ((uint32_t)__builtin_offsetof(fz_settings_t, song_on))   /* (Appendix S's objects end here) */
-#define SET_SIZE ((uint32_t)(SET_SONG + 4u + sizeof(song_ent_t) * NSLOTS * SONG_N))   /* (the bytes written: none
-                                            of the padding after the songs) */
+#define SET_SQ ((uint32_t)__builtin_offsetof(fz_settings_t, song_seq))    /* (Appendix T's end here) */
+#define SET_SIZE ((uint32_t)(SET_SQ + NSLOTS * SONG_N))   /* (the bytes written: none of the padding after) */
 #define SET_GEN 4u                       /* 4 (Appendix M.5): FX6's SIZE and TONE at IDs 231 and 232 (reset).
                                             3 (Appendix M): GLO5 SYNC's IDs hold CLOCK, CC and PROGRAM (before:
                                             Appendix F's layer levels, reset to their defaults as an older object loads).
@@ -338,6 +361,7 @@ static void settings_load(void)
         for (i = 0; i < SONG_N; i++) {
             song[s][i].pre = SONG_END;
             song[s][i].bars = 4;
+            song_seq[s][i] = SQ_OWN;
         }
     }
     n = plat_store_load(OBJ_SETTINGS, &u, sizeof u);
@@ -379,13 +403,15 @@ static void settings_load(void)
         if (u.s.size >= SET_SONG && u.s.nparam == SET_NG)   /* (Appendix S) */
             for (i = 0; i < 4; i++)
                 sc_set[i] = (uint8_t)(u.s.scope[i] < SC_N[i] ? u.s.scope[i] : 0);
-        if (u.s.size >= SET_SIZE && u.s.nparam == SET_NG)   /* (Appendix T) */
+        if (u.s.size >= SET_SQ && u.s.nparam == SET_NG)   /* (Appendix T) */
             for (s = 0; s < NSLOTS; s++) {
                 song_on[s] = (uint8_t)(u.s.song_on[s] != 0);
                 for (i = 0; i < SONG_N; i++) {
                     song_ent_t e = u.s.song[s][i];
-                    if (e.pre < SONG_PRE + NPRESETS && e.bars >= 1 && e.bars <= SONG_BARS)
+                    if (e.pre <= SONG_SAME && e.bars >= 1 && e.bars <= SONG_BARS)
                         song[s][i] = e;
+                    if (u.s.size >= SET_SIZE && u.s.song_seq[s][i] < SQ_END)   /* (Appendix T.2) */
+                        song_seq[s][i] = u.s.song_seq[s][i];
                 }
             }
     } else if (n > (int)V1_HEAD && u.v.magic == V1_MAGIC && n == (int)u.v.size && u.v.nparam >= 1 &&
@@ -440,6 +466,7 @@ static int settings_save(void)
     for (s = 0; s < NSLOTS; s++)
         st.song_on[s] = song_on[s];
     __builtin_memcpy(st.song, song, sizeof song);
+    __builtin_memcpy(st.song_seq, song_seq, sizeof song_seq);
     for (i = 0; i < SET_NG; i++)
         st.g[i] = (int16_t)(REG[i].scope == SC_GLOBAL ? glob[i] : 0);
     return plat_store_save(OBJ_SETTINGS, &st, st.size);
@@ -806,6 +833,8 @@ static void slot_to_pre(const slot_t *s, preset_t *p)
 static void pre_to_slot(const preset_t *p, slot_t *s)   /* (values a preset doesn't have: their defaults) */
 {
     int i;
+    if (s >= slot && s < slot + NSLOTS)  /* (Appendix T.2) its preset's own sequence */
+        sq_cur[s - slot] = SQ_OWN;
     for (i = 0; i < NPARAM; i++)
         if (REG[i].scope == SC_PRESET)
             s->val[i] = i < p->nvals ? p->val[i] : REG[i].def;
@@ -837,12 +866,135 @@ static void pre_to_slot(const preset_t *p, slot_t *s)   /* (values a preset does
     }
 }
 
+static void pre_keep_seq(const preset_t *p)   /* p into the edited slot, which keeps saying whose sequence it has */
+{
+    uint8_t c = sq_cur[ed_slot];
+    pre_to_slot(p, ES);
+    sq_cur[ed_slot] = c;
+}
+
 static void slot_from_preset(int si, int n)   /* slot si's preset n into its working copy, clean */
 {
     bank_read(si, (n - 1) / PRE_PER_BANK);
     pre_to_slot(&BK->p[(n - 1) % PRE_PER_BANK], &slot[si]);
     slot[si].preset = (uint8_t)n;
     slot[si].dirty = 0;
+}
+
+/* ============================================================ sequences (Appendix T.2) */
+static int clampi(int v, int lo, int hi);
+static const int16_t *sq_ids(int e, int *n)   /* the values a sequence of engine e keeps, in v[]'s order */
+{
+    static const int16_t FR[] = {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS, P_SGATE, P_SKEYS, P_SSRC};
+    static int16_t DR[SQ_NV];
+    int i;
+    if (e != ENG_DRUMS) {
+        *n = (int)(sizeof FR / sizeof FR[0]);
+        return FR;
+    }
+    if (!DR[0]) {                        /* STEPS, RATE, DENSITY, then each track's FUNCTION, ZOOM, X, ROTATE */
+        DR[0] = P_SSTEPS;
+        DR[1] = P_SDIV;
+        DR[2] = P_SDENS;
+        for (i = 0; i < SYN_TRACKS; i++) {
+            DR[3 + i] = (int16_t)(P_DFUNC0 + i);
+            DR[3 + SYN_TRACKS + i] = (int16_t)(P_DDENS0 + i);
+            DR[3 + 2 * SYN_TRACKS + i] = (int16_t)(P_DX0 + i);
+            DR[3 + 3 * SYN_TRACKS + i] = (int16_t)(P_DROT0 + i);
+        }
+    }
+    *n = SQ_NV;
+    return DR;
+}
+
+static void sq_from_pre(const preset_t *p, int e, sq_rec_t *r)   /* a stored preset's sequence */
+{
+    fr_view_t w;
+    int i, n;
+    const int16_t *id = sq_ids(e, &n);
+    __builtin_memset(r, 0, sizeof *r);
+    __builtin_memcpy(r->rec, p->rec, sizeof r->rec);
+    pre_view_get(p, PW_SEQ, &w);
+    __builtin_memcpy(r->view, &w, sizeof r->view);
+    for (i = 0; i < n; i++)
+        r->v[i] = (uint8_t)clampi(id[i] < p->nvals ? p->val[id[i]] : REG[id[i]].def, 0, 255);
+}
+
+static void sq_from_slot(const slot_t *sl, sq_rec_t *r)   /* a working copy's sequence */
+{
+    int i, n;
+    const int16_t *id = sq_ids(eng(slot_of(sl)), &n);
+    __builtin_memset(r, 0, sizeof *r);
+    __builtin_memcpy(r->rec, sl->rec, sizeof r->rec);
+    __builtin_memcpy(r->view, &sl->view[V_SEQ], sizeof r->view);
+    for (i = 0; i < n; i++)
+        r->v[i] = (uint8_t)clampi(pv(sl, id[i]), 0, 255);
+}
+
+static void sq_to_slot(slot_t *sl, const sq_rec_t *r)   /* a sequence into a working copy (its sound kept) */
+{
+    fr_view_t w;
+    int i, n;
+    const int16_t *id = sq_ids(eng(slot_of(sl)), &n);
+    __builtin_memcpy(sl->rec, r->rec, sizeof sl->rec);
+    __builtin_memcpy(&w, r->view, sizeof w);
+    if (view_bad(&w) || w.func >= FR_NWIN)
+        view_default(sl, V_SEQ);
+    else
+        sl->view[V_SEQ] = w;
+    for (i = 0; i < n; i++)
+        pset(sl, id[i], clampi(r->v[i], REG[id[i]].lo, REG[id[i]].hi));
+    sl->vdirty[V_SEQ] = 1;
+    sl->want[V_SEQ] = sl->view[V_SEQ];
+}
+
+#define SQB ((sq_bank_t *)(void *)fz_io)
+static void sq_bank_read(int s)          /* slot s's library object into fz_io (none, or one that won't read: empty) */
+{
+    int n = plat_store_load((uint32_t)(OBJ_SEQ0 + s / 2), fz_io, sizeof(sq_bank_t));
+    if (n != (int)sizeof(sq_bank_t) || SQB->magic != SQ_MAGIC || SQB->size != sizeof(sq_bank_t) ||
+        SQB->count != 2 * SQ_N) {
+        __builtin_memset(fz_io, 0, sizeof(sq_bank_t));
+        SQB->magic = SQ_MAGIC;
+        SQB->size = (uint16_t)sizeof(sq_bank_t);
+        SQB->count = 2 * SQ_N;
+    }
+}
+
+/* slot s's sequence at place q (0..31 preset q + 1's, 32..47 the library's): into r; 0: an empty library place */
+static int sq_read(int s, int q, sq_rec_t *r)
+{
+    if (q < NPRESETS) {
+        bank_read(s, q / PRE_PER_BANK);
+        sq_from_pre(&BK->p[q % PRE_PER_BANK], eng(s), r);
+        return 1;
+    }
+    sq_bank_read(s);
+    *r = SQB->r[s & 1][(q - NPRESETS) % SQ_N];
+    return r->v[0] != 0;
+}
+
+static int sq_write(int s, int k, const sq_rec_t *r)   /* r into slot s's library place k (0..15); 0: written */
+{
+    sq_bank_read(s);
+    SQB->r[s & 1][k % SQ_N] = *r;
+    return plat_store_save((uint32_t)(OBJ_SEQ0 + s / 2), fz_io, sizeof(sq_bank_t));
+}
+
+static int sq_canon(int v, int preset) { return v == SQ_P0 + preset - 1 ? SQ_OWN : v; }   /* preset's own: OWN */
+
+static void sq_text(int v, char *o)      /* a sequence's name: OWN, P01 .. P32, S01 .. S16 */
+{
+    int n = v >= SQ_S0 ? v - SQ_S0 + 1 : v - SQ_P0 + 1;
+    if (v == SQ_OWN) {
+        o[0] = 0;
+        t_cat(o, "OWN");
+        return;
+    }
+    o[0] = (char)(v >= SQ_S0 ? 'S' : 'P');
+    o[1] = (char)('0' + n / 10);
+    o[2] = (char)('0' + n % 10);
+    o[3] = 0;
 }
 
 /* The matrix (docs/PLAN-V2.md section 7): a row's destination, as the render works it out (MD_*), and the
@@ -1600,7 +1752,8 @@ static int jobs_pending(void)
  * four footer values. Controls that later phases build show "--" (C_SOON). Appendix H: SEL has the oscillators'
  * pages (EDIT1 .. EDIT8), EDIT the mix, the tuning and the matrix; ARP KEYS, FX4 DIST, FX5 COMP and GLO3 are new */
 enum { PG_HOME, PG_MIX1, PG_MIX2,                                                          /* (HOME) */
-       PG_SAVE, PG_ARP, PG_ARP_SET, PG_STRUM, PG_SEQ, PG_SEQ_SET, PG_SONG, PG_REC,   /* (Appendix T: SONG) */
+       PG_SAVE, PG_ARP, PG_ARP_SET, PG_STRUM, PG_SEQ, PG_SEQ_SET, PG_SONG, PG_SEQLIB, PG_REC,   /* (Appendix T: SONG;
+                                                                                                  T.2: LIBRARY) */
        PG_FX1, PG_FX2, PG_FX3, PG_FX4, PG_FX5, PG_FX6,
        PG_EDIT1, PG_EDIT2, PG_EDIT3, PG_EDIT4, PG_EDIT5, PG_EDIT6, PG_EDIT7, PG_EDIT8,   /* (SEL) */
        PG_ENV1, PG_ENV2, PG_ENV3, PG_LFO1, PG_LFO1_SET, PG_LFO2, PG_LFO2_SET,
@@ -1620,10 +1773,15 @@ enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its 
        C_GSLOT = -30, C_COL1 = -31, C_COL2 = -32,     /* GLO3 (Appendix K): the slot coloured; its two colours */
        C_DK3 = -33, C_DK4 = -34,         /* DRUMS SEQ DRUM (Appendix K): ZOOM or HITS; X or ROTATE (page_ctl) */
        C_SC0 = -35, C_SC3 = -38,         /* GLO6 SCOPE (Appendix S): sc_set[C_SC0 - c] */
-       C_SG_ENT = -39, C_SG_PRE = -40, C_SG_BARS = -41, C_SG_ON = -42 };   /* SEQ SONG (Appendix T) */
-#define IS_SONG(c) ((c) <= C_SG_ENT && (c) >= C_SG_ON)
+       C_SG_ENT = -39, C_SG_PRE = -40, C_SG_BARS = -41, C_SG_SEQ = -42,   /* SEQ SONG (Appendix T; T.2: SEQ) */
+       C_SL = -43 };                     /* SEQ LIBRARY (Appendix T.2): the place */
+#define IS_SONG(c) ((c) <= C_SG_ENT && (c) >= C_SG_SEQ)
 static void song_pre_text(int pre, char *o);
 static void song_turn(int c, int32_t d, int mult);
+static int song_own(int s, int k);
+static int song_has_seq(int pre);
+static void sl_label(int q, char *o);
+static void sl_fresh(void);
 #define IS_SCO(c) ((c) <= C_SC0 && (c) >= C_SC3)
 #define IS_WIN(c) ((c) <= C_ZOOM && (c) >= C_MORPH2)
 #define IS_SV(c) ((c) <= C_SV_SLOT && (c) >= C_SV_SPC)
@@ -1653,8 +1811,11 @@ static const page_t PG[NPAGE] = {
     [PG_STRUM] = {"ARP", "STRUM", B_ARP, -1, {P_STRUM, P_STROKE, P_SCHORD, P_SRING}, {0}},
     [PG_SEQ] = {"SEQ", 0, B_SEQ, V_SEQ, LWAVE4, {0}},   /* (the owner, after Appendix O: as the LFOs') */
     [PG_SEQ_SET] = {"SEQ", "SETTINGS", B_SEQ, V_SEQ, {P_SSTEPS, P_SDIV, P_SRANGE, P_SDENS}, {0}},
-    /* (Appendix T) the slot's song: the entry, its preset (END, REST or 1..32), its bars, SONG on or off */
-    [PG_SONG] = {"SEQ", "SONG", B_SEQ, -1, {C_SG_ENT, C_SG_PRE, C_SG_BARS, C_SG_ON}, {0}},
+    /* (Appendix T) the slot's song: the entry, its preset (END, REST, SAME or 1..32), its sequence (T.2), its bars;
+     * a long SEQ turns it on and off */
+    [PG_SONG] = {"SEQ", "SONG", B_SEQ, -1, {C_SG_ENT, C_SG_PRE, C_SG_SEQ, C_SG_BARS}, {0}},
+    /* (Appendix T.2) the sequences: a preset's or the library's (a long SEQ loads it, SAVE stores into S01-S16) */
+    [PG_SEQLIB] = {"SEQ", "LIBRARY", B_SEQ, -1, {C_SL, C_NONE, C_NONE, C_NONE}, {0}},
     [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, {C_RSTEP, C_RNOTE, P_SGATE, P_SKEYS}, {0}},
     [PG_FX1] = {"FX1", "FILTER", B_FX, -1, {P_CUT, P_RES, P_DRIVE, P_FTYPE}, {0}},
     [PG_FX2] = {"FX2", "DELAY", B_FX, -1, {P_DTIME, P_DFB, P_DMIX, P_DSYNC}, {0}},
@@ -1709,7 +1870,7 @@ static const page_t PG_DRM[7] = {
 static const page_t *pgp(int p);         /* page p as the edited slot's engine has it */
 /* the button groups, in ring order */
 static const struct { uint8_t button, first, n; } GROUP[] = {
-    {B_HOME, PG_HOME, 3}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 3}, {B_SEQ, PG_SEQ, 3}, {B_REC, PG_REC, 1},
+    {B_HOME, PG_HOME, 3}, {B_SAVE, PG_SAVE, 1}, {B_ARP, PG_ARP, 3}, {B_SEQ, PG_SEQ, 4}, {B_REC, PG_REC, 1},
     {B_FX, PG_FX1, 6}, {B_SEL, PG_EDIT1, 8}, {B_ENV, PG_ENV1, 3}, {B_LFO, PG_LFO1, 6}, {B_EDIT, PG_MTX, 1},
     {B_GLO, PG_GLO1, 6},
 };
@@ -1778,6 +1939,9 @@ static struct {
     uint8_t mrow;                        /* the MATRIX page's row (0..15) */
     uint8_t mtop;                        /* (Appendix N) the first of the 8 rows it shows */
     uint8_t sg_cur, sg_top;              /* (Appendix T) the SONG page's entry (0..31); the first of those shown */
+    uint8_t sl_place;                    /* (Appendix T.2) SEQ LIBRARY's place: 0..31 P01 .. P32, 32..47 S01 .. S16 */
+    uint16_t sl_for;                     /* ... the slot and place sl_view holds (slot << 6 | place, + 1; 0: none) */
+    uint32_t sl_at;                      /* its last load's time (0: no undo) */
     uint8_t press;                       /* the held keys' pressure, as last sent (EV_PRESS) */
     uint32_t last_mod;                   /* the footer's modulation bars: last drawn */
     uint8_t rec_cur;                     /* the REC page's cursor: the step a key or NOTE writes (0..31) */
@@ -2054,7 +2218,8 @@ static const char *ctl_name(int i)
     case C_SG_ENT: return "ENTRY";
     case C_SG_PRE: return "PRESET";
     case C_SG_BARS: return "BARS";
-    case C_SG_ON: return "SONG";
+    case C_SG_SEQ: return "SEQ";
+    case C_SL: return "SEQUENCE";
     case C_SLEV0: return "SLOT 1";
     case C_SLEV0 - 1: return "SLOT 2";
     case C_SLEV0 - 2: return "SLOT 3";
@@ -2221,8 +2386,16 @@ static void ctl_value(int i, char *o)
         else
             t_int(o, song[ed_slot][fu.sg_cur % SONG_N].bars);
         break;
-    case C_SG_ON:
-        t_cat(o, song_on[ed_slot] ? "ON" : "OFF");
+    case C_SG_SEQ: {
+        int k = fu.sg_cur % SONG_N;
+        if (song_has_seq(song[ed_slot][k].pre))
+            sq_text(sq_canon(song_seq[ed_slot][k], song_own(ed_slot, k)), o);
+        else
+            t_cat(o, "--");
+        break;
+    }
+    case C_SL:
+        sl_label(fu.sl_place % (NPRESETS + SQ_N), o);
         break;
     case C_SLEV0:
     case C_SLEV0 - 1:
@@ -2738,6 +2911,15 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
         song_turn(c, d, mult);
         return;
     }
+    if (c == C_SL) {                     /* (Appendix T.2) SEQ LIBRARY: the place shown */
+        int x = clampi(fu.sl_place + d, 0, NPRESETS + SQ_N - 1);
+        if (x != fu.sl_place) {
+            fu.sl_place = (uint8_t)x;
+            fu.sl_at = 0;
+            fu.redraw |= RD_ALL;
+        }
+        return;
+    }
     if (IS_SCO(c)) {                     /* GLO6 SCOPE (Appendix S): a list each, not wrapping */
         int k = C_SC0 - c, x = clampi(sc_set[k] + d, 0, SC_N[k] - 1);
         if (x != sc_set[k]) {
@@ -3008,7 +3190,7 @@ static void slot_took(int si)            /* a slot's working copy replaced (a so
         settings_touch();
     }
     slot_apply(&slot[si]);
-    fu.rnd_at = fu.drnd_at = 0;
+    fu.rnd_at = fu.drnd_at = fu.sl_at = 0;
     fu.redraw |= RD_ALL;
 }
 
@@ -3034,6 +3216,8 @@ static int preset_write(int si, int n)   /* slot si's working copy into its pres
     names_from_bank(si, b);
     slot[si].preset = (uint8_t)n;
     slot[si].dirty = 0;
+    sq_cur[si] = SQ_OWN;                 /* (Appendix T.2) its sequence is its preset's now */
+    sl_fresh();
     if (si == 0 && migrated)
         migrated = 0;
     settings_save();                     /* (now: a power cut after SAVE keeps the slot on its preset) */
@@ -3070,7 +3254,7 @@ static void randomize(void)              /* long SEL on the SEL and EDIT pages (
 {
     uint32_t now = plat_ms();
     if (fu.rnd_at && now - fu.rnd_at < UNDO_MS && undo_slot == ed_slot) {
-        pre_to_slot(&pre_undo, ES);
+        pre_keep_seq(&pre_undo);
         ES->dirty = undo_dirty;
         slot_loaded(ed_slot);
         app_say("RANDOMIZE", "UNDONE");
@@ -3079,6 +3263,7 @@ static void randomize(void)              /* long SEL on the SEL and EDIT pages (
     slot_to_pre(ES, &pre_undo);
     undo_dirty = ES->dirty;
     undo_slot = ed_slot;
+    fu.sl_at = 0;
     frx_rx_drop();
     pre_tmp = pre_undo;
 #ifndef PLAT_HOST
@@ -3088,7 +3273,7 @@ static void randomize(void)              /* long SEL on the SEL and EDIT pages (
         rng_state = 0x2545F491u;
     pre_randomize(&pre_tmp, &rng_state, 1,   /* the sound alone: the ARP, SEQ and REC stay; as strange as the factory's */
                   (clampi(ES->preset, 1, NPRESETS) - 1) * 100 / (NPRESETS - 1));   /* preset there (Appendix N.7) */
-    pre_to_slot(&pre_tmp, ES);
+    pre_keep_seq(&pre_tmp);
     ES->dirty = 1;
     slot_loaded(ed_slot);
     fu.rnd_at = now ? now : 1;
@@ -3114,7 +3299,7 @@ static void drum_seq_random(void)
     uint32_t now = plat_ms(), *r = &rng_state;
     int n = drum_steps(ES), tr, i, v;
     if (fu.drnd_at && now - fu.drnd_at < UNDO_MS && undo_slot == ed_slot) {
-        pre_to_slot(&pre_undo, ES);
+        pre_keep_seq(&pre_undo);
         ES->dirty = undo_dirty;
         slot_loaded(ed_slot);
         app_say("DRUM SEQUENCE", "UNDONE");
@@ -3123,7 +3308,7 @@ static void drum_seq_random(void)
     slot_to_pre(ES, &pre_undo);
     undo_dirty = ES->dirty;
     undo_slot = ed_slot;
-    fu.rnd_at = 0;
+    fu.rnd_at = fu.sl_at = 0;
 #ifndef PLAT_HOST
     rng_state ^= plat_ticks24();
 #endif
@@ -3240,19 +3425,44 @@ static void song_rest(int s, int rest)   /* a REST entry: the sequence steps sil
     syn_par[s].seq_on = !rest;
 }
 
-static void song_enter(int s, int k)     /* entry k: its preset into the slot (unless it is there), or a REST */
+/* (Appendix T.2) slot s's sequence w (SQ_*: OWN, its preset's) into its working copy over its sound; 0: an empty
+ * library place (the sequence it has stays) */
+static int sq_take(int s, int w)
+{
+    sq_rec_t r;
+    if (!sq_read(s, w == SQ_OWN ? slot[s].preset - 1 : w - 1, &r))
+        return 0;
+    sq_to_slot(&slot[s], &r);
+    sq_cur[s] = (uint8_t)w;
+    if (w != SQ_OWN)                     /* (another's sequence: the working copy is not its preset now) */
+        slot[s].dirty = 1;
+    return 1;
+}
+
+/* entry k: its preset into the slot (unless it is there, or SAME), then its sequence (unless the slot has it), or a
+ * REST */
+static void song_enter(int s, int k)
 {
     const song_ent_t *e = &song[s][k];
+    int took = 0, w;
     sg[s].ent = (uint8_t)k;
     if (e->pre == SONG_REST) {
         song_rest(s, 1);
         return;
     }
     sg[s].rest = 0;                      /* (slot_apply: the sequence sounds) */
-    if (slot[s].preset != e->pre - SONG_PRE + 1) {   /* (the same preset again: kept as it is, edits and all) */
+    if (e->pre != SONG_SAME && slot[s].preset != e->pre - SONG_PRE + 1) {   /* (the same preset again: kept as it
+                                                                               is, edits and all) */
         slot_from_preset(s, e->pre - SONG_PRE + 1);
+        took = 2;
+    }
+    w = sq_canon(song_seq[s][k], slot[s].preset);
+    if (w != sq_cur[s] && sq_take(s, w)) /* (the sequence it has already: kept, edits and all) */
+        took |= 1;
+    if (took) {
         slot_took(s);                    /* (the settings aren't written: a song changes presets every few bars) */
-        pc_out(s);
+        if (took & 2)
+            pc_out(s);
     } else {
         syn_par[s].seq_on = 1;
     }
@@ -3309,11 +3519,11 @@ static void song_frame(void)
     }
 }
 
-static void song_pre_text(int pre, char *o)   /* an entry's preset as the page shows it: END, REST, 01 .. 32 */
+static void song_pre_text(int pre, char *o)   /* an entry's preset as the page shows it: END, REST, SAME, 01 .. 32 */
 {
-    if (pre == SONG_END || pre == SONG_REST) {
+    if (pre == SONG_END || pre == SONG_REST || pre == SONG_SAME) {
         o[0] = 0;
-        t_cat(o, pre == SONG_END ? "END" : "REST");
+        t_cat(o, pre == SONG_END ? "END" : pre == SONG_REST ? "REST" : "SAME");
         return;
     }
     pre -= SONG_PRE - 1;
@@ -3329,10 +3539,26 @@ static void song_edited(void)            /* the edited slot's song changed: kept
     fu.redraw |= RD_ALL;
 }
 
+/* (Appendix T.2) the preset whose sound entry k of slot s plays: its own, or for SAME the nearest entry's before it
+ * that names one (none: the slot's preset now) */
+static int song_own(int s, int k)
+{
+    for (; k >= 0; k--)
+        if (song[s][k].pre >= SONG_PRE && song[s][k].pre < SONG_SAME)
+            return song[s][k].pre - SONG_PRE + 1;
+    return slot[s].preset;
+}
+
+static int song_has_seq(int pre) { return pre != SONG_END && pre != SONG_REST; }   /* (an entry that plays) */
+
+/* K2's list: END, REST, SAME, 01 .. 32 (the codes: SONG_END, SONG_REST, SONG_SAME, SONG_PRE ..) */
+static int song_pre_ord(int pre) { return pre == SONG_SAME ? 2 : pre >= SONG_PRE ? 3 + pre - SONG_PRE : pre; }
+static int song_ord_pre(int o) { return o == 2 ? SONG_SAME : o >= 3 ? SONG_PRE + o - 3 : o; }
+
 static void song_turn(int c, int32_t d, int mult)   /* the SONG page's knobs */
 {
-    song_ent_t *e = &song[ed_slot][fu.sg_cur % SONG_N];
-    int x, n = song_len(ed_slot);
+    int k = fu.sg_cur % SONG_N, x, n = song_len(ed_slot);
+    song_ent_t *e = &song[ed_slot][k];
     switch (c) {
     case C_SG_ENT:                       /* (up to the END after the last: K2 there makes the song longer) */
         x = clampi(fu.sg_cur + d, 0, n < SONG_N ? n : SONG_N - 1);
@@ -3341,40 +3567,58 @@ static void song_turn(int c, int32_t d, int mult)   /* the SONG page's knobs */
         fu.sg_cur = (uint8_t)x;
         fu.redraw |= RD_ALL;
         return;
-    case C_SG_PRE:                       /* END, REST, 1 .. 32 (an END entry starts as the slot's preset) */
-        x = e->pre == SONG_END && d > 0 ? SONG_PRE + slot[ed_slot].preset - 1 : e->pre + d;
-        x = clampi(x, SONG_END, SONG_PRE + NPRESETS - 1);
+    case C_SG_PRE:                       /* END, REST, SAME, 1 .. 32 (an END entry starts as the slot's preset) */
+        if (e->pre == SONG_END && d > 0) {
+            x = SONG_PRE + slot[ed_slot].preset - 1;
+            song_seq[ed_slot][k] = SQ_OWN;
+        } else {
+            x = song_ord_pre(clampi(song_pre_ord(e->pre) + d, 0, 2 + NPRESETS));
+        }
         if (x == e->pre)
             return;
         e->pre = (uint8_t)x;
         break;
+    case C_SG_SEQ: {                     /* (Appendix T.2) P01 .. P32, S01 .. S16; its own preset's shown as OWN */
+        int own = song_own(ed_slot, k), v = song_seq[ed_slot][k];
+        if (!song_has_seq(e->pre))
+            return;
+        x = clampi((v == SQ_OWN ? SQ_P0 + own - 1 : v) + d, SQ_P0, SQ_END - 1);
+        x = sq_canon(x, own);
+        if (x == v)
+            return;
+        song_seq[ed_slot][k] = (uint8_t)x;
+        break;
+    }
     case C_SG_BARS:
         x = clampi(e->bars + d * (mult > 1 ? 4 : 1), 1, SONG_BARS);
         if (x == e->bars)
             return;
         e->bars = (uint8_t)x;
         break;
-    case C_SG_ON:
-        x = d > 0;
-        if (x == song_on[ed_slot])
-            return;
-        song_on[ed_slot] = (uint8_t)x;
-        app_say("SONG", x ? (n ? "ON" : "ON: NO ENTRIES") : "OFF");
-        break;
     }
     song_edited();
 }
 
-static void song_ins(void)               /* a long SEQ on SEQ SONG: the entry copied in after itself */
+static void song_toggle(void)            /* (Appendix T.2) a long SEQ on SEQ SONG: the slot's song on or off */
+{
+    song_on[ed_slot] = (uint8_t)!song_on[ed_slot];
+    app_say("SONG", song_on[ed_slot] ? (song_len(ed_slot) ? "ON" : "ON: NO ENTRIES") : "OFF");
+    song_edited();
+}
+
+static void song_ins(void)               /* a long SEL on SEQ SONG: the entry copied in after itself */
 {
     song_ent_t *e = song[ed_slot];
+    uint8_t *q = song_seq[ed_slot];
     int k = fu.sg_cur % SONG_N, i;
     if (song_len(ed_slot) >= SONG_N || e[k].pre == SONG_END) {
         app_say("SONG", song_len(ed_slot) >= SONG_N ? "32 ENTRIES: FULL" : "NOTHING TO COPY");
         return;
     }
-    for (i = SONG_N - 1; i > k; i--)
+    for (i = SONG_N - 1; i > k; i--) {
         e[i] = e[i - 1];
+        q[i] = q[i - 1];
+    }
     fu.sg_cur = (uint8_t)(k + 1);
     app_say("ENTRY COPIED", "");
     song_edited();
@@ -3383,17 +3627,84 @@ static void song_ins(void)               /* a long SEQ on SEQ SONG: the entry co
 static void song_del(void)               /* a long REC on SEQ SONG: the entry goes, the rest move up */
 {
     song_ent_t *e = song[ed_slot];
+    uint8_t *q = song_seq[ed_slot];
     int k = fu.sg_cur % SONG_N, i;
     if (e[k].pre == SONG_END) {
         app_say("SONG", "NOTHING TO DELETE");
         return;
     }
-    for (i = k; i < SONG_N - 1; i++)
+    for (i = k; i < SONG_N - 1; i++) {
         e[i] = e[i + 1];
+        q[i] = q[i + 1];
+    }
     e[SONG_N - 1].pre = SONG_END;
     e[SONG_N - 1].bars = 4;
+    q[SONG_N - 1] = SQ_OWN;
     app_say("ENTRY DELETED", "");
     song_edited();
+}
+
+/* ============================================================ SEQ LIBRARY (Appendix T.2) */
+static sq_rec_t sl_view;                 /* the place K1 shows (read when it changes: sl_for) */
+static uint8_t sl_view_ok;               /* ... it holds a sequence (an empty library place: 0) */
+static uint8_t sl_undo_cur;              /* the slot's sq_cur before a load (its undo puts it back) */
+
+static void sl_label(int q, char *o) { sq_text(SQ_P0 + q, o); }   /* place q (0..47): P01 .. P32, S01 .. S16 */
+
+static void sl_fresh(void) { fu.sl_for = 0; }   /* the shown place read again (its contents changed) */
+
+static void sl_load(void)                /* a long SEQ on SEQ LIBRARY: the place's sequence over the sound; again
+                                            within 3 s: undone */
+{
+    uint32_t now = plat_ms();
+    int q = fu.sl_place % (NPRESETS + SQ_N);
+    sq_rec_t r;
+    char t[8];
+    if (fu.sl_at && now - fu.sl_at < UNDO_MS && undo_slot == ed_slot) {
+        pre_to_slot(&pre_undo, ES);
+        ES->dirty = undo_dirty;
+        sq_cur[ed_slot] = sl_undo_cur;
+        slot_loaded(ed_slot);
+        app_say("SEQUENCE", "UNDONE");
+        return;
+    }
+    sl_label(q, t);
+    if (!sq_read(ed_slot, q, &r)) {
+        app_say(t, "EMPTY");
+        return;
+    }
+    slot_to_pre(ES, &pre_undo);
+    undo_dirty = ES->dirty;
+    undo_slot = ed_slot;
+    sl_undo_cur = sq_cur[ed_slot];
+    sq_to_slot(ES, &r);
+    sq_cur[ed_slot] = (uint8_t)sq_canon(SQ_P0 + q, ES->preset);
+    if (sq_cur[ed_slot] != SQ_OWN)
+        ES->dirty = 1;
+    slot_took(ed_slot);
+    fu.sl_at = now ? now : 1;
+    app_say("SEQUENCE LOADED", t);
+}
+
+static void sl_store(void)               /* SAVE on SEQ LIBRARY: the slot's sequence into the place (S01 .. S16) */
+{
+    int q = fu.sl_place % (NPRESETS + SQ_N);
+    sq_rec_t r;
+    char t[8];
+    sl_label(q, t);
+    if (q < NPRESETS) {                  /* (a preset's own: saved with the preset, SAVE's page) */
+        app_say(t, "SAVE IT AS ITS PRESET");
+        return;
+    }
+    sq_from_slot(ES, &r);
+    if (sq_write(ed_slot, q - NPRESETS, &r) != 0) {
+        app_say(t, "NOT STORED");
+        return;
+    }
+    sq_cur[ed_slot] = (uint8_t)(SQ_P0 + q);
+    sl_fresh();
+    fu.redraw |= RD_ALL;
+    app_say("SEQUENCE STORED", t);
 }
 
 static void transport(void)              /* PLAY (Appendix H): the edited slot's sequence starts (in step with any
@@ -4333,14 +4644,19 @@ static void long_press(int b)
             app_say("SCALE + KEY LOCK", on ? "ON" : "OFF");
         }
         break;
-    case B_SEQ:                          /* (Appendix S: only on DRUMS' SEQ pages, has_long; T: SEQ SONG) */
+    case B_SEQ:                          /* (Appendix S: only on DRUMS' SEQ pages, has_long; T.2: SEQ SONG and SEQ
+                                            LIBRARY) */
         if (p == PG_SONG)
-            song_ins();
+            song_toggle();
+        else if (p == PG_SEQLIB)
+            sl_load();
         else
             drum_seq_random();
         break;
-    case B_SEL:                          /* (only on the SEL, EDIT and window pages: has_long) */
-        if (win_page(p))
+    case B_SEL:                          /* (only on the SEL, EDIT and window pages, and SEQ SONG: has_long) */
+        if (p == PG_SONG)                /* (Appendix T.2) the entry copied */
+            song_ins();
+        else if (win_page(p))
             edit_window();
         else
             randomize();
@@ -4354,6 +4670,8 @@ static void short_press(int b)           /* at the release (PLAY and OCT: at the
     case B_SAVE:                         /* on the SAVE page: write, to its SLOT with its name */
         if (fu.page == PG_SAVE && fu.sv_slot > NPRESETS)   /* (Appendix P) SYSEX out */
             frx_save_page(fu.sv_slot - NPRESETS - 1);
+        else if (fu.page == PG_SEQLIB)   /* (Appendix T.2) the sequence into the library */
+            sl_store();
         else if (fu.page == PG_SAVE)
             save_to(fu.sv_slot, fu.sv_name);
         else
@@ -4378,10 +4696,11 @@ static int has_long(int b)
         return 1;
     if (b == B_SEQ)                      /* (Appendix S) on DRUMS' SEQ pages: a new drum sequence; (Appendix T) on
                                             SEQ SONG: an entry more */
-        return fu.page == PG_SONG || (eng(ed_slot) == ENG_DRUMS && (fu.page == PG_SEQ || fu.page == PG_SEQ_SET));
+        return fu.page == PG_SONG || fu.page == PG_SEQLIB ||
+               (eng(ed_slot) == ENG_DRUMS && (fu.page == PG_SEQ || fu.page == PG_SEQ_SET));
     return !acts_on_press(b) && b != B_ENV && b != B_LFO &&   /* (Appendix H: SEQ had no long press; N.5: nor ENV
                                                                  and LFO, always on) */
-           (b != B_SEL || is_opage(fu.page) || is_edit(fu.page) || win_page(fu.page));
+           (b != B_SEL || is_opage(fu.page) || is_edit(fu.page) || win_page(fu.page) || fu.page == PG_SONG);
 }
 
 static void press_now(int b)
@@ -5581,6 +5900,20 @@ static void draw_matrix(void)            /* MATRIX: 8 of the 16 rows; the edited
 
 /* (Appendix T) SEQ SONG: 8 of the song's entries (ENTRY scrolls), the edited one lit; each its preset's number and
  * name (or REST, or END) and its bars; the one playing marked, with how far through its bars it is */
+static void text_fit(char *o, const char *m, int n, int32_t w)   /* m (up to n letters), cut to w pixels (FONT_XS) */
+{
+    int k;
+    for (k = 0; k < n && m[k]; k++) {
+        o[k] = m[k];
+        o[k + 1] = 0;
+        if (text_w(&FONT_XS, o) > w) {
+            o[k] = 0;
+            break;
+        }
+    }
+    o[k] = 0;
+}
+
 static void draw_song(void)
 {
     const song_ent_t *e = song[ed_slot];
@@ -5596,7 +5929,7 @@ static void draw_song(void)
         cv_rect(238, 1 + fu.sg_top * 19 * 8 / shown, 2, 8 * 19 * MTX_SHOWN / shown, C_GRAY);
     }
     for (i = fu.sg_top; i < fu.sg_top + MTX_SHOWN && i < shown; i++) {
-        int32_t y = 3 + (i - fu.sg_top) * 19;
+        int32_t y = 3 + (i - fu.sg_top) * 19, x;
         int play = live && i == sg[ed_slot].ent, pre = e[i].pre;
         uint16_t c = song_on[ed_slot] ? C_WHITE : C_GRAY;
         if (i == fu.sg_cur)
@@ -5610,15 +5943,16 @@ static void draw_song(void)
             continue;
         }
         song_pre_text(pre, t);
-        cv_text(36, y - 1, &FONT_S, t, pre == SONG_REST ? C_DIM : c);
-        if (pre != SONG_REST) {          /* the preset's name, in the room before the bars */
+        x = cv_text(36, y - 1, &FONT_S, t, pre == SONG_REST || pre == SONG_SAME ? C_GRAY : c);
+        if (pre >= SONG_PRE && pre < SONG_SAME) {   /* the preset's name, in the room before the sequence */
             char nm[PRE_NAME + 1];
-            const char *m = pre_names[ed_slot * NPRESETS + (pre - SONG_PRE) % NPRESETS];
-            int k;
-            for (k = 0; k < PRE_NAME && m[k]; k++)
-                nm[k] = m[k];
-            nm[k] = 0;
-            cv_text(60, y, &FONT_XS, nm, c);
+            text_fit(nm, pre_names[ed_slot * NPRESETS + (pre - SONG_PRE) % NPRESETS], PRE_NAME, 136 - (x + 5));
+            cv_text(x + 5, y, &FONT_XS, nm, c);
+        }
+        if (song_has_seq(pre)) {         /* (Appendix T.2) its sequence: OWN, P01 .. P32, S01 .. S16 */
+            int v = sq_canon(song_seq[ed_slot][i], song_own(ed_slot, i));
+            sq_text(v, t);
+            cv_text(140, y, &FONT_XS, t, v == SQ_OWN ? C_GRAY : song_on[ed_slot] ? C_HI : C_GRAY);
         }
         t_int(t, e[i].bars);
         t_cat(t, e[i].bars == 1 ? " BAR" : " BARS");
@@ -5630,8 +5964,96 @@ static void draw_song(void)
             cv_rect(212, y + 5, (int32_t)(f * 20.0f), 6, C_HI);
         }
     }
-    if (!song_on[ed_slot])
-        cv_text(6, MAIN_H - 12, &FONT_XS, "SONG OFF: K4 TURNS IT ON", C_DIM);
+    cv_text(6, MAIN_H - 12, &FONT_XS, song_on[ed_slot] ? "SONG ON: LONG SEQ TURNS IT OFF" :
+                                                         "SONG OFF: LONG SEQ TURNS IT ON",
+            song_on[ed_slot] ? C_GRAY : C_DIM);
+}
+
+/* (Appendix T.2) SEQ LIBRARY: the place K1 shows (a preset's sequence or the library's): its steps and how they
+ * play, whether the slot has it now, and what SAVE and a long SEQ do here */
+static void draw_seqlib(void)
+{
+    int q = fu.sl_place % (NPRESETS + SQ_N), drum = eng(ed_slot) == ENG_DRUMS, i, steps;
+    uint16_t key = (uint16_t)((ed_slot << 6 | q) + 1);
+    const sq_rec_t *r = &sl_view;
+    char t[32], u[PRE_NAME + 1];
+    int32_t x;
+    if (fu.sl_for != key) {              /* (read once: the second half's pass draws the same) */
+        sl_view_ok = (uint8_t)sq_read(ed_slot, q, &sl_view);
+        fu.sl_for = key;
+    }
+    sl_label(q, t);
+    x = cv_text(6, 2, &FONT_M, t, C_HI);
+    if (q < NPRESETS)
+        text_fit(u, pre_names[ed_slot * NPRESETS + q], PRE_NAME, 236 - (x + 8));
+    else
+        text_fit(u, sl_view_ok ? "LIBRARY" : "EMPTY", 8, 120);
+    cv_text(x + 8, 8, &FONT_S, u, sl_view_ok ? C_WHITE : C_DIM);
+    if (sl_view_ok && sq_canon(SQ_P0 + q, ES->preset) == sq_cur[ed_slot])
+        cv_text(236 - text_w(&FONT_XS, "IN USE"), 26, &FONT_XS, "IN USE", C_AMB);
+    if (sl_view_ok) {
+        steps = clampi(r->v[0], 1, SYN_MAX_STEPS);
+        t[0] = 0;
+        t_cat(t, "STEPS ");
+        t_int(u, steps);
+        t_cat(t, u);
+        t_cat(t, "   RATE ");
+        t_cat(t, SYN_DIV_NAME[r->v[1] % SYN_NDIV]);
+        cv_text(6, 26, &FONT_XS, t, C_GRAY);
+        if (drum) {                      /* the eight tracks' steps (a track not RECORD: its function, dim) */
+            int32_t cw = 184 / steps, tr;
+            for (tr = 0; tr < SYN_TRACKS; tr++) {
+                int32_t y = 42 + tr * 11;
+                int f = r->v[3 + tr];
+                cv_text(6, y, &FONT_XS, SYN_TRACK_NAME[tr], C_GRAY);
+                if (f != DF_RECORD) {
+                    cv_rect(50, y + 5, 184, 1, C_LINE);
+                    cv_text(54, y, &FONT_XS, f == DF_EUCLID ? "EUCLID" : "FRACTAL", C_DIM);
+                    continue;
+                }
+                for (i = 0; i < steps; i++) {
+                    int b = tr * SYN_MAX_STEPS + i, v = ((const uint8_t *)r->rec)[b >> 2] >> ((b & 3) * 2) & 3;
+                    cv_rect(50 + i * cw, y + 1, cw > 2 ? cw - 1 : 1, 8, v >= 2 ? C_HI : v ? C_WHITE : C_LINE);
+                }
+            }
+        } else {                         /* the recorded notes as bars by pitch, or the window's steps */
+            fr_view_t w;
+            int rec = r->v[6] != 0, last = -1;
+            int32_t cw = 228 / steps;
+            __builtin_memcpy(&w, r->view, sizeof w);
+            t[0] = 0;
+            t_cat(t, rec ? "RECORDED STEPS" : "FROM THE SEQ WINDOW: ");
+            if (!rec)
+                t_cat(t, FR_SHORT[w.func < FR_NFUNC ? w.func : 0]);
+            cv_text(6, 40, &FONT_XS, t, C_GRAY);
+            for (i = 0; i < steps; i++) {
+                int nt = rec ? r->rec[i].note : REC_GEN;
+                int32_t x0 = 6 + i * cw, y;
+                if (nt == REC_REST) {
+                    last = -1;
+                    continue;
+                }
+                if (nt == REC_TIE) {     /* SUSTAIN: on at the note's height */
+                    if (last >= 0)
+                        cv_rect(x0, last, cw, 3, C_WHITE);
+                    continue;
+                }
+                if (nt == REC_GEN) {     /* the fractal's note (its window picks it as it plays) */
+                    cv_rect(x0, 120, cw > 2 ? cw - 1 : 1, 6, C_DIM);
+                    last = -1;
+                    continue;
+                }
+                y = 130 - clampi(nt - 36, 0, 60) * 4 / 3;
+                cv_rect(x0, y, cw > 2 ? cw - 1 : 1, 4, C_WHITE);
+                last = y;
+            }
+        }
+    } else {
+        cv_text(6, 40, &FONT_XS, "NOTHING STORED HERE YET", C_DIM);
+    }
+    cv_text(6, MAIN_H - 24, &FONT_XS, "LONG SEQ: LOAD IT OVER THE SOUND", C_GRAY);
+    cv_text(6, MAIN_H - 12, &FONT_XS, q < NPRESETS ? "A PRESET'S OWN: SAVE THE PRESET TO CHANGE IT"
+                                                   : "SAVE: STORE THE SLOT'S SEQUENCE HERE", C_GRAY);
 }
 
 static void draw_glo(void)               /* GLO1: the scale on one octave's keys */
@@ -6209,6 +6631,7 @@ static void draw_main_area(void)
         break;
     case PG_STRUM: draw_strum(); break;
     case PG_SONG: draw_song(); break;
+    case PG_SEQLIB: draw_seqlib(); break;
     default:
         if (eng(ed_slot) == ENG_DRUMS && (p == PG_SEQ || p == PG_SEQ_SET)) {
             draw_grid(0);
@@ -7569,6 +7992,27 @@ int app_expect(const char *what, int *got)
         *got = t_eq(ES->name, "V1 SOUND");
     else if (!strcmp(what, "preset"))    /* the edited slot's preset number */
         *got = ES->preset;
+    else if (!strncmp(what, "sq", 2) && strchr(what, '_')) {   /* (Appendix T.2) sqX_S[_Q]: slot S's sequences */
+        const char *a = strchr(what, '_') + 1, *b = strchr(a, '_');
+        int sl = atoi(a) % NSLOTS, q = b ? atoi(b + 1) % (NPRESETS + SQ_N) : 0;
+        sq_rec_t r;
+        if (!strncmp(what, "sqcur_", 6))     /* the sequence the working copy has (SQ_*: 0 OWN, 1.. P, 33.. S) */
+            *got = sq_cur[sl];
+        else if (!strncmp(what, "sqok_", 5)) /* place Q (0..31 P, 32..47 S) holds a sequence */
+            *got = sq_read(sl, q, &r);
+        else if (!strncmp(what, "sqsteps_", 8))   /* place Q's STEPS (0: empty) */
+            *got = sq_read(sl, q, &r) ? r.v[0] : 0;
+        else if (!strncmp(what, "sqrec_", 6))     /* place Q's first recorded step's note */
+            *got = sq_read(sl, q, &r) ? r.rec[0].note : -1;
+        else
+            return 0;
+    }
+    else if (!strncmp(what, "slsteps_", 8))  /* slot S's working copy's STEPS, first step's note, SEQ window's func */
+        *got = pv(&slot[atoi(what + 8) % NSLOTS], P_SSTEPS);
+    else if (!strncmp(what, "slrec_", 6))
+        *got = slot[atoi(what + 6) % NSLOTS].rec[0].note;
+    else if (!strncmp(what, "slssrc_", 7))
+        *got = pv(&slot[atoi(what + 7) % NSLOTS], P_SSRC);
     else if (!strncmp(what, "song", 4) && strchr(what, '_')) {   /* (Appendix T) songX_S[_K]: slot S's song */
         const char *a = strchr(what, '_') + 1, *b = strchr(a, '_');
         int sl = atoi(a) % NSLOTS, k = b ? atoi(b + 1) % SONG_N : 0;
@@ -7582,6 +8026,8 @@ int app_expect(const char *what, int *got)
             *got = song[sl][k].pre;
         else if (!strncmp(what, "songbars_", 9))
             *got = song[sl][k].bars;
+        else if (!strncmp(what, "songseq_", 8))  /* songseq_S_K: entry K's sequence as stored (SQ_*) */
+            *got = song_seq[sl][k];
         else if (!strncmp(what, "songtk_", 7))   /* the render's ticks since step 1 */
             *got = syn_st[sl].song_tk;
         else if (!strncmp(what, "songsil_", 8))  /* the sequence steps silently (a REST) */

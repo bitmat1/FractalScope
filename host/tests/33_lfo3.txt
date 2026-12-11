@@ -7,7 +7,7 @@ frames 5
 expect preset 17
 # LFO1: K1 FUNCTION (TAKAGI, then CANTOR), K2 ZOOM
 press LFO
-expect page 28
+expect page 29
 expect vfunc_1 1
 enc K1 1 slow
 expect vfunc_1 2
@@ -20,7 +20,7 @@ press LFO
 press LFO
 press LFO
 press LFO
-expect page 32
+expect page 33
 expect vfunc_8 8
 enc K1 -4 slow
 expect vfunc_8 4
@@ -34,7 +34,7 @@ frames 10
 shot lfo3_window
 # its SETTINGS: RATE, SYNC, RETRIG, PHASE (325)
 press LFO
-expect page 33
+expect page 34
 enc K4 9 slow
 expect p325 9
 frames 4
@@ -45,13 +45,13 @@ press LFO
 press LFO
 press LFO
 press LFO
-expect page 32
+expect page 33
 enc K1 -5 slow
 expect vfunc_8 16
 frames 40
 expect lfocha_2 1
 press EDIT
-expect page 34
+expect page 35
 enc K2 9 slow
 expect row_src 13
 expect lfo_on_2 1
@@ -68,12 +68,12 @@ press LFO
 press LFO
 press LFO
 press LFO
-expect page 32
+expect page 33
 long SEL
-expect page 17
+expect page 18
 expect edit_view 8
 press SEL
-expect page 18
+expect page 19
 press HOME
 # saved (preset 17 over itself): back to HOME, LFO3 kept in the preset
 press SAVE
@@ -106,7 +106,7 @@ expect lfo_on_2 1
 # GLO2: each slot's output, a meter (slot 1 playing, slots 2-4 silent), its peak held, then falling
 press GLO
 press GLO
-expect page 36
+expect page 37
 key 4 down 120
 frames 30
 atleast vu_0 -30

@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MPL-2.0
+# (Appendix T.2) SEQ LIBRARY and a song's sequences: SAVE stores the slot's sequence into S01-S16 (the presets'
+# own, P01-P32, only with their preset); a long SEQ loads a place's sequence over the sound (again within 3 s:
+# undone); a song entry plays SAME (the sound kept) with another sequence, and OWN puts the preset's own back. Each
+# slot has its own 16 places; they are kept over a reboot.
+# preset 17: INIT (the harness keeps it), 16 steps
+enc PRESET 16
+frames 25
+expect songpreset_0 17
+expect slsteps_0 16
+expect sqcur_0 0
+# SEQ SETTINGS: STEPS 8
+press SEQ
+press SEQ
+expect page 8
+enc K1 -8 slow
+expect slsteps_0 8
+# SEQ LIBRARY: S01 is empty; SAVE stores the slot's sequence there
+press SEQ
+press SEQ
+expect page 10
+expect sqok_0_32 0
+enc K1 32 slow
+frames 3
+shot seqlib_empty
+press SAVE
+frames 3
+expect sqok_0_32 1
+expect sqsteps_0_32 8
+expect sqcur_0 33
+expect sqok_1_32 0
+expect page 10
+frames 3
+shot seqlib_s01
+# a P place isn't written by SAVE (its preset's own)
+enc K1 -32 slow
+press SAVE
+frames 3
+expect sqok_0_32 1
+# the sound again from its preset (16 steps), then S01 loaded over it: the sound stays, the sequence is S01's
+# (STEPS 8 is unsaved: the first turn only warns)
+enc PRESET -1
+enc PRESET -1
+frames 25
+expect songpreset_0 16
+enc PRESET 1
+frames 25
+expect songpreset_0 17
+expect slsteps_0 16
+expect sqcur_0 0
+expect page 10
+enc K1 32 slow
+long SEQ
+frames 3
+expect slsteps_0 8
+expect sqcur_0 33
+expect songpreset_0 17
+expect dirty 1
+# again within 3 s: undone
+long SEQ
+frames 3
+expect slsteps_0 16
+expect sqcur_0 0
+# P01's sequence over preset 17's sound
+enc K1 -32 slow
+long SEQ
+frames 3
+expect sqcur_0 1
+expect songpreset_0 17
+frames 200
+# a song: entry 1 preset 17 with its OWN sequence, entry 2 SAME with S01, a bar each
+press SEQ
+press SEQ
+press SEQ
+expect page 9
+enc K2 1 slow
+expect songpre_0_0 18
+expect songseq_0_0 0
+enc K4 -3 slow
+enc K1 1 slow
+enc K2 1 slow
+enc K2 -17
+expect songpre_0_1 34
+enc K3 16
+expect songseq_0_1 33
+enc K4 -3 slow
+expect songlen_0 2
+long SEQ
+expect songon_0 1
+frames 3
+shot song_seq
+# PLAY: entry 1 puts preset 17's own sequence back (P01's was loaded)
+press PLAY
+frames 3
+expect seq_0 1
+expect sqcur_0 0
+expect slsteps_0 16
+# bar 2: the same sound, S01's sequence, from step 1
+frames 120
+expect songent_0 1
+expect songpreset_0 17
+expect sqcur_0 33
+expect slsteps_0 8
+expect sstep_0 0
+# bar 3: entry 1 again, the preset's own
+frames 120
+expect songent_0 0
+expect sqcur_0 0
+expect slsteps_0 16
+expect sstep_0 0
+press PLAY
+frames 3
+expect seq_0 0
+# K3 on entry 2 down to P17 shows OWN (stored as OWN); SAME's own preset is entry 1's
+enc K1 -5 slow
+enc K1 1 slow
+enc K3 -16 slow
+expect songseq_0_1 0
+enc K3 16 slow
+expect songseq_0_1 33
+# kept: the library over a reboot, the song's sequences in the settings
+frames 150
+reboot
+frames 30
+expect sqok_0_32 1
+expect sqsteps_0_32 8
+expect sqok_1_32 0
+expect songseq_0_1 33
+expect songpre_0_1 34
+# the drums have places of their own: S01 stores their pattern's values
+enc ALGO 3
+frames 5
+expect slot 3
+expect sqok_3_32 0
+press SEQ
+press SEQ
+press SEQ
+press SEQ
+expect page 10
+enc K1 32 slow
+press SAVE
+frames 3
+expect sqok_3_32 1
+expect sqok_2_32 0
+expect sqok_0_32 1
+frames 3
+shot seqlib_drums

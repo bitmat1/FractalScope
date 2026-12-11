@@ -2,7 +2,8 @@
 # (Appendix T) SEQ SONG: a slot's chain of presets, each for a number of bars (4 beats; 120 BPM: a bar is 2 s, 120
 # frames). PLAY starts the song from entry 1; a step before an entry ends the next one's preset loads and the
 # sequence plays step 1 again on its first bar; a REST entry steps silently; the song loops after its last entry.
-# A long SEQ copies an entry, a long REC deletes one; the songs are kept in the settings.
+# (Appendix T.2) K1 ENTRY, K2 PRESET, K3 SEQ, K4 BARS; a long SEQ turns the song on and off, a long SEL copies an
+# entry, a long REC deletes one; the songs are kept in the settings.
 frames 30
 expect slot 0
 expect songpreset_0 1
@@ -18,25 +19,25 @@ shot song_empty
 enc K2 2 slow
 expect songpre_0_0 3
 expect songlen_0 1
-enc K3 -3 slow
+enc K4 -3 slow
 expect songbars_0_0 1
 # entry 2: a REST of 1 bar
 enc K1 1 slow
 enc K2 1 slow
-enc K2 -1 slow
+enc K2 -2 slow
 expect songpre_0_1 1
-enc K3 -3 slow
+enc K4 -3 slow
 expect songbars_0_1 1
 # entry 3: preset 3 for 2 bars; ENTRY stops at the END after the last
 enc K1 1 slow
 enc K2 3 slow
 expect songpre_0_2 4
-enc K3 -2 slow
+enc K4 -2 slow
 expect songbars_0_2 2
 enc K1 5 slow
 expect songlen_0 3
-# SONG on, then PLAY: entry 1's preset at once
-enc K4 1 slow
+# SONG on (a long SEQ), then PLAY: entry 1's preset at once
+long SEQ
 expect songon_0 1
 press PLAY
 frames 3
@@ -97,8 +98,8 @@ atmost songtk_0 -1
 frames 120
 atleast songtk_0 0
 expect songent_0 0
-# SONG off: the sequence plays on, on the preset it has; off the REST too
-enc K4 -1 slow
+# SONG off (a long SEQ): the sequence plays on, on the preset it has; off the REST too
+long SEQ
 expect songon_0 0
 expect songent_0 -1
 expect songsil_0 0
@@ -110,9 +111,9 @@ release GLO
 frames 5
 expect seq_0 0
 expect seq_1 0
-# a long SEQ: the entry copied in after itself; a long REC: the entry goes
+# a long SEL: the entry copied in after itself; a long REC: the entry goes
 enc K1 -5 slow
-long SEQ
+long SEL
 frames 2
 expect songlen_0 4
 expect songpre_0_1 3
@@ -125,7 +126,7 @@ expect songpre_0_1 1
 expect page 9
 expect armed 0
 # kept in the settings
-enc K4 1 slow
+long SEQ
 frames 150
 reboot
 frames 30

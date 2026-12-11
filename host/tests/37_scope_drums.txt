@@ -33,7 +33,7 @@ press GLO
 press GLO
 press GLO
 frames 3
-expect page 40
+expect page 41
 key 12 down 100
 frames 60
 expect scope_trig 1

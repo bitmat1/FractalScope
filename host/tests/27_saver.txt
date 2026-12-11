@@ -6,7 +6,7 @@ enc PRESET -16
 frames 25
 frames 5
 press FX
-expect page 11
+expect page 12
 expect saver 0
 expect oct_0 0
 expect p3 82
@@ -56,7 +56,7 @@ blip PLAY 4
 expect saver_mute 1
 blip HOME 3
 expect saver 0
-expect page 11
+expect page 12
 frames 30
 hold OCT-
 frames 2
@@ -70,7 +70,7 @@ key 5 down 100
 frames 2
 expect saver 0
 expect saver_mute 0
-expect page 11
+expect page 12
 key 5 up
 frames 300
 expect snotes_0 0
@@ -134,7 +134,7 @@ expect saver 1
 expect saver_mute 1
 press HOME
 expect saver 0
-expect page 11
+expect page 12
 # with a sequence playing it does not start
 press PLAY
 frames 36300

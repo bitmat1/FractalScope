@@ -11,7 +11,7 @@ press FX
 press FX
 press FX
 press FX
-expect page 16
+expect page 17
 expect p230 0
 expect p231 20
 expect p232 50
@@ -78,7 +78,7 @@ enc K1 -100 slow
 expect p230 0
 enc ALGO 1
 frames 25
-expect page 16
+expect page 17
 enc K1 100 slow
 expect p230 100
 rec rv_slot2
@@ -93,4 +93,4 @@ frames 2
 expect p230 0
 enc ALGO -1
 frames 25
-expect page 16
+expect page 17
