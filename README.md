@@ -341,6 +341,7 @@ the sequence, so one sound can play several patterns without saving it into seve
   the preset of the nearest entry above that names one), so moving an entry to another preset takes OWN with it.
 * A **long SEQ** on the page (or on SEQ COPY TO LIBRARY) turns the slot's song on or off; a **long SEL** copies the
   entry in after itself; a **long REC** deletes it.
+* The header shows the song's length, **TOTAL - 16 BARS** (every entry's bars, RESTs included), left of the battery.
 * **One sound, several patterns**: make each pattern on the SEQ pages and save it (SAVE on SEQ COPY TO LIBRARY puts
   the slot's sequence into an S place), or copy one place's sequence to others with K4 COPY; then give the song
   entries SAME and the sequences you want.
@@ -363,7 +364,8 @@ everything else stay with the preset. Each slot has 48 places for sequences: **P
 each of its presets, and **S01–S16**, 16 more (the library).
 
 * The fourth SEQ page, **SEQ COPY TO LIBRARY**, looks like SEQ SETTINGS: the slot's sequence as it plays, and four
-  knobs. **K1 SOURCE** is the place to copy from, **K2 DEST** the first place to copy to, **K3 UNTIL** the last
+  knobs. **K1 SOURCE** is the place to copy from (the page opens on the slot's own preset's, shown as **OWN**),
+  **K2 DEST** the first place to copy to, **K3 UNTIL** the last
   (from the place after DEST up to S16; `--` copies to DEST alone), so one sequence can fill several places at once.
 * **K4 COPY**: turn it clockwise once and the header asks (`SURE? TURN AGAIN`, with the places); turn it clockwise
   again (within 5 s) to copy, and the header says how many places were written. Turning it anticlockwise, or any
@@ -485,7 +487,8 @@ each of its presets, and **S01–S16**, 16 more (the library).
 * Each slot has **32 presets**. Slots 1–3's are **named sounds that sound like their names**: DEEP BASS plays two
   octaves down with saws and a square through a low-pass filter, BELL ARP has the arpeggiator on and a bell that
   decays fast to a low sustain and rings on after you let go, the church and jazz organs ignore velocity, the pads
-  swell in slowly.
+  swell in slowly. Each has a **sequence of its own**, drawn when the set is made (its SEQ window, STEPS of 4, 8, 16
+  or 32, RATE, RANGE, DENSITY and GATE), so PLAY gives every preset a different pattern.
 
   ![](docs/img/named_deep_bass.png)
 
@@ -515,8 +518,8 @@ each of its presets, and **S01–S16**, 16 more (the library).
 * **New sounds, same names**: ENV + GLO, then PLAY. Every preset of every slot gets a new random sound under the
   name it had, **your saved ones too** (back them up first). Their ARP and SEQ are drawn too, always with **4, 8, 16
   or 32 steps**, never a number between.
-* **Factory presets back**: hold SAVE while powering on, then press SAVE. Slots 1–3 get the named sounds again and
-  the drums new drawn sounds, **your saved ones too**.
+* **Factory presets back**: hold SAVE while powering on, then press SAVE. Slots 1–3 get the named sounds again (with
+  newly drawn sequences) and the drums new drawn sounds, **your saved ones too**.
 * **Backup**: SX ALL (or the librarian's Save library) keeps every preset in one .syx file; every preset and setting
   to a file and back over USB with fm1-base's `tools/fm1_backup.py`.
 

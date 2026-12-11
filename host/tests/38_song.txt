@@ -36,6 +36,9 @@ enc K4 -2 slow
 expect songbars_0_2 2
 enc K1 5 slow
 expect songlen_0 3
+# the header's TOTAL: every entry's bars
+expect songtotal_0 4
+shot song_total
 # SONG on (a long SEQ), then PLAY: entry 1's preset at once
 long SEQ
 expect songon_0 1

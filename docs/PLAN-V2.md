@@ -1606,8 +1606,9 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   device build was the owner's (the supply_t warning gone); moved under the slots' dots at their request; the
   owner: "the battery gauge looks fine". Test: 40_battery new; the README's screenshots taken again.
 - [ ] **P7t3 Appendix T.3: SEQ COPY TO LIBRARY (K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY; the page drawn like SEQ
-  SETTINGS)**: built 2026-12-11, host tests pass. The device build is the owner's. Waiting for the owner's report.
-  Test: 39_seqlib rewritten.
+  SETTINGS)**: built 2026-12-11, host tests pass; the owner: "copy page works". Then (T.3, the owner's next words)
+  SOURCE opens on the slot's own preset's (OWN), SEQ SONG's header shows TOTAL - n BARS, and the named factory
+  presets draw their sequences: built, waiting for the owner's report. Test: 39_seqlib rewritten; 38_song.
 
 
 ### Build log (fill in per phase)
@@ -2935,3 +2936,21 @@ Built (P7t3):
 - **Tests**: `39_seqlib` rewritten (SAVE into S01, S01 copied to S02-S04 after the question, cancelling, another knob
   forgetting the question, UNTIL clamped, a copy into P01, a copy into the place in use playing at once, the long
   SEQ song toggle, the drums' own places).
+
+### T.3, then: OWN, the song's total, the factory presets' sequences (2026-12-11)
+
+The owner: "copy page works, when it opens the source should be set to the current preset and say this or own to
+signify that it source is current preset. on the song page, display the total bars of the song to the left of the
+battery indicator like "total - 16 bars" for however many bars in total". Then: "randomize all the sequences for
+the initial presets, so that they are not all the same on 1st boot".
+
+- **SOURCE opens on OWN**: `go_page` to `PG_SEQLIB` (and ALGO while on it) sets `fu.sl_place` to the slot's preset's
+  place; K1 and the copy's messages show it as `OWN` (`sq_canon`).
+- **TOTAL - n BARS** (`song_bars`: the entries' bars before the first END, RESTs included) in the header's second
+  row on SEQ SONG, left of the battery, always (also while a turned value or a message shows on the left).
+- **The factory presets' sequences**: `pre_random_seq` (presets.c) draws a preset's SEQ window, STEPS (4, 8, 16 or
+  32), RATE, RANGE, DENSITY and GATE; SOURCE is the window, KEYS and SEQ on/off are kept. `fac_named` calls it
+  before its recipe (a recipe's SEQ keys win), from `fac_seed` (each FM-1 and each remake its own; the harness:
+  fixed). `FAC_GEN` stays 3: banks already made keep their sequences (an update doesn't overwrite saved presets);
+  SAVE held at power-on remakes the set with the new sequences. The drums keep their kits' patterns.
+- **Tests**: 39_seqlib (SOURCE opens on P17; P01 and P02's drawn steps), 38_song (`songtotal_0`).

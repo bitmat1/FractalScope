@@ -122,3 +122,4 @@ void pre_randomize(preset_t *p, uint32_t *rng, int sound, int weird);
 void pre_wild_rows(preset_t *p, uint32_t *rng, int from, int n, int lo, int hi, int e);
 void pre_random_func(preset_t *p, int pw, int func, uint32_t *rng);   /* window pw as func, its values drawn */
 void pre_random_name(preset_t *p, uint32_t *rng, int drums);          /* a factory name (Appendix H) */
+void pre_random_seq(preset_t *p, uint32_t *rng);   /* (T.3) the SEQ's window, STEPS, RATE, RANGE, DENSITY, GATE drawn */

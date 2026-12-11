@@ -2401,8 +2401,8 @@ static void ctl_value(int i, char *o)
             t_cat(o, "--");
         break;
     }
-    case C_SL:
-        sl_label(fu.sl_place % (NPRESETS + SQ_N), o);
+    case C_SL:                           /* (the slot's own preset's: OWN) */
+        sq_text(sq_canon(SQ_P0 + fu.sl_place % (NPRESETS + SQ_N), ES->preset), o);
         break;
     case C_SL_DST:
         sl_label(fu.sl_dst % (NPRESETS + SQ_N), o);
@@ -3128,6 +3128,10 @@ static void go_page(int p)
         fu.gslot = ed_slot;
     if (p == PG_SAVE && fu.page != PG_SAVE)
         sv_init();
+    if (p == PG_SEQLIB && fu.page != PG_SEQLIB) {   /* (T.3) opened: SOURCE the slot's own preset's (OWN) */
+        fu.sl_place = (uint8_t)((ES->preset - 1) % NPRESETS);
+        fu.sl_arm = 0;
+    }
     fu.page = (uint8_t)p;
     fu.shown = -1;
     fu.redraw |= RD_ALL;
@@ -3427,7 +3431,15 @@ static int song_len(int s)               /* the entries before the first END */
     return n;
 }
 
-static int song_live(int s) { return song_on[s] && song_len(s) > 0; }   /* the slot's sequence follows its song */
+static int song_live(int s) { return song_on[s] && song_len(s) > 0; }
+
+static int song_bars(int s)              /* (T.3) the song's length: its entries' bars */
+{
+    int k, n = song_len(s), bars = 0;
+    for (k = 0; k < n; k++)
+        bars += song[s][k].bars;
+    return bars;
+}   /* the slot's sequence follows its song */
 
 static void song_rest(int s, int rest)   /* a REST entry: the sequence steps silently (or no longer) */
 {
@@ -3689,7 +3701,7 @@ static void sl_copy(void)
     int q, b, n = 0, bad = 0, use = 0;
     sq_rec_t r;
     char t[8], u[24];
-    sl_label(src, t);
+    sq_text(sq_canon(SQ_P0 + src, ES->preset), t);   /* (the slot's own preset's: OWN) */
     if (bu_held) {
         app_say("NOT COPIED", "BUSY");
         return;
@@ -3755,7 +3767,7 @@ static void sl_turn(int c, int32_t d)    /* SEQ LIBRARY's knobs */
         } else {
             char t[8], u[8], m[28];
             fu.sl_arm = now ? now : 1;
-            sl_label(fu.sl_place % SL_NQ, t);
+            sq_text(sq_canon(SQ_P0 + fu.sl_place % SL_NQ, ES->preset), t);
             sl_label(fu.sl_dst % SL_NQ, u);
             m[0] = 0;
             t_cat(m, t);
@@ -4020,6 +4032,10 @@ static void slot_edit(int s)             /* the edited slot: its engine, colour,
     dst_init(eng(ed_slot));
     if (!pg_ok(fu.page))
         go_page(PG_HOME);
+    if (fu.page == PG_SEQLIB) {          /* (T.3) SEQ COPY TO LIBRARY: SOURCE the new slot's own preset's */
+        fu.sl_place = (uint8_t)((ES->preset - 1) % NPRESETS);
+        fu.sl_arm = 0;
+    }
     fu.mrow = fu.mtop = 0;
     t_int(u, ed_slot + 1);
     t_cat(t, u);
@@ -6421,6 +6437,15 @@ static void draw_top(void)
             cv_text(BAT_X - 6 - text_w(&FONT_XS, t), 22, &FONT_XS, t, C_AMB);   /* (left of the battery) */
         }
     }
+    if (fu.page == PG_SONG) {            /* (T.3) the song's length: its entries' bars, left of the battery */
+        int bars = song_bars(ed_slot);
+        t[0] = 0;
+        t_cat(t, "TOTAL - ");
+        t_int(u, bars);
+        t_cat(t, u);
+        t_cat(t, bars == 1 ? " BAR" : " BARS");
+        cv_text(BAT_X - 6 - text_w(&FONT_XS, t), 22, &FONT_XS, t, C_WHITE);
+    }
     draw_battery(now);
     cv_rect(0, TOP_H - 1, 240, 1, C_LINE);
     cv_blit(0, 0);
@@ -8097,6 +8122,8 @@ int app_expect(const char *what, int *got)
             *got = sg[sl].run ? sg[sl].ent : -1;
         else if (!strncmp(what, "songlen_", 8))
             *got = song_len(sl);
+        else if (!strncmp(what, "songtotal_", 10))   /* (T.3) the header's TOTAL */
+            *got = song_bars(sl);
         else if (!strncmp(what, "songon_", 7))
             *got = song_on[sl];
         else if (!strncmp(what, "songpre_", 8))   /* songpre_S_K: entry K's pre (0 END, 1 REST, 2 + preset - 1) */
@@ -8118,6 +8145,8 @@ int app_expect(const char *what, int *got)
         *got = bat_fill(plat_ms());
     else if (!strcmp(what, "batlow"))    /* the gauge is red */
         *got = bat_low;
+    else if (!strcmp(what, "slsrc"))     /* (T.3) SEQ COPY TO LIBRARY's SOURCE place (0..47) */
+        *got = fu.sl_place;
     else if (!strcmp(what, "pending"))   /* PRESET turned, not loaded yet: the target (0: none) */
         *got = fu.pre_pending ? fu.pre_target : 0;
     else if (!strcmp(what, "migrated"))

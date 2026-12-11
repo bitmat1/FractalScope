@@ -19,8 +19,12 @@ expect slsteps_0 8
 press SEQ
 press SEQ
 expect page 10
+# (opened: SOURCE the slot's own preset's, P17, shown as OWN)
+expect slsrc 16
+frames 3
+shot seqlib_own
 expect sqok_0_32 0
-enc K1 32 slow
+enc K1 16 slow
 enc K2 32 slow
 frames 3
 shot seqlib_empty
@@ -85,12 +89,14 @@ expect sqok_0_36 0
 # UNTIL never before DESTINATION (--: that one alone); into P01 (a preset's own, its sound kept)
 enc K2 -36 slow
 enc K3 -48 slow
+# (the factory presets' sequences are drawn, each its own: here P01 16 steps, P02 4)
 expect sqsteps_0_0 16
+expect sqsteps_0_1 4
 enc K4 1
 enc K4 1
 frames 3
 expect sqsteps_0_0 8
-expect sqsteps_0_1 16
+expect sqsteps_0_1 4
 # a long SEQ here: the song on, and off
 expect songon_0 0
 long SEQ
@@ -165,7 +171,8 @@ press SEQ
 press SEQ
 press SEQ
 expect page 10
-enc K1 32 slow
+expect slsrc 16
+enc K1 16 slow
 enc K2 -48 slow
 enc K2 16 slow
 enc K3 -48 slow
