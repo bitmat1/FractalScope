@@ -37,7 +37,7 @@ the flash store and the audio DMA; the app fills in a small contract (`app_init`
 
 | File | What it holds |
 | --- | --- |
-| `app/app.c`, `app/app.h` | Everything above the sound: settings, pages, input, drawing, the fractal jobs, MIDI, the intro. A **unity build**: fm1-base's `device/unity.c` includes `app.h`, the platform, then `app.c`, which includes `params.c` and `presets.c` |
+| `app/app.c`, `app/app.h` | Everything above the sound. A **unity build**: fm1-base's `device/unity.c` includes `app.h`, the platform, then `app.c`, which includes `params.c`, `presets.c` and then (v3) its parts in order, each seeing the ones before it: `slots.c`, `settings.c`, `banks.c` (with `factory.c`), `sequences.c`, `jobs.c`, `ui.c`, `input.c`, `song.c`, `library.c`, `midi.c`, `sysex.c`, `draw.c`, `contract.c`, `intro.c`, `saver.c`, `frame.c`, `host.c`. A function used before its part needs a prototype near the top of an earlier part (see `ui.c`'s) |
 | `app/params.[ch]` | The **parameter registry**: every value by a stable ID, its range, default, format, random range, modulation class and scope (preset, global, window) |
 | `app/presets.[ch]` | The stored preset (956 bytes since Appendix N, FRB4), banks of 4, INIT, names, the random draw, the older layouts' conversions |
 | `app/factory.c` | Slots 1-3's named factory sounds (Appendix R): one recipe string each, `NAME\|KEY=VALUE ...` over INIT; to change a sound, edit its tokens (the keys are listed at the top of the file) and run `36_named`, whose `fac_bad` check fails on any token that doesn't read |
@@ -62,7 +62,7 @@ fractal jobs. They talk through:
 **Fractal tables are built in the main loop**, 32 points at a time within a time budget (`jobs_run`), mip-mapped and
 cross-faded in the render, so editing never blocks the screen or the sound.
 
-**Pages** are a ring (`PG[]` in `app.c`, the `PG_*` enum, `GROUP[]` for the buttons). Each page has four footer
+**Pages** are a ring (`PG[]` in `ui.c`, the `PG_*` enum, `GROUP[]` for the buttons). Each page has four footer
 controls: a registry ID, or a negative `C_*` code for special controls (window values, the matrix, the SAVE page...).
 `pgp()` swaps in DRUMS' own pages; `pg_ok()` says which pages an engine has.
 
@@ -95,18 +95,14 @@ controls: a registry ID, or a negative `C_*` code for special controls (window v
 A preset stores its values **by registry ID**, and the settings object stores the globals by ID. So:
 
 - **Never renumber or reorder** the `P_*` enum in `params.h`. New IDs go at the end.
-- A preset has room for **326 values** (`PRE_MAXVALS`), and `NPARAM` is 326 now: **the registry is full again.**
-  Appendix N's layout (FRB4: 956 bytes, 4 to a bank, 3,832 of 3,840 bytes, 16 rows of 3 bytes) leaves **8 bytes a
-  bank**: one more value would need 8 bytes, so a further value needs a retired ID or yet another layout (fewer
-  presets a bank, packed values). No `OLD` or `V1` ID is left: ENV3 took v1's 6, 12, 13 and 16 (`P_E3A` ..).
-- The settings keep `SET_NG` (312) values: every **global** must have an ID below it (`par_registry_ok` checks), so
-  the settings' layout stayed as it was.
-- An older bank converts as it loads: FRB2 (`pre_from_v4`), FRB3 (`pre_from_frb3`, which runs its version's steps
-  `pre_v5` .. `pre_v8` and `pre_n_ids`). Before you reuse an ID, grep for it: the conversions of old presets (`pre_from_v4`) read old
-  values by ID straight from the stored bytes. Give the reused ID a clear `#define` name (see `P_XTYPE` .. `P_KMIX`,
-  `P_MCHD`) and make sure old stored values in it are reset:
-  - a **preset** value: raise `PRE_VERSION` and reset the ID as an older preset loads (see `pre_v5`);
-  - a **global** value: raise `SET_GEN` in `app.c` and reset the ID in `settings_load` when `gen` is older.
+- A preset has room for **326 values** (`PRE_MAXVALS`), and `NPARAM` is 326: the layout (FRB5: 956 bytes, 4 to a
+  bank, 3,832 of 3,840 bytes, 16 rows of 3 bytes) leaves **8 bytes a bank**. **v3 freed three IDs, 322–324**
+  (`P_SPARE1`..`P_SPARE3`, page `OLD`): use those first.
+- **v3 reads no older layout** (Appendix X): there are no conversions. If a later change has to alter a stored
+  layout, decide with the owner whether to convert or to break again, and say so in the README. A reused ID needs
+  its old stored values reset (raise `PRE_VERSION` for a preset value; for a global, change the settings' layout).
+- IDs were **renamed in place** for v3 (`P_FENV` → `P_E3A`, `P_W4_0` → `P_WL3_0`, OSC4's → `P_MOD1`..`P_MOD4`, the
+  FX CHAIN at 312–315): the number is what is stored, the name only says what it is now.
 - `docs/PARAMS.md` is generated from the registry; regenerate it after a change (see below).
 
 ## Recipes
@@ -116,17 +112,23 @@ format and scope; put its ID in the page's `ctl[]`; apply it in `slot_apply()` (
 read `glob[]` (a global); add a host test; add any new on-screen words to `words.tsv`.
 
 **A new page.** Add a `PG_*` value to the enum (the pages are numbered by position, so every test's `expect page N`
-after it moves: update them), its `PG[]` entry, its button group's count in `GROUP[]`, a draw function in
-`draw_main_area()`, and its place in the README's page list. The ring is currently 42 pages (Appendix T's SEQ SONG is page 9, Appendix T.2's SEQ COPY TO LIBRARY page 10).
+after it moves: update them), its `PG[]` entry in `ui.c`, its button group's count in `GROUP[]`, a draw function in
+`draw_main_area()` (`draw.c`), the timed redraw list in `frame.c` if it animates, and its place in the README's page
+list. The ring is 41 pages since v3.1 (HOME4 MACROS is page 3, SEQ ALL SONGS 11, FX CHAIN 14, FX1–FX4 15–18). FX1–FX4
+are the chain's places: `pgp` gives each the page of the effect in it (`FXPG` in `ui.c`, `page_fx`), and `pg_ok`
+passes over an empty one, so a test that visits them fills the places first on FX CHAIN.
 
 **A new oscillator function.** Functions are stored in presets by their number in the `FR_*` enum, so inserting
 one renumbers every function after it in every saved preset. Either add it at the end (before `FR_NFUNC`; it is then
 an oscillator's only, like STRING and CHAOS, since windows of other kinds take `0 .. FR_NWIN-1`) or add a preset
 conversion with a new `PRE_VERSION`. Then `FR_NAME`, `FR_SHORT`, `fr_zoom_max`'s table, `fr_prep`/`fr_raw_block` in
-`fractal.c`, `view_bad` in `app.c`, and the random draw in `presets.c`.
+`fractal.c`, `view_bad` in `settings.c`, and the random draw in `presets.c`.
 
-**A new effect.** In `synth.c`, per slot in `slot_out` (RAM code: inline helpers only). Skip all work when its
-amount is 0, so it costs nothing until used. Measure with the host's `*_check.py` style: record, then check levels
+**A new effect.** In `synth.c`, per slot in `slot_out` (RAM code: inline helpers only), as one more `FX_*` the FX
+CHAIN can place, added at the end of the enum (presets store it by number): `FX_NAME`, `FX_ON_ID`, `FX_MIX_ID`,
+`FXPG` (its page), `FX_ORD` (K2's order in `input.c`), the draw switch in `draw.c`, `pre_fx_on`'s order, the editor's
+section list in `host/sim.c` `wd_engine`, and `slot_apply`'s `fx_order`. It runs only when listed and ON, so it costs
+nothing until used. Measure with the host's `*_check.py` style: record, then check levels
 and spectra in Python.
 
 **Regenerate PARAMS.md** (after `host/run.sh`, which makes `build/host/gen`):
@@ -143,7 +145,7 @@ build/param_table > docs/PARAMS.md     # then put the heading back
   and runs every `host/tests/*.txt`, then the Python checks. Exit 0 means everything passes.
 - A test script is lines of commands: `frames N`, `key K down VEL`, `press NAME`, `long NAME`, `enc NAME D [slow|fast]`,
   `midi on N V CH`, `shot FILE`, `rec FILE` / `recstop`, `expect WHAT VALUE`, `atleast`/`atmost`, `reboot`, `intro`,
-  `jack in|out`. The full list is at the top of `host/sim.c`; `app_expect()` in `app.c` lists what `expect` can read
+  `jack in|out`. The full list is at the top of `host/sim.c`; `app_expect()` in `host.c` lists what `expect` can read
   (`pN` is registry value N of the edited slot).
 - Encoders accelerate: a slow detent right after fast turns may still count as fast. Put `frames 10` between them.
 - The harness keeps preset 17 of slots 1–3 as INIT and drum preset 1 as the first kit, so tests have known sounds
@@ -154,7 +156,7 @@ build/param_table > docs/PARAMS.md     # then put the heading back
   a function or the preset layout, run `build/host/sim host/web_data.txt web/editor` and commit
   `web/editor/fractal_data.js`, then `python3 host/bundle_editor.py` and commit `web/fractalscope-editor.html` (after any
   change in `web/editor/` too); `run.sh` fails while either is out of date. `host/sysex_check.js` (node) checks the
-  editor's codec against 34_sysex's dumps. SysEx commands live in `app_sysex` (`app.c`); the editor's copy of the
+  editor's codec against 34_sysex's dumps. SysEx commands live in `app_sysex` (`sysex.c`); the editor's copy of the
   protocol in `web/editor/fractal.js`: change both. The app's SysEx statics are `frx_*`, since the unity build puts
   fm1-base's USB code (`sx_*`) beside them.
 - **The host's timing means nothing for the FM-1.** Measure CPU on the device with GLO3's meter (AUDIO LOAD, PEAK,

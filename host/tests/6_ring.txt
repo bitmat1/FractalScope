@@ -1,190 +1,195 @@
-# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 42 pages since Appendix T.2 (41 since T, 40 since S, 39 since O), HOME's three since Appendix K). SELECT steps through the pages and
+# v2 phase 1: the page ring (docs/PLAN-V2.md section 3; 41 pages since v3.1 (43 since v3, 42 since Appendix T.2, 41 since T, 40 since S, 39 since O), HOME's three since Appendix K). SELECT steps through the pages and
 # wraps; each page button jumps into its group and steps through it; K1-K4 edit the four footer values; turns
 # accelerate.
 # start on INIT (preset 17: the harness keeps it INIT; on the FM-1 the factory set is all drawn)
 enc PRESET -16
 frames 25
 frames 10
+# (v3.1) every FX place filled, so all 41 pages are in the ring: FILTER, DELAY, CHORUS, REVERB
+press FX
+expect page 14
+enc K1 1
+enc K2 4
+enc K1 1
+enc K2 3
+enc K1 1
+enc K2 3
+expect p313 4
+expect p314 3
+expect p315 6
+press HOME
 expect page 0
-shot ring_01
+shot ring_1
 enc SELECT 1 slow
 expect page 1
 frames 4
-shot ring_02
+shot ring_2
 enc SELECT 1 slow
 expect page 2
 frames 4
-shot ring_03
+shot ring_3
 enc SELECT 1 slow
 expect page 3
 frames 4
-shot ring_04
+shot ring_4
 enc SELECT 1 slow
 expect page 4
 frames 4
-shot ring_05
+shot ring_5
 enc SELECT 1 slow
 expect page 5
 frames 4
-shot ring_06
+shot ring_6
 enc SELECT 1 slow
 expect page 6
 frames 4
-shot ring_07
+shot ring_7
 enc SELECT 1 slow
 expect page 7
 frames 4
-shot ring_08
+shot ring_8
 enc SELECT 1 slow
 expect page 8
 frames 4
-shot ring_09
+shot ring_9
 enc SELECT 1 slow
 expect page 9
 frames 4
-shot ring_song
+shot ring_10
 enc SELECT 1 slow
 expect page 10
 frames 4
-shot ring_seqlib
+shot ring_11
 enc SELECT 1 slow
 expect page 11
 frames 4
-shot ring_10
+shot ring_12
 enc SELECT 1 slow
 expect page 12
 frames 4
-shot ring_11
+shot ring_13
 enc SELECT 1 slow
 expect page 13
 frames 4
-shot ring_12
+shot ring_14
 enc SELECT 1 slow
 expect page 14
 frames 4
-shot ring_13
+shot ring_15
 enc SELECT 1 slow
 expect page 15
 frames 4
-shot ring_14
+shot ring_16
 enc SELECT 1 slow
 expect page 16
 frames 4
-shot ring_15
+shot ring_17
 enc SELECT 1 slow
 expect page 17
 frames 4
-shot ring_16
+shot ring_18
 enc SELECT 1 slow
 expect page 18
 frames 4
-shot ring_17
+shot ring_19
 enc SELECT 1 slow
 expect page 19
 frames 4
-shot ring_18
+shot ring_20
 enc SELECT 1 slow
 expect page 20
 frames 4
-shot ring_19
+shot ring_21
 enc SELECT 1 slow
 expect page 21
 frames 4
-shot ring_20
+shot ring_22
 enc SELECT 1 slow
 expect page 22
 frames 4
-shot ring_21
+shot ring_23
 enc SELECT 1 slow
 expect page 23
 frames 4
-shot ring_22
+shot ring_24
 enc SELECT 1 slow
 expect page 24
 frames 4
-shot ring_23
+shot ring_25
 enc SELECT 1 slow
 expect page 25
 frames 4
-shot ring_24
+shot ring_26
 enc SELECT 1 slow
 expect page 26
 frames 4
-shot ring_25
+shot ring_27
 enc SELECT 1 slow
 expect page 27
 frames 4
-shot ring_26
+shot ring_28
 enc SELECT 1 slow
 expect page 28
 frames 4
-shot ring_27
+shot ring_29
 enc SELECT 1 slow
 expect page 29
 frames 4
-shot ring_28
+shot ring_30
 enc SELECT 1 slow
 expect page 30
 frames 4
-shot ring_29
+shot ring_31
 enc SELECT 1 slow
 expect page 31
 frames 4
-shot ring_30
+shot ring_32
 enc SELECT 1 slow
 expect page 32
 frames 4
-shot ring_31
+shot ring_33
 enc SELECT 1 slow
 expect page 33
 frames 4
-shot ring_32
+shot ring_34
 enc SELECT 1 slow
 expect page 34
 frames 4
-shot ring_33
+shot ring_35
 enc SELECT 1 slow
 expect page 35
 frames 4
-shot ring_34
+shot ring_36
 enc SELECT 1 slow
 expect page 36
 frames 4
-shot ring_35
+shot ring_37
 enc SELECT 1 slow
 expect page 37
 frames 4
-shot ring_36
+shot ring_38
 enc SELECT 1 slow
 expect page 38
 frames 4
-shot ring_37
+shot ring_39
 enc SELECT 1 slow
 expect page 39
 frames 4
-shot ring_38
+shot ring_40
 enc SELECT 1 slow
 expect page 40
 frames 4
-shot ring_39
-enc SELECT 1 slow
-expect page 41
-frames 4
-shot ring_40
+shot ring_41
 # wrap at both ends; several detents step several pages
 enc SELECT 1
 expect page 0
 enc SELECT -1
-expect page 41
-enc SELECT -41
+expect page 40
+enc SELECT -40
 expect page 0
 enc SELECT 48
-expect page 6
+expect page 7
 # the groups: a button goes to its first page, then through the group, and wraps
-press FX
-expect page 12
-press FX
-expect page 13
 press FX
 expect page 14
 press FX
@@ -194,7 +199,23 @@ expect page 16
 press FX
 expect page 17
 press FX
-expect page 12
+expect page 18
+press FX
+expect page 14
+# (v3.1) an empty place is passed over: place 3 emptied, FX3 is not in the group or the ring
+enc K1 -3
+enc K1 2
+enc K2 -10
+expect p314 0
+press FX
+press FX
+expect page 16
+press FX
+expect page 18
+enc SELECT -1 slow
+expect page 16
+press LFO
+expect page 28
 press LFO
 expect page 29
 press LFO
@@ -206,17 +227,17 @@ expect page 32
 press LFO
 expect page 33
 press LFO
-expect page 34
-press LFO
-expect page 29
+expect page 28
+press ENV
+expect page 25
 press ENV
 expect page 26
 press ENV
 expect page 27
 press ENV
-expect page 28
-press ENV
-expect page 26
+expect page 25
+press GLO
+expect page 35
 press GLO
 expect page 36
 press GLO
@@ -228,19 +249,15 @@ expect page 39
 press GLO
 expect page 40
 press GLO
-expect page 41
-press GLO
-expect page 36
-press ARP
-expect page 4
+expect page 35
 press ARP
 expect page 5
 press ARP
 expect page 6
 press ARP
-expect page 4
-press SEQ
 expect page 7
+press ARP
+expect page 5
 press SEQ
 expect page 8
 press SEQ
@@ -248,10 +265,12 @@ expect page 9
 press SEQ
 expect page 10
 press SEQ
-expect page 7
-# SEL: EDIT1 .. EDIT8 (two pages for each oscillator), and round
-press SEL
-expect page 18
+expect page 11
+press SEQ
+expect page 12
+press SEQ
+expect page 8
+# SEL: EDIT1 .. EDIT6 (two pages for each of the three oscillators), and round
 press SEL
 expect page 19
 press SEL
@@ -265,14 +284,12 @@ expect page 23
 press SEL
 expect page 24
 press SEL
-expect page 25
-press SEL
-expect page 18
-# EDIT: the MATRIX alone (Appendix K); HOME: HOME1 MAIN, HOME2 LEVELS, HOME3 TUNING, and round
+expect page 19
+# EDIT: the MATRIX alone (Appendix K); HOME: HOME1 MAIN, HOME2 LEVELS, HOME3 TUNING, HOME4 MACROS, and round
 press EDIT
-expect page 35
+expect page 34
 press EDIT
-expect page 35
+expect page 34
 press HOME
 expect page 0
 press HOME
@@ -280,19 +297,21 @@ expect page 1
 press HOME
 expect page 2
 press HOME
+expect page 3
+press HOME
 expect page 0
 press SAVE
-expect page 3
+expect page 4
 press REC
-expect page 11
+expect page 13
 expect armed 1
 press REC
 expect armed 0
-expect page 11
+expect page 13
 press EDIT
 press EDIT
 press EDIT
-expect page 35
+expect page 34
 # the page's button is lit
 expect lit_EDIT 1
 expect lit_HOME 0
@@ -310,6 +329,7 @@ expect p3 83
 frames 10
 shot ring_turned
 # acceleration: slow detents step 1; a fast spin (the first detent at 1) up to the value's cap (cutoff: 8)
+press FX
 press FX
 expect p4 100
 enc K1 -3 slow

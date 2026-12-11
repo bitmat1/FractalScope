@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MPL-2.0
-"""Checks on 28_reverb's recordings (docs/PLAN-V2.md Appendix M.5): the tail's T60 follows SIZE (within 30 % at 1, 2
-and 4 s), TONE 0 makes it darker than TONE 100 (the spectral centroid), SEND 0 leaves the note dry, slot 2's SEND
-reaches it, and a mono note gives a stereo tail (L and R correlation below 0.9)."""
+"""Checks on 28_reverb's recordings (docs/PLAN-V2.md Appendix M.5, v3.1 Appendix Y): the tail's T60 follows SIZE
+(within 30 % at 1, 2 and 4 s), TONE 0 makes it darker than TONE 100 (the spectral centroid), a reverb listed but off
+leaves the note dry, slot 2's own reverb works, and a mono note gives a stereo tail (L and R correlation below 0.9)."""
 import sys, wave
 import numpy as np
 
@@ -51,16 +51,16 @@ def tail_db(x, t0=0.6, t1=1.6):
 d = sys.argv[1]
 dry = load(f"{d}/rv_dry.wav")
 note = 10 * np.log10(np.mean(dry[:int(0.1 * SR)] ** 2) + 1e-20)
-report("dry", tail_db(dry) < note - 60, f"SEND 0: 0.6-1.6 s {tail_db(dry):6.1f} dB (the note {note:6.1f} dB)")
+report("dry", tail_db(dry) < note - 60, f"OFF: 0.6-1.6 s {tail_db(dry):6.1f} dB (the note {note:6.1f} dB)")
 for size, f in ((1.0, "rv_s1"), (2.0, "rv_s2"), (4.0, "rv_s4")):
     x = load(f"{d}/{f}.wav")
     t = t60(x, dry)
     report(f"size {size:.0f}", abs(t - size) < 0.3 * size, f"SIZE {size:.1f} s: T60 {t:5.2f} s, the tail at 0.6-1.6 s {tail_db(x):6.1f} dB")
 dk, br = load(f"{d}/rv_dark.wav"), load(f"{d}/rv_bright.wav")
-cd, cb = centroid(dk), centroid(br)
+cd, cb = centroid(dk, 0.4, 0.8), centroid(br, 0.4, 0.8)   # (v3.1: the slot's shorter reverb is under the WAV's floor later)
 report("tone", cd < 0.8 * cb, f"TONE 0: centroid {cd:6.0f} Hz, TONE 100: {cb:6.0f} Hz")
 s2 = load(f"{d}/rv_slot2.wav")
-report("slot 2", tail_db(s2) > tail_db(dry) + 30, f"slot 2's SEND: the tail {tail_db(s2):6.1f} dB")
+report("slot 2", tail_db(s2) > tail_db(dry) + 30, f"slot 2's own: the tail {tail_db(s2):6.1f} dB")
 x = load(f"{d}/rv_s2.wav")
 seg = x[int(0.6 * SR):int(1.6 * SR)]
 c = float(np.corrcoef(seg[:, 0], seg[:, 1])[0, 1])

@@ -111,9 +111,21 @@ onto a fractal function is the oscillator's waveform. It is an app for
   header's slot dots on every page (`APP_BATTERY_RAW`, `draw_battery`, `bat_fill`: 501-621 counts, red under 531). **Appendix V (P7v)**, waiting for the owner's report: DRUMS' SEQ DRUM page is K1 FUNCTION, K2
   ZOOM (a 1-D function's out to -48, 8 cycles; EUCLID: HITS), K3 X (EUCLID/RECORD: ROTATE), K4 Y (a fractal track's
   ROTATE value, -32..31: `drum_lim`, `drum_at`), the track by the black keys alone. The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
-  with `fz_v4` to fit. The registry is full (326), with 8 bytes a bank spare. Memory: ~8.3 KB of pool (the build
-  wants 8 KB spare), ~3 KB of RAM (worked out from the sizes after Appendices T and T.2; the owner's build gives the real number) and ~11 KB of RAMTEXT
-  left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
+  with `fz_v4` to fit. **Appendix W** (branch `debug/audio-load`) added the load meter (GLO3, SysEx PERF, the editor's
+  Performance tab). **v3 (Appendix X, branch `v3`)**, waiting for the owner's report, is a **clean break**: nothing
+  stored before loads (`PRE_MAGIC` "FRP3" version 1, banks "FRB5", settings "FRC3", backup format 4, `APP_VERSION_STR`
+  3.0; every conversion is gone); **three oscillators** (`NOSC`/`SYN_OSC` 3; OSC4's IDs are now MOD1–MOD4 and LFO3's
+  window); an **FX CHAIN** page (`P_FX1`..`P_FX4` at 312–315 pick DIST, COMP, CHORUS, DELAY or none in order; each
+  runs only when listed and ON: `P_XON` 316, `P_KON` 321, `slot_out` in synth.c); **HOME4 MACROS** (MOD1–MOD4, matrix
+  sources `MS_MOD1..4`, CC 114–117); **MUTE/SOLO** by a quick flick of a LEVEL knob (`lev_turn`; not stored);
+  **SEQ ALL SONGS**; KEY LOCK lights the keys in the key and mutes the rest; `app.c` split into parts (Layout). Registry
+  IDs were renamed in place, never renumbered. The owner: "everything works as expected and the audio load is
+  reduced". **v3.1 (Appendix Y)**, waiting for the owner's report: any effect in any of the FX CHAIN's four places
+  (`FX_FILTER`, `FX_REVERB` added at the enum's end; FILTER per note, place 1 only), the pages **FX1–FX4** are the
+  places' effects (`FXPG`, `page_fx`; an empty place passed over), a **REVERB per slot** in its chain (`rev_pass`;
+  SIZE and TONE per preset, MIX `P_RVSEND`, ON `P_RVON` 322; 323–324 spare), `PRE_VERSION` 2 with `pre_upgrade`
+  converting v3.0 presets, `APP_VERSION_STR` 3.1. 41 pages. Device build after v3.1: image 332,592 B, RAM 93,060 of
+  98,304 (5.2 KB left), pool 315,716 of 344,064 (28 KB left), RAMTEXT 23,336 of 32,768. The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
   explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
   - the specification
@@ -131,14 +143,14 @@ onto a fractal function is the oscillator's waveform. It is an app for
 | `app/params.[ch]` | The parameter registry: every control value by stable ID (never renumber), its range, format, random range, modulation class and scope. Included by `app.c`. |
 | `app/presets.[ch]` | The stored preset (`preset_t`, by registry ID), banks, INIT, the random draw and its names (RANDOMIZE, ENV + GLO then PLAY). Included by `app.c`. |
 | `app/factory.c` | (Appendix R) Slots 1-3's 96 named factory sounds, each a recipe of KEY=VALUE changes from INIT (the keys are listed at its top), read by `fac_named`. Included by `app.c`. |
-| `app/app.c`, `app/app.h` | The app: settings, pages, input, drawing, the fractal jobs, the fm1-base contract (`app_init`, `app_render`, `app_frame`, ...). A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`. |
+| `app/app.c`, `app/app.h` | The app. A **unity build**: fm1-base's `device/unity.c` includes `app.h`, then the platform, then `app.c`, and `app.c` (v3) includes its parts in order, each seeing the ones before it: `slots.c` (slot_t, windows, MUTE/SOLO masks), `settings.c` (object 0), `banks.c` (banks, factory set; includes `factory.c`), `sequences.c` (stored sequences, drums' steps, matrix destinations, FX CHAIN, `slot_apply`), `jobs.c` (fractal jobs), `ui.c` (pages, controls, footer names and values), `input.c` (turns, page changes, SAVE, RANDOMIZE, PRESET), `song.c`, `library.c`, `midi.c`, `sysex.c` (SysEx, then the presses, `input()` and the lights), `draw.c`, `contract.c` (`app_init`, `app_render`), `intro.c`, `saver.c`, `frame.c` (`app_frame`, backup), `host.c` (PLAT_HOST only: `app_expect`). |
 | `app/dsp/fractal.[ch]` | The 17 functions (8 fractals, 6 shapes, ETCHSKETCH, the STRING and CHAOS pictures) and the window model (`fr_view_t`, `fr_prep`, `fr_raw_block`, `fr_measure`, `fr_finish`) |
 | `app/dsp/synth.[ch]` | Voices with four oscillators (int16 tables, int16 string lines, the Rössler attractor; MIX/RING/PM/FEED) and the drums, mip-mapped tables (crossfaded on a swap), three ADSRs, SVF filter types, three LFOs, clock, ARP/SEQ playback, the matrix's per-voice and per-slot destinations, DIST, COMP, chorus, int16 delay, the SPEAKER mode. Runs in the audio interrupt; its inner loops are `PLAT_RAM_CODE` (called through `PLAT_FAR`; every helper they use always inline, or the link fails). |
 | `app/dsp/music.[ch]` | Scales, quantising, ARP note choice, SEQ generation |
 | `app/dsp/fmath.h` | Freestanding float maths (the device has no libm): sin, exp2, log2, pow, tan, soft clip, hash |
 | `app/fm1.toml` | fm1-base build settings (`o2 = ["dsp/*.c"]`: the DSP compiles at -O2 outside the unity build) |
 | `app/words.tsv` | Screen-reader words |
-| `host/` | **Our own host harness**: `sim.c` stubs the platform and draws the screen. It runs `host/tests/*.txt` scripts and writes PNG screenshots and WAV recordings. `audio_check.py` measures pitch and aliasing; `fx_check.py` the filter types, chorus, delay and matrix (9_fx, 10_matrix); `string_check.py`, `chaos_check.py` and `drum_check.py` the STRING and CHAOS functions and the drums (16_string, 17_chaos, 18_drums); 20_sketch ETCHSKETCH and the FRB2 conversion; `extras_check.py` DIST, COMP, the SPEAKER modes and a delay's tail (21_extras); 22_midi GLO4 MIDI, long GLO and kept sketches; 23_intro the intro; `param_table.c` makes `docs/PARAMS.md`. |
+| `host/` | **Our own host harness**: `sim.c` stubs the platform and draws the screen. It runs `host/tests/*.txt` scripts and writes PNG screenshots and WAV recordings. `audio_check.py` measures pitch and aliasing; `fx_check.py` the filter types, chorus, delay and matrix (9_fx, 10_matrix); `string_check.py`, `chaos_check.py` and `drum_check.py` the STRING and CHAOS functions and the drums (16_string, 17_chaos, 18_drums); 20_sketch ETCHSKETCH; 43_v3 the FX CHAIN (v3.1: the place pages, the v3.0 conversion), MUTE/SOLO, MACROS, ALL SONGS and KEY LOCK's keys; `extras_check.py` DIST, COMP, the SPEAKER modes and a delay's tail (21_extras); 22_midi GLO4 MIDI, long GLO and kept sketches; 23_intro the intro; `param_table.c` makes `docs/PARAMS.md`. |
 | `web/editor/` | The web editor and librarian (Appendix P): `fractal.js` the protocol and preset codec, `editor.js` the page, `web/fractalscope-editor.html` the one-page bundle from `python3 host/bundle_editor.py`; `fractal_data.js` generated by `build/host/sim host/web_data.txt web/editor` (`run.sh` fails if stale); `host/sysex_check.js` checks the codec against 34_sysex |
 | `docs/img/` | Screenshots for the README (copied from `build/host/`) |
 | `base/` | (gitignored) an fm1-base checkout: `git clone --recursive https://github.com/charlesvestal/fm1-base base` |

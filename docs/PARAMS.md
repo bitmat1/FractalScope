@@ -4,13 +4,13 @@
 | 1 | DECAY | ENV1 | 0..127 | 85 | preset |  |
 | 2 | SUSTAIN | ENV1 | 0..100 | 60 | preset |  |
 | 3 | RELEASE | ENV1 | 0..127 | 82 | preset |  |
-| 4 | CUTOFF | FX1 | 0..127 | 100 | preset |  |
-| 5 | RESO | FX1 | 0..100 | 20 | preset |  |
+| 4 | CUTOFF | FILTER | 0..127 | 100 | preset |  |
+| 5 | RESO | FILTER | 0..100 | 20 | preset |  |
 | 6 | ATTACK | ENV3 | 0..127 | 24 | preset |  |
-| 7 | DRIVE | FX1 | 0..100 | 10 | preset |  |
-| 8 | TIME | FX2 | 0..202 | 60 | preset |  |
-| 9 | REPEAT | FX2 | 0..95 | 35 | preset |  |
-| 10 | MIX | FX2 | 0..100 | 20 | preset |  |
+| 7 | DRIVE | FILTER | 0..100 | 10 | preset |  |
+| 8 | TIME | DELAY | 0..202 | 60 | preset |  |
+| 9 | REPEAT | DELAY | 0..95 | 35 | preset |  |
+| 10 | MIX | DELAY | 0..100 | 20 | preset |  |
 | 11 | RATE | LFO1 | 0..200 | 121 | preset |  |
 | 12 | DECAY | ENV3 | 0..127 | 85 | preset |  |
 | 13 | SUSTAIN | ENV3 | 0..100 | 60 | preset |  |
@@ -37,9 +37,9 @@
 | 34 | OCTAVE | HOME | -3..3 | 0 | preset |  |
 | 35 | ARP | ARP | 0..1 | 0 | preset | OFF, ON |
 | 36 | SEQ | SEQ | 0..1 | 0 | preset | OFF, ON |
-| 37 | FILTER | FX1 | 0..1 | 1 | preset | OFF, ON |
-| 38 | DELAY | FX2 | 0..1 | 0 | preset | OFF, ON |
-| 39 | CHORUS | FX3 | 0..1 | 0 | preset | OFF, ON |
+| 37 | FILTER | FILTER | 0..1 | 1 | preset | OFF, ON |
+| 38 | DELAY | DELAY | 0..1 | 0 | preset | OFF, ON |
+| 39 | CHORUS | CHORUS | 0..1 | 0 | preset | OFF, ON |
 | 40 | MATRIX | MATRIX | 0..1 | 1 | preset | OFF, ON |
 | 41 | ENV2 | ENV2 | 0..1 | 1 | preset | OFF, ON |
 | 42 | LFO1 | LFO1 | 0..1 | 1 | preset | OFF, ON |
@@ -92,13 +92,13 @@
 | 89 | MORPH2 | SEQ | 0..1000 | 0 | window |  |
 | 90 | EDGE | SEQ | 0..2 | 0 | window | FOLD, CLIP, WRAP |
 | 91 | FUNCTION | SEQ | 0..14 | 0 | window | WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE, SKETCH |
-| 92 | TYPE | FX1 | 0..5 | 0 | preset | LOW, HIGH, BAND, NOTCH, PEAK, LOW24 |
-| 93 | SYNC | FX2 | 0..1 | 0 | preset | OFF, ON |
-| 94 | TIME | FX2 | 3..10 | 6 | preset |  |
-| 95 | TYPE | FX3 | 0..1 | 0 | preset | CHORUS, FLANGER |
-| 96 | RATE | FX3 | 0..107 | 30 | preset |  |
-| 97 | DEPTH | FX3 | 0..100 | 40 | preset |  |
-| 98 | MIX | FX3 | 0..100 | 30 | preset |  |
+| 92 | TYPE | FILTER | 0..5 | 0 | preset | LOW, HIGH, BAND, NOTCH, PEAK, LOW24 |
+| 93 | SYNC | DELAY | 0..1 | 0 | preset | OFF, ON |
+| 94 | TIME | DELAY | 3..10 | 6 | preset |  |
+| 95 | TYPE | CHORUS | 0..1 | 0 | preset | CHORUS, FLANGER |
+| 96 | RATE | CHORUS | 0..107 | 30 | preset |  |
+| 97 | DEPTH | CHORUS | 0..100 | 40 | preset |  |
+| 98 | MIX | CHORUS | 0..100 | 30 | preset |  |
 | 99 | ATTACK | ENV2 | 0..127 | 24 | preset |  |
 | 100 | DECAY | ENV2 | 0..127 | 85 | preset |  |
 | 101 | SUSTAIN | ENV2 | 0..100 | 60 | preset |  |
@@ -146,14 +146,14 @@
 | 143 | STROKE | ARP | 0..3 | 0 | preset | DOWN, UP, ALTERNATE, FRACTAL |
 | 144 | CHORD | ARP | 0..3 | 0 | preset | NOTE, TRIAD, SEVENTH, POWER |
 | 145 | RING | ARP | 0..1 | 0 | preset | OFF, ON |
-| 146 | TYPE | FX4 | 0..2 | 0 | preset | FUZZ, FOLD, CRUSH |
-| 147 | AMOUNT | FX4 | 0..100 | 0 | preset |  |
-| 148 | TONE | FX4 | 0..100 | 70 | preset |  |
-| 149 | MIX | FX4 | 0..100 | 100 | preset |  |
-| 150 | AMOUNT | FX5 | 0..100 | 0 | preset |  |
-| 151 | ATTACK | FX5 | 0..100 | 41 | preset |  |
-| 152 | RELEASE | FX5 | 0..100 | 51 | preset |  |
-| 153 | MIX | FX5 | 0..100 | 100 | preset |  |
+| 146 | TYPE | DIST | 0..2 | 0 | preset | FUZZ, FOLD, CRUSH |
+| 147 | AMOUNT | DIST | 0..100 | 0 | preset |  |
+| 148 | TONE | DIST | 0..100 | 70 | preset |  |
+| 149 | MIX | DIST | 0..100 | 100 | preset |  |
+| 150 | AMOUNT | COMP | 0..100 | 0 | preset |  |
+| 151 | ATTACK | COMP | 0..100 | 41 | preset |  |
+| 152 | RELEASE | COMP | 0..100 | 51 | preset |  |
+| 153 | MIX | COMP | 0..100 | 100 | preset |  |
 | 154 | TUNE | KICK | -24..24 | 0 | preset |  |
 | 155 | TUNE | SNARE | -24..24 | 0 | preset |  |
 | 156 | TUNE | CLAP | -24..24 | 0 | preset |  |
@@ -230,9 +230,9 @@
 | 227 | CC | GLO5 | 0..2 | 1 | global | OFF, IN, IN + OUT |
 | 228 | PROGRAM | GLO5 | 0..2 | 1 | global | OFF, 128, SLOT |
 | 229 | DRUMS | GLO4 | 0..16 | 10 | global | OFF, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 |
-| 230 | SEND | FX6 | 0..100 | 0 | preset |  |
-| 231 | SIZE | FX6 | 3..60 | 20 | global |  |
-| 232 | TONE | FX6 | 0..100 | 50 | global |  |
+| 230 | MIX | REVERB | 0..100 | 0 | preset |  |
+| 231 | SIZE | REVERB | 3..60 | 15 | preset |  |
+| 232 | TONE | REVERB | 0..100 | 50 | preset |  |
 | 233 | SWEEP | KICK | -50..50 | 0 | preset |  |
 | 234 | SWEEP | SNARE | -50..50 | 0 | preset |  |
 | 235 | SWEEP | CLAP | -50..50 | 0 | preset |  |
@@ -289,14 +289,14 @@
 | 286 | MORPH2 | OSC3 | 0..1000 | 0 | window |  |
 | 287 | EDGE | OSC3 | 0..2 | 0 | window | FOLD, CLIP, WRAP |
 | 288 | FUNCTION | OSC3 | 0..16 | 0 | window | WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE, SKETCH, STRING, CHAOS |
-| 289 | ZOOM | OSC4 | 0..384 | 0 | window |  |
-| 290 | X | OSC4 | -512..512 | 0 | window |  |
-| 291 | Y | OSC4 | -256..256 | 0 | window |  |
-| 292 | DETAIL | OSC4 | 0..100 | 60 | window |  |
-| 293 | MORPH | OSC4 | 0..1000 | 0 | window |  |
-| 294 | MORPH2 | OSC4 | 0..1000 | 0 | window |  |
-| 295 | EDGE | OSC4 | 0..2 | 0 | window | FOLD, CLIP, WRAP |
-| 296 | FUNCTION | OSC4 | 0..16 | 0 | window | WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE, SKETCH, STRING, CHAOS |
+| 289 | ZOOM | LFO3 | 0..384 | 0 | window |  |
+| 290 | X | LFO3 | -512..512 | 0 | window |  |
+| 291 | Y | LFO3 | -256..256 | 0 | window |  |
+| 292 | DETAIL | LFO3 | 0..100 | 60 | window |  |
+| 293 | MORPH | LFO3 | 0..1000 | 0 | window |  |
+| 294 | MORPH2 | LFO3 | 0..1000 | 0 | window |  |
+| 295 | EDGE | LFO3 | 0..2 | 0 | window | FOLD, CLIP, WRAP |
+| 296 | FUNCTION | LFO3 | 0..14 | 0 | window | WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE, SKETCH |
 | 297 | LEVEL | OSC1 | 0..100 | 100 | preset |  |
 | 298 | PITCH | OSC1 | -24..24 | 0 | preset |  |
 | 299 | DETUNE | OSC1 | -50..50 | 0 | preset |  |
@@ -304,25 +304,25 @@
 | 301 | PITCH | OSC3 | -24..24 | 0 | preset |  |
 | 302 | DETUNE | OSC3 | -50..50 | 0 | preset |  |
 | 303 | MODE | OSC3 | 0..3 | 0 | preset | MIX, RING, PM, FEED |
-| 304 | LEVEL | OSC4 | 0..100 | 0 | preset |  |
-| 305 | PITCH | OSC4 | -24..24 | 0 | preset |  |
-| 306 | DETUNE | OSC4 | -50..50 | 0 | preset |  |
-| 307 | MODE | OSC4 | 0..3 | 0 | preset | MIX, RING, PM, FEED |
+| 304 | MOD1 | HOME4 | 0..100 | 0 | preset |  |
+| 305 | MOD2 | HOME4 | 0..100 | 0 | preset |  |
+| 306 | MOD3 | HOME4 | 0..100 | 0 | preset |  |
+| 307 | MOD4 | HOME4 | 0..100 | 0 | preset |  |
 | 308 | SPEAKER | GLO3 | 0..2 | 0 | global | STEREO, MONO, MONO INV |
 | 309 | SLOT 1 | GLO4 | 0..16 | 1 | global | OFF, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 |
 | 310 | SLOT 2 | GLO4 | 0..16 | 2 | global | OFF, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 |
 | 311 | SLOT 3 | GLO4 | 0..16 | 3 | global | OFF, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 |
-| 312 | ZOOM | LFO3 | 0..384 | 0 | window |  |
-| 313 | X | LFO3 | -512..512 | 0 | window |  |
-| 314 | Y | LFO3 | -256..256 | 0 | window |  |
-| 315 | DETAIL | LFO3 | 0..100 | 60 | window |  |
-| 316 | MORPH | LFO3 | 0..1000 | 0 | window |  |
+| 312 | FX 1 | FXCH | 0..6 | 5 | preset | --, DIST, COMP, CHORUS, DELAY, FILTER, REVERB |
+| 313 | FX 2 | FXCH | 0..6 | 0 | preset | --, DIST, COMP, CHORUS, DELAY, FILTER, REVERB |
+| 314 | FX 3 | FXCH | 0..6 | 0 | preset | --, DIST, COMP, CHORUS, DELAY, FILTER, REVERB |
+| 315 | FX 4 | FXCH | 0..6 | 0 | preset | --, DIST, COMP, CHORUS, DELAY, FILTER, REVERB |
+| 316 | DIST | DIST | 0..1 | 0 | preset | OFF, ON |
 | 317 | RATE | LFO3 | 0..200 | 121 | preset |  |
 | 318 | SYNC | LFO3 | 0..1 | 0 | preset | OFF, ON |
 | 319 | RATE | LFO3 | 0..14 | 7 | preset |  |
 | 320 | RETRIG | LFO3 | 0..2 | 0 | preset | FREE, NOTE, FIRST |
-| 321 | MORPH2 | LFO3 | 0..1000 | 0 | window |  |
-| 322 | EDGE | LFO3 | 0..2 | 0 | window | FOLD, CLIP, WRAP |
-| 323 | FUNCTION | LFO3 | 0..14 | 0 | window | WEIER, TAKAGI, CANTOR, RIEMANN, FBM, MANDEL, JULIA, SHIP, SINE, TRI, SAW, SQUARE, STAIRS, NOISE, SKETCH |
-| 324 | WINDOW | OLD | 0..0 | 0 | window |  |
+| 321 | COMP | COMP | 0..1 | 0 | preset | OFF, ON |
+| 322 | REVERB | REVERB | 0..1 | 0 | preset | OFF, ON |
+| 323 | SPARE | OLD | 0..0 | 0 | preset |  |
+| 324 | SPARE | OLD | 0..0 | 0 | preset |  |
 | 325 | PHASE | LFO3 | 0..71 | 0 | preset |  |

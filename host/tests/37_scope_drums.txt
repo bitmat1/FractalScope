@@ -1,9 +1,7 @@
 # Appendix S: GLO6 SCOPE (CHANNELS L+R or L/R, LISSAJOUS, TIME, GAIN; kept in the settings), the header's key (bold
-# and white with KEY LOCK on, else not shown), the LFOs' SYNC RATEs 32 BAR .. 1/64 (a version-11 preset's moved 3
-# on), and a long SEQ on DRUMS' SEQ pages: a new drum sequence (KICK and SNARE steady, the others blank, EUCLID or a
+# and white with KEY LOCK on, else not shown), the LFOs' SYNC RATEs 32 BAR .. 1/64 (v3: no older presets), and a long SEQ on DRUMS' SEQ pages: a new drum sequence (KICK and SNARE steady, the others blank, EUCLID or a
 # fractal), undone by another within 3 s.
 frames 10
-expect ldiv_v11 71303
 expect p15 7
 # the LFO1 SETTINGS page: SYNC on, RATE from 1/4 down to 32 BAR and up to 1/64
 press LFO
@@ -33,7 +31,7 @@ press GLO
 press GLO
 press GLO
 frames 3
-expect page 41
+expect page 40
 key 12 down 100
 frames 60
 expect scope_trig 1

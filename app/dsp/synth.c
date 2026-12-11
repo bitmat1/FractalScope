@@ -71,31 +71,14 @@ static void clk_set_ticks(float tk)
         clk_frac = 0.0f;
 }
 volatile int32_t syn_speaker;
-volatile syn_rev_t syn_rev = {2.0f, 0.3f};
 
 /* (Appendix M.5) the reverb: its lines, each one's length and place, the combs' damping filters, the sends' sum this
  * chunk, the half rate's input pair and the last two outputs (read between: one sample late) */
-static int16_t *rv_buf;
-static const uint16_t RV_LEN[8] = {809u, 779u, 746u, 711u, 278u, 170u, 220u, 112u};
-static uint16_t rv_off[8], rv_pos[8];
-static float rv_lp[4], rv_g[4], rv_damp, rv_in[SYN_CHUNK];
-static float rv_acc, rv_l0, rv_l1, rv_r0, rv_r1;
-static uint32_t rv_odd, rv_quiet;
+static const uint16_t RV_LEN[8] = {401u, 389u, 373u, 353u, 139u, 83u, 109u, 53u};   /* (v3.1) each line's length */
+static const uint16_t RV_OFF[8] = {0u, 401u, 790u, 1163u, 1516u, 1655u, 1738u, 1847u};   /* ... its place in a slot's */
 #define RV_IN 0.06f                    /* the sends' gain in (Freeverb's 0.015 for eight combs and one channel) */
 #define RV_OUT 2.0f                    /* ... and the return's */
 
-void syn_set_reverb(int16_t *buf)
-{
-    uint32_t i, o = 0;
-    for (i = 0; i < SYN_RV_N; i++)
-        buf[i] = 0;
-    for (i = 0; i < 8u; i++) {
-        rv_off[i] = (uint16_t)o;
-        rv_pos[i] = 0;
-        o += RV_LEN[i];
-    }
-    rv_buf = buf;
-}
 syn_params_t syn_par[NSLOTS];
 syn_pattern_t syn_pat[NSLOTS];
 volatile syn_status_t syn_st[NSLOTS];
@@ -129,7 +112,7 @@ typedef struct {                       /* an oscillator's tables (the render's o
 } osc_state_t;
 
 typedef struct {                       /* a slot's engine state (the render's own) */
-    osc_state_t osc[SYN_OSC];          /* OSC1 .. OSC4 */
+    osc_state_t osc[SYN_OSC];          /* OSC1 .. OSC3 */
     float ctk[SYN_OSC];                /* CHAOS: each oscillator's last step trim (a new note starts with it) */
     const int16_t *volatile lfo_tab[SYN_NLFO];
     uint8_t held[HELD_MAX], n_held, keys_down;   /* the arpeggiator's notes, low to high; keys down now */
@@ -158,6 +141,12 @@ typedef struct {                       /* a slot's engine state (the render's ow
     int16_t *dly;                      /* the delay line (dly_n at 22.05 kHz), its write place, the pair's first */
     uint32_t dly_n, dly_w, dly_odd;
     float dly_in, dly_lp;
+    uint32_t dly_tail;                 /* (v3) the delay out of the chain: samples its tail still runs, unheard */
+    int16_t *rv;                       /* (v3.1) the slot's REVERB: its lines (SYN_RV_SLOT), each line's place */
+    uint16_t rv_pos[8];
+    float rv_lp[4];                    /* ... the combs' damping states */
+    float rv_acc, rv_l0, rv_l1, rv_r0, rv_r1;   /* ... the pair's first sample in; the last two outputs a side */
+    uint32_t rv_odd, rv_quiet;         /* ... the pair's second sample next; samples its in and out have been silent */
     float *cho;                        /* the chorus line (SYN_CHO_N), its write place, its LFO */
     uint32_t cho_w;
     float cho_ph;
@@ -175,6 +164,23 @@ typedef struct {                       /* a slot's engine state (the render's ow
     float dvel, drnd;                  /* DRUMS: the last hit's velocity 0..1 and a random value (VEL, RAND) */
 } slot_state_t;
 static slot_state_t ss[NSLOTS];
+
+void syn_set_reverb(int16_t *buf)       /* (v3.1) each slot its own lines */
+{
+    uint32_t i;
+    int s;
+    for (i = 0; i < SYN_RV_N; i++)
+        buf[i] = 0;
+    for (s = 0; s < NSLOTS; s++) {
+        slot_state_t *t = &ss[s];
+        __builtin_memset(t->rv_pos, 0, sizeof t->rv_pos);
+        __builtin_memset(t->rv_lp, 0, sizeof t->rv_lp);
+        t->rv_acc = t->rv_l0 = t->rv_l1 = t->rv_r0 = t->rv_r1 = 0.0f;
+        t->rv_odd = 0u;
+        t->rv_quiet = (uint32_t)SYN_SR;   /* (silent: nothing to run until it is on) */
+        t->rv = buf + (uint32_t)s * SYN_RV_SLOT;
+    }
+}
 /* (Appendix O) each LFO's matrix source and its RATE's and PHASE's slot destinations */
 static const uint8_t LFO_SM[SYN_NLFO] = {SM_LFO1, SM_LFO2, SM_LFO3};
 static const uint8_t LFO_MDRATE[SYN_NLFO] = {MD_L1RATE, MD_L2RATE, MD_L3RATE};
@@ -1732,10 +1738,10 @@ void synth_defaults(syn_params_t *p)
     }
 }
 
-void syn_set_osc(int slot, int osc, const syn_tab_t *mip) { ss[slot].osc[osc & (SYN_OSC - 1)].osc_tab = mip; }
+void syn_set_osc(int slot, int osc, const syn_tab_t *mip) { ss[slot].osc[(unsigned)osc % SYN_OSC].osc_tab = mip; }
 int syn_osc_uses(int slot, int osc, const syn_tab_t *mip)
 {
-    const osc_state_t *o = &ss[slot].osc[osc & (SYN_OSC - 1)];
+    const osc_state_t *o = &ss[slot].osc[(unsigned)osc % SYN_OSC];
     return mip == o->osc_tab || mip == o->cur || mip == o->prev;
 }
 void syn_osc_settle(void)
@@ -1822,13 +1828,16 @@ typedef struct {                       /* a slot's values for one block, and for
     float src[SYN_NSRC];               /* the slot's sources this chunk (per-voice ones: the newest voice) */
     float sm[MD_N];                    /* the S destinations' sums this chunk */
     float drive, drive_norm, dmix, dfb, dtime, dfeed, gl, gr;
-    float rvs;                         /* (Appendix M.5) the reverb's send */
+    float rvmix, rvdamp, rvg[4];       /* (v3.1) REVERB: DRY/WET, the combs' damping and feedbacks */
+    int rv_on;                         /* ... in the chain and on */
     int drv_on, dist, comp;            /* DRIVE above 0; DIST's TYPE + 1 (0: off); COMP on */
     float xg, xo, xq, xiq, xk, xmix;   /* DIST: its gain and the level after it, CRUSH's steps and their inverse,
                                           TONE's pole, MIX */
     uint32_t xhold;                    /* CRUSH: samples each value is held */
     float cka, ckr, cg1, cmixc;        /* COMP: the follower's attack and release steps, the gain to reach, MIX */
     int cho_on, cho_type;
+    int dly_on;                        /* (v3) the delay in the chain */
+    uint8_t fx[4];                     /* (v3) the chain's order (FX_*) */
     float cmix, cd0, cd1[3], cd0v[3];  /* the chorus's mix; its taps' delays at the chunk's start and end */
     float mixl[SYN_CHUNK], mixr[SYN_CHUNK];
     int drm;                           /* DRUMS: */
@@ -1971,7 +1980,10 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
         st->lfo_phase[k] = ph;
         st->lfo_val[k] = v;
     }
-    src[SM_LFO4] = 0.0f;               /* (Appendix N.6: gone) */
+    src[SM_MOD1] = p->macro[0];        /* (v3) the macros */
+    src[SM_MOD2] = p->macro[1];
+    src[SM_MOD3] = p->macro[2];
+    src[SM_MOD4] = p->macro[3];
     src[SM_OFF] = 0.0f;
     src[SM_ARP] = pt->arp_v[t->arp_step > 0 && t->arp_step < SYN_MAX_STEPS ? t->arp_step : 0];
     k = t->seq_step > 0 && t->seq_step < SYN_MAX_STEPS ? t->seq_step : 0;
@@ -1985,13 +1997,12 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
         src[SM_ENV1] = v->env;
         src[SM_ENV2] = p->env2_on ? v->env2 : 0.0f;
         src[SM_ENV3] = r->ex_on[0] ? v->ex[0] : 0.0f;
-        src[SM_ENV4] = 0.0f;           /* (Appendix N.6: gone) */
         src[SM_VEL] = v->vel;
         src[SM_KEY] = ((float)v->note - 60.0f) * (1.0f / 48.0f);
         src[SM_RAND] = v->rnd;
     } else {
         src[SM_ENV1] = src[SM_ENV2] = src[SM_VEL] = src[SM_KEY] = src[SM_RAND] = 0.0f;
-        src[SM_ENV3] = src[SM_ENV4] = 0.0f;
+        src[SM_ENV3] = 0.0f;
     }
     if (r->drm) {                      /* DRUMS: the last hit's */
         src[SM_VEL] = t->dvel;
@@ -2068,6 +2079,8 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
     r->drive = 1.0f + 7.0f * dr * dr;
     r->drive_norm = 1.0f / f_soft(r->drive * 0.5f) * 0.5f;   /* about unity gain for a signal at half scale */
     r->dist = p->dist_amt > 0.004f ? p->dist_type + 1 : 0;
+    __builtin_memcpy(r->fx, p->fx_order, sizeof r->fx);
+    r->dly_on = p->dly_on;
     if (r->dist) {                     /* DIST (Appendix H) */
         float a = f_clamp(p->dist_amt, 0.0f, 1.0f), bits = 12.0f - 9.0f * a;
         r->xg = r->dist == XT_FOLD + 1 ? 1.0f + 7.0f * a : 1.0f + 30.0f * a * a;
@@ -2102,7 +2115,15 @@ static void slot_chunk(int s, slot_run_t *r, uint32_t m)   /* the clock, the LFO
         r->gl = lv * (pan > 0.0f ? 1.0f - pan : 1.0f);
         r->gr = lv * (pan < 0.0f ? 1.0f + pan : 1.0f);
     }
-    r->rvs = f_clamp(p->rv_send + sm[MD_RVSEND], 0.0f, 1.0f);
+    r->rvmix = f_clamp(p->rv_mix + sm[MD_RVSEND], 0.0f, 1.0f);   /* (v3.1) REVERB */
+    r->rv_on = p->rv_on && t->rv;
+    if (t->rv && (r->rv_on || t->rv_quiet < (uint32_t)SYN_SR)) {   /* (the combs' feedback for the T60, at 22.05 kHz) */
+        float t60 = f_clamp(p->rv_size, 0.2f, 10.0f);
+        int j;
+        for (j = 0; j < 4; j++)
+            r->rvg[j] = f_exp2(-9.9658f * (float)RV_LEN[j] / (t60 * SYN_SR * 0.5f));
+        r->rvdamp = f_clamp(p->rv_damp, 0.0f, 0.9f);
+    }
     if (r->drm) {                      /* DRUMS: the tracks' values; the bus filter (the V rows: on the bus) */
         float vc = 0.0f, vr = 0.0f, va = 0.0f, vp = 0.0f, fc, gg;
         for (i = 0; i < SYN_ROWS && p->mtx_on; i++) {
@@ -2395,7 +2416,7 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
         lev[n] = f_clamp(r->o[n].level + vm[MD_OLEV0 + n], 0.0f, 1.0f);
     for (i = 0; i < m; i++)
         mixb[i] = 0.0f;
-    for (n = SYN_OSC - 1; n >= 0; n--) {   /* OSC4 first: each may act on the one before (Appendix G) */
+    for (n = SYN_OSC - 1; n >= 0; n--) {   /* the last first: each may act on the one before (Appendix G) */
         const osc_run_t *o = &r->o[n];
         const syn_osc_t *q = &p->osc[n];
         vosc_t *vo = &v->o[n];
@@ -2626,58 +2647,108 @@ static inline __attribute__((always_inline)) float rv_f(int16_t q)    /* from a 
     return v.f;
 }
 
-/* (Appendix M.5) the reverb on the sends' sum (rv_in), added to the mix; returns the chunk's peak out */
-PLAT_RAM_CODE __attribute__((noinline)) static float rev_run(float *outl, float *outr, uint32_t m)   /* (from RAM) */
+/* (v3.1) a slot's REVERB, one pass over the chunk in place: (L + R) / 2 into four damped combs at half the rate, two
+ * allpasses a side out, mixed with the dry by DRY/WET (heard 0: no input and nothing mixed in, its tail dying away) */
+static inline __attribute__((always_inline)) void rev_pass(slot_state_t *t, const slot_run_t *r, float *ml,
+                                                           float *mr, uint32_t m, int heard)
 {
-    int16_t *b = rv_buf;
-    float dm = rv_damp, pk = 0.0f;
+    int16_t *b = t->rv;
+    float dm = r->rvdamp, mx = heard ? r->rvmix : 0.0f, dry = 1.0f - 0.5f * mx, inq = 0.0f, pk = 0.0f;
     uint32_t i;
     int c;
     for (i = 0; i < m; i++) {
-        float x = rv_in[i];
-        if (!rv_odd) {                 /* half the rate: a pair averaged in */
-            rv_acc = x;
-            rv_odd = 1u;
+        float x = heard ? 0.5f * (ml[i] + mr[i]) * RV_IN : 0.0f;
+        inq = f_max(inq, f_abs(x));
+        if (!t->rv_odd) {              /* half the rate: a pair averaged in */
+            t->rv_acc = x;
+            t->rv_odd = 1u;
         } else {
-            float u = 0.5f * (rv_acc + x), sum = 0.0f, yl, yr;
-            rv_odd = 0u;
+            float u = 0.5f * (t->rv_acc + x), sum = 0.0f, yl, yr;
+            t->rv_odd = 0u;
             for (c = 0; c < 4; c++) {  /* the combs, each damped in its loop */
-                uint32_t p = rv_pos[c], at = rv_off[c] + p;
+                uint32_t p = t->rv_pos[c], at = RV_OFF[c] + p;
                 float y = rv_f(b[at]);
-                rv_lp[c] = y + (rv_lp[c] - y) * dm;
-                if (f_abs(rv_lp[c]) < 1e-20f)
-                    rv_lp[c] = 0.0f;
-                b[at] = rv_q(u + rv_lp[c] * rv_g[c]);
-                rv_pos[c] = (uint16_t)(p + 1u == RV_LEN[c] ? 0u : p + 1u);
+                t->rv_lp[c] = y + (t->rv_lp[c] - y) * dm;
+                if (f_abs(t->rv_lp[c]) < 1e-20f)
+                    t->rv_lp[c] = 0.0f;
+                b[at] = rv_q(u + t->rv_lp[c] * r->rvg[c]);
+                t->rv_pos[c] = (uint16_t)(p + 1u == RV_LEN[c] ? 0u : p + 1u);
                 sum += y;
             }
             yl = yr = sum;
             for (c = 4; c < 8; c++) {  /* two allpasses a side, each side its own lengths */
-                uint32_t p = rv_pos[c], at = rv_off[c] + p;
+                uint32_t p = t->rv_pos[c], at = RV_OFF[c] + p;
                 float bo = rv_f(b[at]), in = c < 6 ? yl : yr, o = bo - in;
                 b[at] = rv_q(in + 0.5f * bo);
-                rv_pos[c] = (uint16_t)(p + 1u == RV_LEN[c] ? 0u : p + 1u);
+                t->rv_pos[c] = (uint16_t)(p + 1u == RV_LEN[c] ? 0u : p + 1u);
                 if (c < 6)
                     yl = o;
                 else
                     yr = o;
             }
-            rv_l0 = rv_l1;
-            rv_r0 = rv_r1;
-            rv_l1 = yl * RV_OUT;
-            rv_r1 = yr * RV_OUT;
+            t->rv_l0 = t->rv_l1;
+            t->rv_r0 = t->rv_r1;
+            t->rv_l1 = yl * RV_OUT;
+            t->rv_r1 = yr * RV_OUT;
         }
         {                              /* between the last two outputs: one sample late */
-            float ol = rv_odd ? 0.5f * (rv_l0 + rv_l1) : rv_l0, orr = rv_odd ? 0.5f * (rv_r0 + rv_r1) : rv_r0;
-            outl[i] += ol;
-            outr[i] += orr;
+            float ol = t->rv_odd ? 0.5f * (t->rv_l0 + t->rv_l1) : t->rv_l0;
+            float orr = t->rv_odd ? 0.5f * (t->rv_r0 + t->rv_r1) : t->rv_r0;
+            if (heard) {
+                ml[i] = ml[i] * dry + ol * mx;
+                mr[i] = mr[i] * dry + orr * mx;
+            }
             pk = f_max(pk, f_abs(ol) + f_abs(orr));
         }
     }
-    return pk;
+    t->rv_quiet = inq <= 1e-7f && pk < 2e-5f ? t->rv_quiet + m : 0u;
 }
 
 /* the slot's sum: drive, DIST, COMP, chorus, delay, LEVEL and PAN, into the mix; returns the chunk's peak out */
+/* (v3) the delay, one pass over the chunk: int16 at half the rate, a pair averaged in, read with interpolation;
+ * heard: its repeats added to ml/mr (else only its tail dies away); *pk: the loudest repeat's size */
+static inline __attribute__((always_inline)) void delay_pass(slot_state_t *t, const slot_run_t *r, float *ml,
+                                                             float *mr, uint32_t m, int heard, float *pk)
+{
+    int16_t *dly = t->dly;
+    float dmix = heard ? r->dmix : 0.0f, dfeed = heard ? r->dfeed : 0.0f, dfb = r->dfb, dtime = r->dtime;
+    float dlp = t->dly_lp, din = t->dly_in, p = *pk;
+    uint32_t dw = t->dly_w, dodd = t->dly_odd, dn = t->dly_n, i;
+    for (i = 0; i < m; i++) {
+        float rp = (float)dw - 1.0f + 0.5f * (float)dodd - dtime, fr, in, wet;
+        uint32_t i0, i1;
+        if (rp < 0.0f)
+            rp += (float)dn;
+        i0 = (uint32_t)rp;
+        fr = rp - (float)i0;
+        i0 &= dn - 1u;
+        i1 = (i0 + 1u) & (dn - 1u);
+        wet = ((float)dly[i0] + (float)(dly[i1] - dly[i0]) * fr) * (1.0f / 8192.0f);
+        dlp += (wet - dlp) * 0.45f;    /* each repeat a little darker (and the half rate's images) */
+        wet = dlp;
+        in = dfeed * (ml[i] + mr[i]) + wet * dfb;
+        if (!dodd) {
+            din = in;
+            dodd = 1u;
+        } else {
+            float q = f_clamp(0.5f * (din + in) * 8192.0f, -32767.0f, 32767.0f);
+            dly[dw] = (int16_t)(int32_t)q;
+            dw = (dw + 1u) & (dn - 1u);
+            dodd = 0u;
+        }
+        if (f_abs(dlp) < 1e-20f)
+            dlp = 0.0f;
+        ml[i] += wet * dmix;
+        mr[i] += wet * dmix;
+        p = f_max(p, f_abs(wet));
+    }
+    t->dly_w = dw;
+    t->dly_odd = dodd;
+    t->dly_lp = dlp;
+    t->dly_in = din;
+    *pk = p;
+}
+
 PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t *r, float *outl, float *outr,
                                                               uint32_t m)   /* (from RAM) */
 {
@@ -2685,8 +2756,16 @@ PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t 
     int16_t *dly = t->dly;
     float fm = 1.0f / (float)m, pk = 0.0f;
     float *ml = r->mixl, *mr = r->mixr;
-    uint32_t i;
-    if (r->drm) {                      /* DRUMS: FX1's filter on the bus */
+    uint32_t i, k;
+    if (r->drm && !r->flt_on) {        /* (v3) DRUMS with FX1's filter off: only its gain (the filter's loop costs
+                                          a slot's chunk 2 x 32 samples) */
+        float dg = r->dgain;
+        if (dg != 1.0f)
+            for (i = 0; i < m; i++) {
+                ml[i] *= dg;
+                mr[i] *= dg;
+            }
+    } else if (r->drm) {               /* DRUMS: FX1's filter on the bus */
         int ch;
         for (ch = 0; ch < 2; ch++) {
             float *z = t->fz[ch], z0 = z[0], z1 = z[1], *b = ch ? mr : ml, a1 = r->fa1, a2 = r->fa2, a3 = r->fa3;
@@ -2718,7 +2797,12 @@ PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t 
             mr[i] = f_soft(mr[i] * dg) * dn;
         }
     }
-    if (r->dist) {                     /* DIST (Appendix H): FUZZ, FOLD or CRUSH, TONE after it, MIX with the dry */
+    for (k = 0; k < 4; k++) {          /* (v3) FX CHAIN: the effects in the list's order */
+        switch (r->fx[k]) {
+    case FX_DIST:                      /* DIST (Appendix H): FUZZ, FOLD or CRUSH, TONE after it, MIX with the dry */
+        if (!r->dist)
+            break;
+        {                     /* DIST (Appendix H): FUZZ, FOLD or CRUSH, TONE after it, MIX with the dry */
         float g = r->xg, o = r->xo, k = r->xk, mx = r->xmix, zl = t->xz[0], zr = t->xz[1];
         int ty = r->dist - 1;
         for (i = 0; i < m; i++) {
@@ -2747,7 +2831,11 @@ PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t 
         t->xz[0] = f_abs(zl) < 1e-20f ? 0.0f : zl;
         t->xz[1] = f_abs(zr) < 1e-20f ? 0.0f : zr;
     }
-    if (r->comp) {                     /* COMP: a peak follower; the gain ramped to the chunk's target */
+        break;
+    case FX_COMP:                      /* COMP: a peak follower; the gain ramped to the chunk's target */
+        if (!r->comp)
+            break;
+        {
         float e = t->cenv, ka = r->cka, kr = r->ckr, g = t->cg, gs = (r->cg1 - t->cg) * fm, mx = r->cmixc;
         for (i = 0; i < m; i++) {
             float a = f_max(f_abs(ml[i]), f_abs(mr[i])), gm;
@@ -2761,21 +2849,21 @@ PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t 
         t->cg = r->cg1;
         syn_st[s].comp_gain = r->cg1;
     }
-    {
-        float *cl = t->cho, gl = r->gl, gr = r->gr, dmix = r->dmix, dfeed = r->dfeed, dfb = r->dfb, dtime = r->dtime;
-        float cmix = r->cmix, dlp = t->dly_lp, din = t->dly_in, rvs = r->rvs * RV_IN;
-        uint32_t cw = t->cho_w, dw = t->dly_w, dodd = t->dly_odd, dn = t->dly_n;
-        int cho = r->cho_on, fl = r->cho_type == CHO_FLANGER;
-        for (i = 0; i < m; i++) {
-            float l = ml[i], rr = mr[i], wet = 0.0f;
-            if (cho) {
+        break;
+    case FX_CHORUS:                    /* the chorus: three taps spread across L and R, or a flanger's one fed back */
+        if (r->cho_on) {
+            float *cl = t->cho, cmix = r->cmix;
+            uint32_t cw = t->cho_w;
+            int fl = r->cho_type == CHO_FLANGER;
+            for (i = 0; i < m; i++) {
+                float l = ml[i], rr = mr[i];
                 float a = (float)i * fm, in = 0.5f * (l + rr), d0, wl, wr;
                 d0 = r->cd0v[0] + (r->cd1[0] - r->cd0v[0]) * a;
-                if (fl) {              /* one tap, fed back */
+                if (fl) {
                     float tap = line_read(cl, cw, d0 + 1.0f);
                     cl[cw] = in + 0.6f * tap;
                     wl = wr = tap;
-                } else {               /* three taps, spread across L and R */
+                } else {
                     float d1 = r->cd0v[1] + (r->cd1[1] - r->cd0v[1]) * a, d2 = r->cd0v[2] + (r->cd1[2] - r->cd0v[2]) * a;
                     float ta = line_read(cl, cw, d0), tb = line_read(cl, cw, d1);
                     float tc = line_read(cl, cw, d2);
@@ -2786,46 +2874,39 @@ PLAT_RAM_CODE __attribute__((noinline)) static float slot_out(int s, slot_run_t 
                 if (f_abs(cl[cw]) < 1e-20f)
                     cl[cw] = 0.0f;
                 cw = (cw + 1u) & (SYN_CHO_N - 1u);
-                l += (wl - 0.5f * l) * cmix;
-                rr += (wr - 0.5f * rr) * cmix;
+                ml[i] = l + (wl - 0.5f * l) * cmix;
+                mr[i] = rr + (wr - 0.5f * rr) * cmix;
             }
-            if (dly) {                 /* int16 at half the rate: a pair averaged in, read with interpolation */
-                float rp = (float)dw - 1.0f + 0.5f * (float)dodd - dtime, fr, in;
-                uint32_t i0, i1;
-                if (rp < 0.0f)
-                    rp += (float)dn;
-                i0 = (uint32_t)rp;
-                fr = rp - (float)i0;
-                i0 &= dn - 1u;
-                i1 = (i0 + 1u) & (dn - 1u);
-                wet = ((float)dly[i0] + (float)(dly[i1] - dly[i0]) * fr) * (1.0f / 8192.0f);
-                dlp += (wet - dlp) * 0.45f;   /* each repeat a little darker (and the half rate's images) */
-                wet = dlp;
-                in = dfeed * (l + rr) + wet * dfb;
-                if (!dodd) {
-                    din = in;
-                    dodd = 1u;
-                } else {
-                    float q = f_clamp(0.5f * (din + in) * 8192.0f, -32767.0f, 32767.0f);
-                    dly[dw] = (int16_t)(int32_t)q;
-                    dw = (dw + 1u) & (dn - 1u);
-                    dodd = 0u;
-                }
-                if (f_abs(dlp) < 1e-20f)
-                    dlp = 0.0f;
-            }
-            l += wet * dmix;
-            rr += wet * dmix;
-            pk = f_max(pk, f_abs(l) + f_abs(rr) + f_abs(wet));
+            t->cho_w = cw;
+        }
+        break;
+    case FX_REVERB:                    /* (v3.1) the slot's own */
+        if (r->rv_on)
+            rev_pass(t, r, ml, mr, m, 1);
+        break;
+    case FX_DELAY:
+        if (dly && r->dly_on) {
+            delay_pass(t, r, ml, mr, m, 1, &pk);
+            t->dly_tail = 2u * t->dly_n;   /* (taken out: its tail runs this long, unheard) */
+        }
+        break;
+        }
+    }
+    if (dly && !r->dly_on && t->dly_tail) {   /* (v3) out of the chain: what is in dies away unheard */
+        float z = 0.0f;
+        delay_pass(t, r, ml, mr, m, 0, &z);
+        t->dly_tail = t->dly_tail > m ? t->dly_tail - m : 0u;
+    }
+    if (t->rv && !r->rv_on && t->rv_quiet < (uint32_t)SYN_SR)   /* (v3.1) REVERB out: its tail dies away unheard */
+        rev_pass(t, r, ml, mr, m, 0);
+    {                                  /* the slot into the mix: its LEVEL and PAN */
+        float gl = r->gl, gr = r->gr;
+        for (i = 0; i < m; i++) {
+            float l = ml[i], rr = mr[i];
+            pk = f_max(pk, f_abs(l) + f_abs(rr));
             outl[i] += l * gl;
             outr[i] += rr * gr;
-            rv_in[i] += (l * gl + rr * gr) * rvs;
         }
-        t->cho_w = cw;
-        t->dly_w = dw;
-        t->dly_odd = dodd;
-        t->dly_lp = dlp;
-        t->dly_in = din;
     }
     return pk;
 }
@@ -2855,12 +2936,6 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
     syn_ext.alive = ext_quiet < (uint32_t)(SYN_SR * 0.5f);
     syn_ext.running = ext_run;
     beat = f_clamp(syn_clk.bpm, 30.0f, 300.0f) * (1.0f / (60.0f * SYN_SR));   /* beats a sample */
-    {                                  /* (Appendix M.5) the combs' feedback for the T60 asked (at 22.05 kHz) */
-        float t60 = f_clamp(syn_rev.size, 0.2f, 10.0f);
-        for (k = 0; k < 4u; k++)
-            rv_g[k] = f_exp2(-9.9658f * (float)RV_LEN[k] / (t60 * SYN_SR * 0.5f));
-        rv_damp = f_clamp(syn_rev.damp, 0.0f, 0.9f);
-    }
     if (shed_req) {                    /* the render ran late: the oldest voice goes, fast */
         int o = oldest_voice(-1, OLD_SOUNDING, SYN_VOICES);
         shed_req = 0;
@@ -2920,7 +2995,7 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
                         syn_blk.drum++;
                     }
         for (i = 0; i < m; i++)
-            outl[i] = outr[i] = rv_in[i] = 0.0f;
+            outl[i] = outr[i] = 0.0f;
         PROF(SYN_PR_DRUMS);
         for (s = 0; s < NSLOTS; s++) {
             /* a slot silent, its voices done, longer than its delay line and chorus hold: nothing to compute (a
@@ -2943,18 +3018,6 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
                         os->prev = 0;
                 }
             }
-        }
-        if (rv_buf) {                  /* (Appendix M.5) the reverb: while something goes in, or its tail is heard */
-            PROF(SYN_PR_OUT);
-            float in = 0.0f;
-            for (i = 0; i < m; i++)
-                in = f_max(in, f_abs(rv_in[i]));
-            if (in > 1e-7f || rv_quiet < (uint32_t)SYN_SR) {
-                float pk = PLAT_FAR(rev_run)(outl, outr, m);
-                syn_blk.rev++;
-                rv_quiet = in <= 1e-7f && pk < 2e-5f ? rv_quiet + m : 0u;
-            }
-            PROF(SYN_PR_REV);
         }
         if (syn_speaker == SPK_STEREO)
             for (i = 0; i < m; i++) {

@@ -185,15 +185,8 @@
     get version() { return this.dv.getUint16(O.version, true); }
     get nvals() { return this.dv.getUint16(O.nvals, true); }
     crcOk() { return this.dv.getUint32(O.crc, true) === fnv(this.b, O.crc); }
-    /* (Appendix S) a version-11 preset (a library saved before): its LFOs' SYNC RATEs moved on, as the FM-1 does */
-    upgrade() {
-      if (this.magic === D.magic && this.version === D.ldiv.ver && this.crcOk()) {
-        for (const id of D.ldiv.ids) this.set(id, Math.max(0, Math.min(this.get(id) + D.ldiv.add, D.params[id].hi)));
-        this.seal();
-      }
-      return this;
-    }
-    ok() { this.upgrade(); return this.magic === D.magic && this.version === D.preVersion && this.crcOk(); }
+    /* (v3) only the current layout: a preset from before v3 is refused */
+    ok() { return this.magic === D.magic && this.version === D.preVersion && this.nvals === D.nparam && this.crcOk(); }
     seal() {
       this.dv.setUint32(O.magic, D.magic, true);
       this.dv.setUint16(O.version, D.preVersion, true);
@@ -217,25 +210,9 @@
     get(id) { return id < this.nvals ? this.dv.getInt16(O.val + 2 * id, true) : D.params[id].def; }
     set(id, v) { this.dv.setInt16(O.val + 2 * id, v, true); }
     get engine() { return this.get(D.P.ENGINE); }
-    /* window pw's 20 bytes (fr_view_t, as stored; LFO3's in val[] at its IDs) */
-    viewBytes(pw) {
-      if (pw !== D.pwLfo3) return this.b.slice(O.view + D.viewBytes * pw, O.view + D.viewBytes * (pw + 1));
-      const w = new Uint8Array(D.viewBytes);
-      D.w5.forEach((id, i) => {
-        const at = i < 7 ? 2 * i : 2 * i + 2;
-        w[at] = this.b[O.val + 2 * id];
-        w[at + 1] = this.b[O.val + 2 * id + 1];
-      });
-      return w;
-    }
-    setViewBytes(pw, w) {
-      if (pw !== D.pwLfo3) { this.b.set(w, O.view + D.viewBytes * pw); return; }
-      D.w5.forEach((id, i) => {
-        const at = i < 7 ? 2 * i : 2 * i + 2;
-        this.b[O.val + 2 * id] = w[at];
-        this.b[O.val + 2 * id + 1] = w[at + 1];
-      });
-    }
+    /* window pw's 20 bytes (fr_view_t, as stored) */
+    viewBytes(pw) { return this.b.slice(O.view + D.viewBytes * pw, O.view + D.viewBytes * (pw + 1)); }
+    setViewBytes(pw, w) { this.b.set(w, O.view + D.viewBytes * pw); }
     view(pw) { return View.from(this.viewBytes(pw)); }
     setView(pw, v) { this.setViewBytes(pw, v.bytes()); }
     row(i) {

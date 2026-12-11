@@ -10,7 +10,7 @@ expect songpreset_0 1
 press SEQ
 press SEQ
 press SEQ
-expect page 9
+expect page 10
 expect songlen_0 0
 expect songon_0 0
 frames 3
@@ -126,7 +126,7 @@ long REC
 frames 2
 expect songlen_0 3
 expect songpre_0_1 1
-expect page 9
+expect page 10
 expect armed 0
 # kept in the settings
 long SEQ

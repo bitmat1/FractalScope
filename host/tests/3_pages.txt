@@ -4,35 +4,44 @@ enc PRESET -16
 frames 25
 frames 10
 press ENV
-expect page 26
+expect page 25
 enc K1 3
 enc K4 2
 frames 5
 shot env
+# (v3.1) FX CHAIN: DELAY in place 2, CHORUS in place 3
 press FX
-expect page 12
+expect page 14
+enc K1 1
+enc K2 4
+expect p313 4
+enc K1 1
+enc K2 3
+expect p314 3
+press FX
+expect page 15
 enc K1 -4
 enc K2 4
 frames 5
 shot fx
 press FX
-expect page 13
+expect page 16
 long FX
 expect p38 1
 frames 5
 shot fx_delay
 press GLO
-expect page 36
+expect page 35
 enc K1 4
 enc K2 2
 frames 5
 shot glo_lydian_d
 press GLO
-expect page 37
+expect page 36
 frames 5
 shot glo_slots
 press GLO
-expect page 38
+expect page 37
 enc K2 1
 expect theme 6
 frames 5
@@ -40,7 +49,7 @@ shot glo_theme_mono
 # save on the SAVE page, change, reboot: the saved settings come back
 expect dirty 1
 press SAVE
-expect page 3
+expect page 4
 shot save
 press SAVE
 expect dirty 0

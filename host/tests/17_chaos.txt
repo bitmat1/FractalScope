@@ -22,7 +22,7 @@ expect rows 0
 # its pages: EDIT2 (CHAOS, SHAPE, EDGE, FUNCTION) and EDIT1 (SEED, DRIVE, TEXTURE) over a picture of the orbit
 press SEL
 press SEL
-expect page 19
+expect page 20
 enc SELECT -1
 enc K1 -1
 enc SELECT 1
@@ -34,7 +34,7 @@ expect morph 0
 frames 10
 shot chaos_edit2
 enc SELECT -1 slow
-expect page 18
+expect page 19
 frames 5
 shot chaos_edit1
 press HOME
@@ -72,7 +72,7 @@ press OCT-
 # CHAOS 0.32 (EDIT2 K1): the orbit takes two turns to come round: half the pitch, as a sub-octave
 press SEL
 press SEL
-expect page 19
+expect page 20
 enc K1 20
 expect morph 320
 press HOME
@@ -92,7 +92,7 @@ press HOME
 press HOME
 press HOME
 press EDIT
-expect page 35
+expect page 34
 enc K2 7
 expect row_src 3
 enc K3 -200
@@ -136,7 +136,7 @@ long EDIT
 expect p40 0
 press SEL
 press SEL
-expect page 19
+expect page 20
 enc K1 -100
 rec ch_r0
 key 7 down 100
@@ -181,7 +181,7 @@ key 7 up
 frames 10
 recstop 0.005
 enc SELECT -1 slow
-expect page 18
+expect page 19
 enc SELECT 1
 enc K4 -100
 enc SELECT -1

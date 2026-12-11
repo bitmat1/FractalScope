@@ -101,7 +101,7 @@ expect sx_count 128
 sysex_log off
 # the SAVE page: past preset 32, SYSEX: the sound (two frames), the slot (32 presets), all (128)
 press SAVE
-expect page 3
+expect page 4
 enc K1 13
 expect sv_slot 33
 frames 2

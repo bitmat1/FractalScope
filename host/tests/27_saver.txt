@@ -6,7 +6,8 @@ enc PRESET -16
 frames 25
 frames 5
 press FX
-expect page 12
+press FX
+expect page 15
 expect saver 0
 expect oct_0 0
 expect p3 82
@@ -20,9 +21,11 @@ expect saver 1
 expect saver_mute 1
 expect oct_0 0
 release OCT-
-# its own sounds: the release long, a reverb send
+# its own sounds: the release long, a reverb (v3.1: its own, in the chain and on, MIX 40-70 %, SIZE 4.5 s)
 atleast p3 100
-atleast p230 55
+atleast p230 40
+expect p322 1
+expect p231 45
 frames 600
 atleast saver_notes 1
 expect out_gain 0
@@ -56,7 +59,7 @@ blip PLAY 4
 expect saver_mute 1
 blip HOME 3
 expect saver 0
-expect page 12
+expect page 15
 frames 30
 hold OCT-
 frames 2
@@ -70,7 +73,7 @@ key 5 down 100
 frames 2
 expect saver 0
 expect saver_mute 0
-expect page 12
+expect page 15
 key 5 up
 frames 300
 expect snotes_0 0
@@ -134,7 +137,7 @@ expect saver 1
 expect saver_mute 1
 press HOME
 expect saver 0
-expect page 12
+expect page 15
 # with a sequence playing it does not start
 press PLAY
 frames 36300

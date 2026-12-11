@@ -40,7 +40,6 @@ S&H	sample and hold
 OSC1	oscillator one
 OSC2	oscillator two
 OSC3	oscillator three
-OSC4	oscillator four
 SKETCH	etch sketch
 ETCHSKETCH	etch sketch
 EDIT1	edit one
@@ -81,8 +80,6 @@ EUCLID	Euclidean
 ACCENT	accent
 BPM	beats per minute
 EDIT6	edit six
-EDIT7	edit seven
-EDIT8	edit eight
 LAYERS	layers
 FEED	feed
 TUNE	tune
@@ -199,3 +196,11 @@ LISSAJOUS	lissajous
 1/64	one sixty-fourth
 DRUM SEQUENCE	drum sequence
 HOLD SEQ: UNDO	hold seq to undo
+HOME4	home four
+MOD1	mod one
+MOD2	mod two
+MOD3	mod three
+MOD4	mod four
+FXCH	effect chain
+DRY/WET	dry wet
+(SOLO)	another slot solo

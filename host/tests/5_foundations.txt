@@ -39,7 +39,7 @@ enc K2 -2 slow
 expect zoom 47
 # a global goes into the settings, a preset value into the slot's preset (17: bank 4, store object 6), and both
 # come back after a reboot
-expect banks_made 4
+expect banks_made 1
 expect preset 17
 expect store_6 3832
 expect saves_6 1

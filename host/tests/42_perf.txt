@@ -27,7 +27,7 @@ press GLO
 press GLO
 press GLO
 frames 5
-expect page 38
+expect page 37
 shot glo3_load
 # SysEx PERF: once (F0 7D 46 52 14 01 sum F7)
 sysex_log perf.syx

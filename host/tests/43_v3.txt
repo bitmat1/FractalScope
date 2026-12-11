@@ -1,0 +1,129 @@
+# v3: the FX CHAIN, MUTE and SOLO, the MACROS, SEQ ALL SONGS, KEY LOCK's keys
+frames 60
+# FX CHAIN: the FX button's first page; INIT's chain is FILTER alone (v3.1)
+enc PRESET 16
+frames 25
+expect preset 17
+press FX
+expect page 14
+expect p312 5
+expect p313 0
+expect p314 0
+expect p315 0
+shot v3_fxchain_init
+expect fxo_0 5
+# place 2: K2 up passes FILTER (place 1's only): DIST; ON (K4): the render runs it after the filter
+enc K1 1
+expect fxsel 1
+enc K2 1
+expect p313 1
+enc K4 1
+expect p316 1
+expect fxo_1 1
+# place 3: DIST is passed over while place 2 has it: COMP, CHORUS, DELAY, then REVERB (its MIX 25 %)
+enc K1 1
+enc K2 1
+expect p314 2
+enc K2 3
+expect p314 6
+expect p230 25
+# place 4: CHORUS (past COMP)
+enc K1 1
+enc K2 2
+expect p315 3
+# place 1: FILTER out, then back (only place 1 offers it)
+enc K1 -3
+enc K2 -1
+expect p312 0
+enc K2 1
+expect p312 5
+shot v3_fxchain
+# the places' pages FX1-FX4: each its effect's page
+press FX
+expect page 15
+expect ctl_0 4
+press FX
+expect page 16
+shot v3_fx2_dist
+press FX
+expect page 17
+long FX
+expect p322 1
+shot v3_fx3_reverb
+press FX
+expect page 18
+# place 2 emptied: FX2 is passed over
+press FX
+expect page 14
+enc K1 1
+enc K2 -5
+expect p313 0
+press FX
+expect page 15
+press FX
+expect page 17
+# (v3.1) a preset saved in v3 converts on load: FILTER first, the effects on, REVERB (its SEND up), then the ones off
+# while there is room (COMP has none)
+expect up1 15146
+# a long FX on FX CHAIN turns the place's effect on: place 4's CHORUS
+press FX
+press FX
+expect page 14
+enc K1 3
+long FX
+expect p39 1
+expect fxo_3 3
+# MACROS: HOME4, MOD1 to 75 %
+press HOME
+press HOME
+press HOME
+press HOME
+expect page 3
+enc K1 75 slow
+expect macro_0 75
+shot v3_macros
+# HOME2 K4: the slot's level; a flick of four fast detents clockwise SOLOs it, anticlockwise MUTEs it, the level
+# kept as it was
+press HOME
+press HOME
+expect page 1
+enc K4 -5 slow
+expect slvl_0 94
+frames 30
+enc K4 4 fast
+expect solo 1
+expect slvl_0 94
+shot v3_solo
+frames 30
+enc K4 4 fast
+expect solo 0
+frames 30
+enc K4 -4 fast
+expect mute 1
+expect slvl_0 0
+shot v3_muted
+frames 30
+enc K4 -4 fast
+expect mute 0
+expect slvl_0 94
+# ALL SONGS
+press SEQ
+press SEQ
+press SEQ
+press SEQ
+expect page 11
+shot v3_songs
+# KEY LOCK: long GLO turns the scale and KEY LOCK on; keys out of the key play nothing and stay dark
+press HOME
+long GLO
+frames 5
+key 1 down 100
+frames 10
+expect midi_ons 0
+key 1 up
+key 0 down 100
+frames 10
+key 0 up
+frames 10
+expect dim_KEY0 1
+expect dim_KEY1 0

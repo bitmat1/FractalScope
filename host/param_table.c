@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "plat.h"
 #include "params.c"
+uint32_t plat_ticks24(void) { return 0; }   /* (synth.c's clock, never run here) */
 static const char *SC[] = {"preset", "global", "window", "virtual", "matrix row"};
 int main(void)
 {

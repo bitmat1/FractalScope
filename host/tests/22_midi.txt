@@ -9,7 +9,7 @@ press GLO
 press GLO
 press GLO
 press GLO
-expect page 39
+expect page 38
 expect p309 1
 expect p310 2
 expect p311 3
@@ -63,7 +63,7 @@ expect p30 1
 # ETCHSKETCH: drawn, the FUNCTION turned away and back, the drawing still there
 press SEL
 press SEL
-expect page 19
+expect page 20
 expect func 0
 enc SELECT -1
 enc K1 -3 slow
@@ -71,7 +71,7 @@ enc SELECT 1
 expect func 14
 frames 5
 enc SELECT -1 slow
-expect page 18
+expect page 19
 enc K2 1 slow
 enc K3 5 slow
 expect sk_1 13
@@ -80,7 +80,7 @@ expect sk_2 13
 enc K3 -12 slow
 expect sk_2 1
 enc SELECT 1 slow
-expect page 19
+expect page 20
 enc SELECT -1
 enc K1 1 slow
 enc SELECT 1
@@ -102,7 +102,7 @@ frames 5
 shot sketch_random
 # CHAOS on LFO1: the last function in its list, run as an attractor (its value moves, not round a table)
 press LFO
-expect page 29
+expect page 28
 expect lfofunc 1
 enc K1 -2 slow
 expect lfofunc 16

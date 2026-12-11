@@ -6,7 +6,7 @@
 #include "plat.h"
 
 #define APP_NAME "FRACTALSCOPE"
-#define APP_VERSION_STR "0.1"
+#define APP_VERSION_STR "3.1"          /* (v3: a clean break; nothing stored before v3 loads. 3.1: v3.0 presets convert) */
 #define APP_SPLASH_RGB RGB(90, 200, 255)
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms at 44.1 kHz */
 #define APP_TOUCH                        /* velocity from the keys (lib/touch.h) */
@@ -50,9 +50,9 @@ enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_BANK0, OBJ_EBANK0 = OBJ_BANK0 + 16, OBJ_XBAN
                          OBJ_EBANK0 + 11, OBJ_XBANK0, OBJ_XBANK0 + 1, OBJ_XBANK0 + 2, OBJ_XBANK0 + 3, \
                          OBJ_SEQ0, OBJ_SEQ0 + 1}
 #define APP_BACKUP_MAGIC 0x42435246u     /* "FRCB" */
-#define APP_BACKUP_VERSION 3              /* 3 (Appendix T.2): the sequence library's two objects at the end. 2:
-                                            Appendix F's 32 banks (a version-1 backup is refused) */
-#define APP_BACKUP_VERSION_MIN 2          /* (a version-2 backup restores; its library: empty) */
+#define APP_BACKUP_VERSION 4              /* 4 (v3): the v3 layouts (FRC3 settings, FRB5 banks). 3 (Appendix T.2): the
+                                            sequence library's two objects at the end. 2: Appendix F's 32 banks */
+#define APP_BACKUP_VERSION_MIN 4          /* (v3: a backup made before v3 is refused; its presets would not load) */
 #define APP_BACKUP_WHAT "REPLACES ALL PRESETS"
 #define APP_BACKUP_BUF fz_io             /* the bank buffer (app.c), lent to a restore */
 int app_backup_playing(void);

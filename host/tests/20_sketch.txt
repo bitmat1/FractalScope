@@ -1,7 +1,7 @@
 # Appendix G (docs/PLAN-V2.md): ETCHSKETCH, a function every oscillator may have: a wave drawn by hand, 32 points of
 # 16 levels. EDIT1 K1 moves the pen across (each column it passes takes its level), K2 up and down, K3 SMOOTH (steps,
 # lines, curves), K4 shakes the drawing a quarter of the way flat. Then the live functions are an oscillator's only
-# (an LFO's FUNCTION skips them), and an Appendix F bank ("FRB2") converts as it loads.
+# (an LFO's FUNCTION skips them). (v3: no older banks convert.)
 frames 10
 # INIT (preset 17), OSC1 back three functions from WEIERSTRASS (past CHAOS and STRING): ETCHSKETCH, drawn as a sine
 enc PRESET -16
@@ -9,7 +9,7 @@ frames 25
 expect preset 17
 press SEL
 press SEL
-expect page 19
+expect page 20
 enc SELECT -1
 enc K1 -3
 enc SELECT 1
@@ -23,7 +23,7 @@ frames 5
 shot sketch_edit2
 # EDIT1: the pen down to the bottom at column 1, then across four columns: a flat run at the bottom
 enc SELECT -1 slow
-expect page 18
+expect page 19
 enc K3 -8 slow
 expect sk_0 0
 enc K2 4 slow
@@ -62,7 +62,7 @@ reboot
 frames 12
 expect func 14
 press SEL
-expect page 18
+expect page 19
 expect sk_0 2
 expect sk_4 2
 # an LFO's FUNCTION skips STRING (Appendix J: CHAOS is the last, run as an attractor): TAKAGI back two is CHAOS,
@@ -75,28 +75,3 @@ frames 10
 enc K1 -1 slow
 frames 5
 expect vfunc_1 14
-# an Appendix F bank in slot 2: its preset 1's layers become oscillators (OSC1 30 % and OSC2 20 % from FRACTAL 50 %
-# with MIX 40 %, the string OSC3 at 80 % an octave up, the attractor OSC4 at 60 %)
-v4store
-reboot
-frames 12
-enc ALGO 1
-expect slot 1
-expect preset 1
-expect name_0 79
-expect p297 30
-expect p127 20
-expect p300 80
-expect p301 12
-expect p304 60
-expect ofunc_3 15
-expect ofunc_4 16
-press HOME
-frames 10
-shot v4_converted_mix1
-rec sk_v4
-key 7 down 100
-frames 40
-key 7 up
-frames 20
-recstop 0.01

@@ -5,9 +5,9 @@ enc PRESET -16
 frames 25
 frames 5
 expect preset 17
-# SOURCE: OFF, VEL, KEY, PRESS, ENV1-3, LFO1-3, WHEEL, RAND, then ARP, SEQ1, SEQ2 (N.6: no ENV4, LFO4)
+# SOURCE: OFF, VEL, KEY, PRESS, ENV1-3, LFO1-3, WHEEL, MOD1-4 (v3), RAND, then ARP, SEQ1, SEQ2 (N.6: no ENV4, LFO4)
 press EDIT
-expect page 35
+expect page 34
 expect row_src 0
 enc K2 1 slow
 expect row_src 8
@@ -30,6 +30,14 @@ expect row_src 13
 enc K2 1 slow
 expect row_src 12
 enc K2 1 slow
+expect row_src 14
+enc K2 1 slow
+expect row_src 16
+enc K2 1 slow
+expect row_src 17
+enc K2 1 slow
+expect row_src 18
+enc K2 1 slow
 expect row_src 11
 enc K2 1 slow
 expect row_src 5
@@ -40,7 +48,7 @@ expect row_src 0
 enc K2 -1 slow
 expect row_src 7
 # ENV2 on a row: worked out, ENV lit dim; no row: not (and ENV and LFO dark)
-enc K2 -9 slow
+enc K2 -13 slow
 expect row_src 2
 expect dim_ENV 1
 expect dim_LFO 0
@@ -53,13 +61,13 @@ hold LFO
 frames 70
 release LFO
 frames 2
-expect page 29
+expect page 28
 expect p41 1
 hold ENV
 frames 70
 release ENV
 frames 2
-expect page 26
+expect page 25
 expect p40 1
 # ENV + GLO: the question; another button: no
 hold ENV
@@ -69,7 +77,7 @@ frames 2
 release ENV
 frames 2
 expect rndall 1
-expect page 26
+expect page 25
 frames 4
 shot rnd_ask
 press HOME
@@ -105,7 +113,7 @@ expect seq_0 0
 expect dirty 0
 # ARP's window: SQUARE, zoomed out to 8 cycles
 press ARP
-expect page 4
+expect page 5
 enc K4 7 slow
 expect vfunc_3 11
 frames 30
@@ -116,7 +124,7 @@ frames 30
 shot arp_square_8
 # an oscillator's ZOOM stays at 0 or more (more cycles would only be octaves up)
 press SEL
-expect page 18
+expect page 19
 enc K1 11 slow
 expect vfunc_0 11
 enc K2 -100 slow

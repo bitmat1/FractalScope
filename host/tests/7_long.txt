@@ -8,11 +8,11 @@ frames 10
 expect p35 0
 expect dim_ARP 0
 press ARP
-expect page 4
+expect page 5
 expect p35 0
 long ARP
 expect p35 1
-expect page 4
+expect page 5
 expect lit_ARP 1
 press HOME
 expect dim_ARP 1
@@ -22,7 +22,7 @@ expect p35 0
 # SEQ has no long press (Appendix H): PLAY starts and stops the slot's sequence, and SEQ is dim while it plays
 long SEQ
 expect seq 0
-expect page 7
+expect page 8
 press HOME
 press PLAY
 frames 2
@@ -32,8 +32,18 @@ press PLAY
 frames 2
 expect seq 0
 expect dim_SEQ 0
-# FX: the effect of the FX page shown; away from the FX pages, all three
+# FX: the effect of the FX page shown; away from the FX pages, every one in the chain (v3.1: FX CHAIN first, where
+# DELAY goes in place 2 and CHORUS in place 3; then FX1 FILTER, FX2 DELAY, FX3 CHORUS)
 press FX
+expect page 14
+enc K1 1
+enc K2 4
+expect p313 4
+enc K1 1
+enc K2 3
+expect p314 3
+press FX
+expect page 15
 expect p37 1
 long FX
 expect p37 0
@@ -112,17 +122,3 @@ long SAVE
 expect saves_6 2
 expect dirty 0
 expect lit_SAVE 0
-# v1's sound in the store: its ARP mode LATCH becomes ARP on + LATCH; SEQ and the delay on, as v1 had them
-v1store
-reboot
-frames 5
-expect name_v1 1
-expect migrated 1
-expect preset 17
-expect dirty 1
-expect p35 1
-expect p45 1
-expect p36 1
-expect p38 1
-expect theme 7
-shot v1_sound
