@@ -1618,15 +1618,15 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   built 2026-12-11; the owner's first log: average 83 %, peaks to 106 %, no note bursts. **W.2**: the render's
   profile by part, the load by stage, gentler shedding, `audio_ahead`: built, waiting for the owner's report.
   Test: 42_perf new.
-- [ ] **P7x Appendix X: v3, a clean break**: no older presets, settings or backups load; three oscillators; the FX
+- [x] **P7x Appendix X: v3, a clean break**: no older presets, settings or backups load; three oscillators; the FX
   CHAIN; HOME4 MACROS; MUTE and SOLO; SEQ ALL SONGS; KEY LOCK's keys; `app.c` split into parts: built 2026-12-11 on
   branch `v3`, host tests pass (45 sections). Waiting for the owner's report. Test: 43_v3 new; the old-store
   sections of 7_long, 8_presets, 20_sketch, 30_mods, 33_lfo3, 29_rates and 37_scope_drums removed; page numbers
   moved in every test. The owner: "everything works as expected and the audio load is reduced".
-- [ ] **P7y Appendix Y: v3.1, any effect in any place**: FILTER and REVERB in the FX CHAIN (FILTER in place 1 only),
+- [x] **P7y Appendix Y: v3.1, any effect in any place**: FILTER and REVERB in the FX CHAIN (FILTER in place 1 only),
   FX1–FX4 the places' pages (an empty place passed over), a REVERB in each slot, v3.0 presets converted on load:
   built 2026-12-11 on branch `v3`, host tests pass (the audio checks too, which this Mac had been skipping without
-  numpy). Waiting for the owner's report. Tests: 43_v3 (the chain, the place pages, `up1` the conversion), 28_reverb
+  numpy). The owner: "3.1 is all good". Merged into main (pull request 7). Tests: 43_v3 (the chain, the place pages, `up1` the conversion), 28_reverb
   and reverb_check.py rewritten for the slot's own reverb; 9_fx, 21_extras, 7_long, 3_pages, 6_ring fill the places
   they visit; 21_extras now turns DIST and COMP on.
 

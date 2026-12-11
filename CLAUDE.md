@@ -120,7 +120,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
   sources `MS_MOD1..4`, CC 114–117); **MUTE/SOLO** by a quick flick of a LEVEL knob (`lev_turn`; not stored);
   **SEQ ALL SONGS**; KEY LOCK lights the keys in the key and mutes the rest; `app.c` split into parts (Layout). Registry
   IDs were renamed in place, never renumbered. The owner: "everything works as expected and the audio load is
-  reduced". **v3.1 (Appendix Y)**, waiting for the owner's report: any effect in any of the FX CHAIN's four places
+  reduced". **v3.1 (Appendix Y)** (the owner: "3.1 is all good"; merged into main): any effect in any of the FX CHAIN's four places
   (`FX_FILTER`, `FX_REVERB` added at the enum's end; FILTER per note, place 1 only), the pages **FX1–FX4** are the
   places' effects (`FXPG`, `page_fx`; an empty place passed over), a **REVERB per slot** in its chain (`rev_pass`;
   SIZE and TONE per preset, MIX `P_RVSEND`, ON `P_RVON` 322; 323–324 spare), `PRE_VERSION` 2 with `pre_upgrade`
