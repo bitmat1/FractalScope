@@ -2891,8 +2891,9 @@ Built (P7u):
   stock bars' thresholds 531 / 561 / 591) and `plat_battery_charging` (the chip's power registers, read twice a
   second through `supply_t`: 0 on the cell, 1 5 V, 2 charging; fm1-base says these registers are not yet measured
   on an FM-1). The warning goes.
-- `draw_top` draws `draw_battery` under the tempo: a white 1-pixel outline as wide as a three-digit BPM ("120",
-  14 px) and 9 px high (the digits' height), right-aligned with the BPM's digits (y 21-29). The fill is green, 2
+- `draw_top` draws `draw_battery` under the slots' dots: a white 1-pixel outline as wide as the dots' row (x
+  211-235, `BAT_X`, against the screen's right edge) and 9 px high (the BPM digits' height, y 21-29). (First drawn
+  under the BPM, as wide as "120"; the owner asked for it under the dots, as wide as their row.) The fill is green, 2
   px inside, `bat_fill`: 501 counts empty to 621 full (an estimate: the counts are not yet measured against the
   cell's volts), rounded; red under 531 (plat_battery's no bars) until 535. Charging (2): the fill steps from the
   level to full twice a second. Not read yet (0): the outline alone. GLO2/GLO3's CPU meter moves left of it.

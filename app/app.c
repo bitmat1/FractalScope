@@ -6268,8 +6268,8 @@ static void draw_sync(void)              /* (Appendix M) GLO5 SYNC: the clock's 
     cv_text(10, 142, &FONT_XS, "SEQ HERE OR ON GLO1: TAP THE TEMPO", C_HI);
 }
 
-/* the header's battery gauge (fm1-base's APP_BATTERY_RAW): a white outline the BPM's size, under it, filled green
- * by the level, red when low. The reading is ADC counts, where plat_battery's bars start at 531 / 561 / 591; the gauge
+/* the header's battery gauge (fm1-base's APP_BATTERY_RAW): a white outline under the slots' dots, as wide as
+ * their row and against the screen's right edge, filled green by the level, red when low. The reading is ADC counts, where plat_battery's bars start at 531 / 561 / 591; the gauge
  * reads 501 as empty and 621 as full (an estimate: not measured against the cell's volts), and is red under 531 (no
  * bars) until 535. Charging (plat_battery_charging 2): the fill steps from the level to full, twice a second */
 #define BAT_EMPTY 501
@@ -6278,9 +6278,10 @@ static void draw_sync(void)              /* (Appendix M) GLO5 SYNC: the clock's 
 #define BAT_GREEN RGB(60, 210, 90)
 #define BAT_RED RGB(240, 60, 50)
 static uint8_t bat_low;                  /* the gauge is red */
-static int32_t bat_w(void)               /* the outline's width: a three-digit BPM's ("120"), less its trailing pixel */
+#define BAT_X (236 - NSLOTS * 7 + 3)     /* the outline's left: the first slot dot's (draw_top: 4 px dots, 7 apart) */
+static int32_t bat_w(void)               /* the outline's width: the dots' row, to the screen's right edge */
 {
-    return text_w(&FONT_XS, "120") - 1;
+    return 236 - BAT_X;
 }
 static int32_t bat_fill(uint32_t now)    /* the fill's pixels, of bat_w() - 4; -1: not read yet */
 {
@@ -6299,9 +6300,9 @@ static int32_t bat_fill(uint32_t now)    /* the fill's pixels, of bat_w() - 4; -
         f += (wi - f) * (int32_t)(now / 500u % 4u) / 3;
     return f;
 }
-static void draw_battery(int32_t xr, uint32_t now)   /* xr: the BPM's right edge */
+static void draw_battery(uint32_t now)
 {
-    int32_t w = bat_w(), x = xr - 1 - w, f = bat_fill(now);
+    int32_t w = bat_w(), x = BAT_X, f = bat_fill(now);
     cv_rect(x, 21, w, 1, C_WHITE);
     cv_rect(x, 29, w, 1, C_WHITE);
     cv_rect(x, 21, 1, 9, C_WHITE);
@@ -6313,7 +6314,7 @@ static void draw_battery(int32_t xr, uint32_t now)   /* xr: the BPM's right edge
 static void draw_top(void)
 {
     char t[48], u[16];
-    int32_t x, xr = 236, w, xb;
+    int32_t x, xr = 236, w;
     int v = page_view(fu.page), s, i;
     uint32_t now = plat_ms();
     cv_begin(240, TOP_H, C_BLACK);
@@ -6331,7 +6332,6 @@ static void draw_top(void)
     tempo_text(u);
     w = text_w(&FONT_XS, u);
     cv_text(xr - w, 6, &FONT_XS, u, C_WHITE);
-    xb = xr;
     xr -= w + 8;
     /* (Appendix S) the key, bold and white, while KEY LOCK is on; off: not shown (the drums have no scale) */
     if (eng(ed_slot) != ENG_DRUMS && pv(ES, P_KLOCK)) {
@@ -6397,10 +6397,10 @@ static void draw_top(void)
         }
         if (fu.page == PG_GLO2 || fu.page == PG_GLO3) {   /* the CPU meter, while GLO2 or GLO3 is open */
             cpu_text(t);
-            cv_text(xb - 1 - bat_w() - 6 - text_w(&FONT_XS, t), 22, &FONT_XS, t, C_AMB);   /* (left of the battery) */
+            cv_text(BAT_X - 6 - text_w(&FONT_XS, t), 22, &FONT_XS, t, C_AMB);   /* (left of the battery) */
         }
     }
-    draw_battery(xb, now);
+    draw_battery(now);
     cv_rect(0, TOP_H - 1, 240, 1, C_LINE);
     cv_blit(0, 0);
 }

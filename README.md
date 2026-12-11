@@ -150,7 +150,7 @@ in the middle. It stays until you press a button or a key, which starts the synt
 
 The header shows the edited slot and preset (`2·07 JULIA JAMS`, `*` while edited), the key in bold white while
 KEY LOCK is on (`C MAJOR`; nothing while it is off, and never on DRUMS) and the tempo, ▶ while the
-transport runs, and a dot per slot, lit in its colour while it sounds. Under the tempo, on every page, is the
+transport runs, and a dot per slot, lit in its colour while it sounds. Under the slots' dots, on every page, is the
 **battery**: a white outline filled green by the charge, red when it is low (an empty outline until the first
 reading; while the FM-1's own charger runs, the green steps up to full). Its second row names the page, or shows
 the value just turned, large.

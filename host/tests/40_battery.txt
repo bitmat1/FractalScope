@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: MPL-2.0
-# The header's battery gauge (APP_BATTERY_RAW): a white outline the BPM's size under it, filled green by the level
+# The header's battery gauge (APP_BATTERY_RAW): a white outline under the slots' dots, as wide as their row, filled green by the level
 # (ADC counts 501 empty .. 621 full), red under 531 until 535; charging steps the fill up to full twice a second;
 # not read yet: the outline alone. On every page, and GLO2/GLO3's CPU meter moves left of it.
 frames 30
-expect batfill 11
+expect batfill 21
 expect batlow 0
 shot battery_full
 battery 561
 frames 30
-expect batfill 6
+expect batfill 11
 expect batlow 0
 shot battery_half
 battery 520
@@ -31,7 +31,7 @@ shot battery_unread
 # charging: the fill grows to full and starts again
 battery 541 2
 frames 2
-atmost batfill 11
+atmost batfill 21
 frames 90
 atleast batfill 4
 battery 561
