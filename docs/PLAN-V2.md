@@ -1605,10 +1605,11 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [x] **P7u Appendix U: the header's battery gauge (APP_BATTERY_RAW)**: built 2026-12-11, host tests pass. The
   device build was the owner's (the supply_t warning gone); moved under the slots' dots at their request; the
   owner: "the battery gauge looks fine". Test: 40_battery new; the README's screenshots taken again.
-- [ ] **P7t3 Appendix T.3: SEQ COPY TO LIBRARY (K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY; the page drawn like SEQ
+- [x] **P7t3 Appendix T.3: SEQ COPY TO LIBRARY (K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY; the page drawn like SEQ
   SETTINGS)**: built 2026-12-11, host tests pass; the owner: "copy page works". Then (T.3, the owner's next words)
   SOURCE opens on the slot's own preset's (OWN), SEQ SONG's header shows TOTAL - n BARS, and the named factory
-  presets draw their sequences: built, waiting for the owner's report. Test: 39_seqlib rewritten; 38_song.
+  presets draw their sequences (`FAC_GEN` 4): the owner, after installing: "Installed and working". Test: 39_seqlib
+  rewritten; 38_song.
 
 
 ### Build log (fill in per phase)

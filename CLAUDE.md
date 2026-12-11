@@ -102,7 +102,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
   `sg`, `song_frame`; the render's `seq_t0`/`seq_at`/`seq_gen`, `EV_SEQ_AT`), and the settings read and written
   through `fz_io` (2.6 KB of RAM back). **Appendix T.2 (P7t2)**, waiting for the owner's report: a **sequence library** per slot (SEQ COPY TO LIBRARY, page 10 of
   42: P01-P32 the presets' own sequences, S01-S16 16 more in store objects 34-35, `sq_rec_t`, `sq_read`/`sq_write`;
-  Appendix T.3: K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY (clockwise twice) copies a
+  Appendix T.3 (the owner: "Installed and working"): K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY (clockwise twice) copies a
   place's sequence into a range, P places included (`sl_copy`, `sq_to_pre`); SAVE stores into an S place; a long SEQ
   turns the song on; the page draws the slot's sequence like SEQ SETTINGS; SOURCE opens on OWN; SEQ SONG's header shows
   TOTAL - n BARS; the named factory presets draw their own sequences, `pre_random_seq`; `FAC_GEN 4`: the update remakes every bank once) and the song's **SEQ** column (K3: OWN, Pnn, Snn;
