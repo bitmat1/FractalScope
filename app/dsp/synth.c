@@ -100,6 +100,15 @@ syn_params_t syn_par[NSLOTS];
 syn_pattern_t syn_pat[NSLOTS];
 volatile syn_status_t syn_st[NSLOTS];
 volatile syn_info_t syn_info;
+syn_blk_t syn_blk;                     /* (Appendix W) the last block's counts */
+uint32_t syn_prof[SYN_PR_N];           /* (Appendix W) the last block's time by part, plat_ticks24's ticks */
+/* the time since the last mark into part k (a timer read: about 64 a block) */
+#define PROF(k)                                                                                                       \
+    do {                                                                                                              \
+        uint32_t t_ = plat_ticks24();                                                                                 \
+        syn_prof[k] += t_ - prof_t;                                                                                   \
+        prof_t = t_;                                                                                                  \
+    } while (0)
 uint8_t syn_drum[SYN_TRACKS][SYN_MAX_STEPS];
 volatile syn_dstat_t syn_dst;
 void (*syn_midi_out)(int slot, int on, int note, int vel);
@@ -618,6 +627,7 @@ static void drum_hit(int s, int tr, int vel, float semi, int out_note, int echo)
     drum_t *d = &dv[tr];
     d->on = 1;
     d->choke = 0;
+    syn_blk.notes++;
     d->t = 0;
     d->vel = (float)vel * (1.0f / 127.0f);
     d->semi = semi;
@@ -882,6 +892,7 @@ static void voice_on(int s, int note, int vel, int src, int32_t gate_samples, in
         return;
     }
     v = &vc[voice_pick(s, note, src)];
+    syn_blk.notes++;
     fresh = v->stage == ST_IDLE || v->slot != s;   /* (a string: a line of its own to start from) */
     if (v->stage != ST_IDLE && v->stage < ST_REL) {
         note_bit(v->slot, v->note, 0);
@@ -2412,6 +2423,7 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
                 fi = fin;
             }
             PLAT_FAR(str_run)(v, n, fi, out, m);
+            syn_blk.str++;
         } else if (o->kind == OK_CHAOS) {   /* the attractor: FEED (or PM) forces it */
             const float *fi = 0;
             if (vo->kind != OK_CHAOS)
@@ -2422,15 +2434,21 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
                 fi = fin;
             }
             PLAT_FAR(cha_run)(vo, q, incn, fi, out, m);
+            syn_blk.cha++;
             ss[v->slot].ctk[n] = vo->c.k;   /* (the slot's next note starts as this one is tuned) */
         } else {                         /* a table: PM bends its phase, FEED its frequency */
             osc_lv_t lv;
             float ph = vo->ph;
             vo->kind = OK_TABLE;
             osc_levels(&lv, o, incn);
-            if (!o->noise && !warp && mm != OM_FEED && mm != OM_PM && lv.t0 && lv.lev + 1u < SYN_LEVELS)
+            if (!o->noise && !warp && mm != OM_FEED && mm != OM_PM && lv.t0 && lv.lev + 1u < SYN_LEVELS) {
                 ph = PLAT_FAR(tab_chunk)(&lv, o, ph, incn, out, m);
-            else
+                if (lv.p0)
+                    syn_blk.fade++;
+                else
+                    syn_blk.tab++;
+            } else {
+                syn_blk.slow++;
                 for (i = 0; i < m; i++) {
                     float rp;
                     ph += mm == OM_FEED ? incn * (1.0f + 2.0f * ml * mod[i]) : incn;
@@ -2445,6 +2463,7 @@ static void voice_chunk(voice_t *v, uint32_t k, slot_run_t *r, uint32_t m)   /* 
                         rp = rp < wk ? rp * w1 : 0.5f + (rp - wk) * w2;
                     out[i] = osc_read(v, vo, n, o, &lv, rp, i);
                 }
+            }
             vo->ph = ph;
         }
         if (o->kind != OK_TABLE && q->drive > 1.001f) {   /* a live function: DRIVE into its EDGE */
@@ -2817,6 +2836,9 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
     uint32_t c, i, k;
     int s, active = 0;
     float beat;
+    uint32_t prof_t = plat_ticks24();   /* (Appendix W) the parts' times */
+    __builtin_memset(&syn_blk, 0, sizeof syn_blk);   /* (Appendix W) this block's counts */
+    __builtin_memset(syn_prof, 0, sizeof syn_prof);
     while (ring_r != ring_w) {         /* the main loop's events */
         handle(ring[ring_r % RING]);
         ring_r++;
@@ -2852,6 +2874,7 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
             voice_kill(&vc[oldest_voice(s, OLD_SOUNDING, SYN_VOICES)]);
         slot_block(s, &run[s]);
     }
+    PROF(SYN_PR_START);
     for (c = 0; c < n; c += SYN_CHUNK) {
         uint32_t m = n - c < SYN_CHUNK ? n - c : SYN_CHUNK;
         float outl[SYN_CHUNK], outr[SYN_CHUNK];
@@ -2884,27 +2907,34 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
             if (dv[k].on)
                 for (s = 0; s < NSLOTS; s++)
                     busy[s] |= run[s].drm;
+        PROF(SYN_PR_CTRL);
         for (k = 0; k < SYN_VOICES; k++)
             if (vc[k].stage != ST_IDLE)
                 voice_chunk(&vc[k], k, &run[vc[k].slot], m);
+        PROF(SYN_PR_VOICES);
         for (s = 0; s < NSLOTS; s++)   /* the drums: their own voices */
             if (run[s].drm)
                 for (k = 0; k < SYN_TRACKS; k++)
-                    if (dv[k].on)
+                    if (dv[k].on) {
                         PLAT_FAR(drum_track)(s, (int)k, &run[s].dr[k], run[s].mixl, run[s].mixr, m);
+                        syn_blk.drum++;
+                    }
         for (i = 0; i < m; i++)
             outl[i] = outr[i] = rv_in[i] = 0.0f;
+        PROF(SYN_PR_DRUMS);
         for (s = 0; s < NSLOTS; s++) {
             /* a slot silent, its voices done, longer than its delay line and chorus hold: nothing to compute (a
                slot's sum is its voices' and the lines' tails) */
             slot_state_t *t = &ss[s];
             if (busy[s] || t->quiet < 2u * t->dly_n + SYN_CHO_N + SYN_CHUNK) {
                 float pk = PLAT_FAR(slot_out)(s, &run[s], outl, outr, m), o;
+                syn_blk.slots++;
                 t->quiet = !busy[s] && pk < 1e-5f ? t->quiet + m : 0u;
                 o = pk * 0.5f * f_max(run[s].gl, run[s].gr);   /* (Appendix O: |L| + |R| + the delay's; a meter) */
                 if (o > syn_st[s].out_pk)
                     syn_st[s].out_pk = o;
             }
+            PROF(SYN_PR_FX1 + s);
             for (int o = 0; o < SYN_OSC; o++) {   /* the fades move on; at the end the old table is free */
                 osc_state_t *os = &ss[s].osc[o];
                 if (os->prev) {
@@ -2915,13 +2945,16 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
             }
         }
         if (rv_buf) {                  /* (Appendix M.5) the reverb: while something goes in, or its tail is heard */
+            PROF(SYN_PR_OUT);
             float in = 0.0f;
             for (i = 0; i < m; i++)
                 in = f_max(in, f_abs(rv_in[i]));
             if (in > 1e-7f || rv_quiet < (uint32_t)SYN_SR) {
                 float pk = PLAT_FAR(rev_run)(outl, outr, m);
+                syn_blk.rev++;
                 rv_quiet = in <= 1e-7f && pk < 2e-5f ? rv_quiet + m : 0u;
             }
+            PROF(SYN_PR_REV);
         }
         if (syn_speaker == SPK_STEREO)
             for (i = 0; i < m; i++) {
@@ -2936,10 +2969,12 @@ void synth_render(int32_t *lr, uint32_t n, float gain)
                 lr[2u * (c + i) + 1u] = (int32_t)(o * sg);
             }
         }
+        PROF(SYN_PR_OUT);
     }
     for (k = 0; k < SYN_VOICES; k++)
         active += vc[k].stage != ST_IDLE;
     syn_info.voices_on = (uint32_t)active;
+    syn_blk.voices = (uint16_t)active;
 }
 
 static inline syn_tab_t tq(float x)    /* a table value, rounded */

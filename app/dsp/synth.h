@@ -252,6 +252,24 @@ typedef struct {                       /* the whole engine, render -> screen */
     uint32_t voices_on, overloads;
 } syn_info_t;
 
+/* (Appendix W) what the last block did, counted by synth_render (zeroed as it starts) and read by app_render right
+ * after it (the same interrupt): the worst block's readout on GLO3. Oscillator counts are chunks; a block has
+ * APP_BLOCK / SYN_CHUNK of them, so count / 8 is how many oscillators of that kind ran */
+typedef struct {
+    uint16_t notes;                    /* note-ons and drum hits handled */
+    uint16_t voices;                   /* voices sounding at its end */
+    uint16_t tab, fade, slow;          /* table oscillators: tab_chunk, tab_chunk fading from the last table, the
+                                          per-sample path (PM, FEED, WARP, NOISE, the top mip levels) */
+    uint16_t str, cha, drum;           /* STRING and CHAOS oscillators, drum tracks */
+    uint16_t slots, rev;               /* slots through slot_out (their effects), reverb chunks */
+} syn_blk_t;
+extern syn_blk_t syn_blk;
+/* (Appendix W) where the block's time went: plat_ticks24's ticks of each part of synth_render, summed over the
+ * block's chunks (zeroed as it starts; app_render reads them after it) */
+enum { SYN_PR_START, SYN_PR_CTRL, SYN_PR_VOICES, SYN_PR_DRUMS, SYN_PR_FX1, SYN_PR_FX2, SYN_PR_FX3, SYN_PR_FX4,
+       SYN_PR_REV, SYN_PR_OUT, SYN_PR_N };
+extern uint32_t syn_prof[SYN_PR_N];
+
 extern syn_clock_t syn_clk;
 extern volatile syn_ext_t syn_ext;
 extern volatile int32_t syn_speaker;   /* SPK_*: the main loop's (SPK_STEREO while headphones are in) */

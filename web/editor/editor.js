@@ -108,6 +108,8 @@
       st.busy = false;
       libStatus("received " + m.count + " presets");
       drawLib();
+    } else if (m.cmd === F.C.PERF) {
+      onPerf(m);
     } else if (m.cmd === F.C.ACK && m.status) {
       status("FM-1: " + m.error, "err");
     }
@@ -845,6 +847,115 @@
     const [s, n] = st.sel, c = st.lib[s][n];
     if (c.p) download(fileName(c.p.name) + ".syx", M.dump(s, n + 1, c.p.seal().b));
   };
+
+  /* ------------------------------------------------------------------ performance (Appendix W) */
+  const perf = {lines: [], on: false, last: 0};
+  const oscN = (c) => (c / 8).toFixed(1);   /* chunks in a block (8 of them) -> oscillators that ran */
+  const PERF_COLS = ["time", "uptime_s", "avg_pct", "peak_pct", "xruns", "shed", "worst_pct", "stage", "page", "voices",
+                     "notes", "osc_table", "osc_fade", "osc_slow", "osc_string", "osc_chaos", "drums", "slots", "reverb",
+                     ...F.STAGES.map((s) => "hot_" + s), "ever_pct", "ever_stage", "ever_page",
+                     ...F.PARTS.flatMap((p) => ["t_" + p + "_avg", "t_" + p + "_max"]),
+                     ...F.STAGES.flatMap((s) => ["st_" + s + "_blocks", "st_" + s + "_avg"])];
+  function perfRow(m) {
+    const w = m.second, e = m.ever;
+    return [new Date().toISOString(), m.uptime, m.avg, m.peak, m.xruns, m.shed, w.load, w.stage, w.pageName, w.voices,
+            w.notes, oscN(w.tab), oscN(w.fade), oscN(w.slow), oscN(w.string), oscN(w.chaos), oscN(w.drum),
+            oscN(w.slots), w.reverb ? 1 : 0, ...F.STAGES.map((s) => w.hot[s] || 0), e.load, e.stage, e.pageName,
+            ...F.PARTS.flatMap((p) => m.parts[p] ? [m.parts[p].avg, m.parts[p].max] : ["", ""]),
+            ...F.STAGES.flatMap((s) => m.stages[s] ? [m.stages[s].n, m.stages[s].avg] : ["", ""])];
+  }
+  function onPerf(m) {
+    perf.last = Date.now();
+    perf.lines.push({m, row: perfRow(m)});
+    if (perf.lines.length > 36000) perf.lines.shift();   /* (10 hours) */
+    drawPerf();
+  }
+  function drawPerf() {
+    const L = perf.lines, n = L.length;
+    $("perfStatus").textContent = (perf.on ? "logging" : "not logging") + " \u00b7 " + n + " lines";
+    const sum = $("perfSum");
+    sum.innerHTML = "";
+    if (n) {
+      const m = L[n - 1].m;
+      let hot = 0, over = 0, worst = 0;
+      for (const l of L) {
+        worst = Math.max(worst, l.m.second.load);
+        over += l.m.second.load >= 100 ? 1 : 0;
+        for (const s of F.STAGES) hot += l.m.second.hot[s] || 0;
+      }
+      const item = (k, v, bad) => sum.append(el("span", null, k + " ", el("b", {class: bad ? "bad" : "", textContent: v})));
+      item("NOW", m.avg + "%");
+      item("PEAK", m.peak + "%", m.peak >= 90);
+      item("WORST LOGGED", worst + "%", worst >= 100);
+      item("SECONDS WITH A BLOCK OVER 100%", String(over), over > 0);
+      item("HOT BLOCKS", String(hot));
+      item("XRUNS", String(m.xruns), m.xruns > 0);
+      item("SHED", String(m.shed), m.shed > 0);
+      item("WORST SINCE START", m.ever.load + "% in " + m.ever.stage + " on " + m.ever.pageName, m.ever.load >= 100);
+      if (Object.keys(m.parts).length) {    /* (version 2) where the time went in the last second, and by stage */
+        const br = () => sum.append(el("span", {style: "flex-basis:100%;height:0"}));
+        br();
+        sum.append(el("span", null, "TIME (average / most):"));
+        for (const p of F.PARTS) if (m.parts[p] && (m.parts[p].max >= 0.5 || p === "VOICES"))
+          item(p, m.parts[p].avg.toFixed(1) + " / " + m.parts[p].max.toFixed(1) + "%");
+        br();
+        sum.append(el("span", null, "LOAD BY MAIN-LOOP STAGE (blocks, average):"));
+        for (const s of F.STAGES) if (m.stages[s] && m.stages[s].n)
+          item(s, m.stages[s].n + ", " + m.stages[s].avg.toFixed(1) + "%");
+      }
+    }
+    const cv = $("perfGraph"), g = cv.getContext("2d"), W = cv.width, H = cv.height, top = 150;
+    g.clearRect(0, 0, W, H);
+    const y = (p) => H - 4 - Math.min(p, top) / top * (H - 8);
+    g.strokeStyle = "#26303b";
+    for (const p of [25, 50, 75, 100]) { g.beginPath(); g.moveTo(0, y(p)); g.lineTo(W, y(p)); g.stroke(); }
+    g.strokeStyle = "#ff6b6b55"; g.beginPath(); g.moveTo(0, y(100)); g.lineTo(W, y(100)); g.stroke();
+    const shown = L.slice(-W / 2), dx = 2;
+    const line = (f, c) => {
+      g.strokeStyle = c; g.beginPath();
+      shown.forEach((l, i) => { const v = y(f(l.m)); if (i) g.lineTo(i * dx, v); else g.moveTo(0, v); });
+      g.stroke();
+    };
+    line((m) => m.second.load, "#ff6b6b");
+    line((m) => m.peak, "#ffb347");
+    line((m) => m.avg, "#5ac8ff");
+    const t = $("perfTab");
+    t.innerHTML = "";
+    const hd = ["uptime", "avg", "peak", "worst", "in", "on page", "voices", "notes", "table", "fade", "slow", "string",
+                "chaos", "drums", "hot", "xruns", "t voices", "t drums", "t fx", "t reverb", "t control"];
+    const tp = (m, ...ps) => ps.some((p) => m.parts[p]) ? ps.reduce((a, p) => a + (m.parts[p] ? m.parts[p].avg : 0), 0)
+                                                          .toFixed(1) + "%" : "-";
+    t.append(el("tr", null, ...hd.map((h) => el("th", {textContent: h}))));
+    for (const l of L.slice(-200).reverse()) {
+      const m = l.m, w = m.second, hot = F.STAGES.filter((s) => w.hot[s]).map((s) => s + " " + w.hot[s]).join(", ");
+      t.append(el("tr", null, ...[m.uptime + " s", m.avg + "%", m.peak + "%", w.load + "%", w.stage, w.pageName, w.voices,
+        w.notes, oscN(w.tab), oscN(w.fade), oscN(w.slow), oscN(w.string), oscN(w.chaos), oscN(w.drum), hot || "-",
+        m.xruns, tp(m, "VOICES"), tp(m, "DRUMS"), tp(m, "FX1", "FX2", "FX3", "FX4"), tp(m, "REVERB"), tp(m, "CONTROL")]
+        .map((v) => el("td", {textContent: String(v)}))));
+    }
+  }
+  function perfMode(mode) {
+    if (!st.connected) { status("connect the FM-1 first", "err"); return; }
+    perf.on = mode === 2;
+    send(M.perf(mode));
+    drawPerf();
+  }
+  $("perfStart").onclick = () => perfMode(2);
+  $("perfStop").onclick = () => perfMode(0);
+  $("perfClear").onclick = () => { perf.lines = []; drawPerf(); };
+  $("perfSave").onclick = () => {
+    const q = (v) => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+    const text = [PERF_COLS.join(","), ...perf.lines.map((l) => l.row.map(q).join(","))].join("\n") + "\n";
+    const a = el("a", {href: URL.createObjectURL(new Blob([text], {type: "text/csv"})),
+                       download: "fractalscope-load-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".csv"});
+    document.body.append(a);
+    a.click();
+    a.remove();
+  };
+  setInterval(() => {                       /* (the FM-1 stops reporting if it loses the editor: start again) */
+    if (perf.on && st.connected && Date.now() - perf.last > 3000) { send(M.perf(2)); perf.last = Date.now(); }
+  }, 1000);
+  drawPerf();
 
   for (const t of document.querySelectorAll(".tab")) t.onclick = () => {
     for (const x of document.querySelectorAll(".tab")) x.classList.toggle("on", x === t);

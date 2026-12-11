@@ -176,6 +176,7 @@ uint32_t plat_ticks24(void)
     return (uint32_t)((uint64_t)ts.tv_sec * 24000000u + (uint64_t)ts.tv_nsec * 24u / 1000u);
 }
 uint32_t plat_xruns(void) { return 0; }
+void plat_stats_enable(int on) { (void)on; }   /* (Appendix W: the device's debug stats; none here) */
 static int sim_jack;                     /* "jack in" / "jack out": headphones in the jack */
 int plat_headphones(void) { return sim_jack; }
 static int32_t sim_batt = 620;           /* "battery RAW [CHARGING]": the battery's reading (ADC counts; 620 full) */
@@ -547,6 +548,13 @@ static void web_data(const char *path)
     fprintf(wd, "\"pc\":{\"off\":%d,\"all\":%d,\"slot\":%d},\"trackGm\":[", PC_OFF, PC_128, PC_SLOT);
     for (k = 0; k < SYN_TRACKS; k++)
         fprintf(wd, "%s%d", k ? "," : "", SYN_TRACK_GM[k]);
+    fprintf(wd, "],\n\"pages\":[");      /* (Appendix W) the pages' titles, for PERF's page */
+    for (k = 0; k < NPAGE; k++) {
+        char pt[24];
+        snprintf(pt, sizeof pt, "%s%s%s", PG[k].title, PG[k].sub ? " " : "", PG[k].sub ? PG[k].sub : "");
+        fprintf(wd, "%s", k ? "," : "");
+        wd_str(pt);
+    }
     fprintf(wd, "],\n");
     fprintf(wd, "\"texts\":[");
     for (k = 0; k < wd_ntab; k++) {

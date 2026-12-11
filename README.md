@@ -479,11 +479,30 @@ each of its presets, and **S01–S16**, 16 more (the library).
 * **The CPU meter** (GLO2 and GLO3's header, large on GLO3): **AUDIO LOAD** is how much of each audio block the
   sound takes (PEAK its highest), **XRUNS** how many blocks came too late (a click), and **SHED** how many times the
   sound ran late and dropped its oldest voice to catch up. A few SHEDs are a voice cut short; XRUNS are clicks.
+* **The worst block** (GLO3, under the meter): the slowest audio block of the last 10 seconds, **IN** what the FM-1's
+  main loop was doing when it came (**DRAW** the screen, **TABLES** fractal tables being built, **MATRIX**, **INPUT**,
+  **STORE** the flash, **SYSEX**, **SAVER** the intro or screensaver, **IDLE** the platform's own work), **ON** the page
+  open, and **EVER** the worst since the start. Then what the sound was doing in it: **VOICES**, **NOTES** started,
+  **SLOTS** and **DRUMS** sounding, **REVERB**, and how many oscillators ran each way: **TABLE** the fast loop, **FADE**
+  a table fading into a new one (a moving window), **SLOW** the sample-by-sample path (PM, FEED, WARP, NOISE, very high
+  notes), **STRING**, **CHAOS**. **BY STAGE** (the last second): the average load of the blocks that came while the
+  main loop was doing each thing, for the three it did most; if DRAW or TABLES is clearly higher than IDLE, that work
+  is slowing the sound down. **TIME** (the last second's average, of each block): **VOICES** (the oscillators, the
+  filter, the envelopes), **DRUMS**, **FX** (the four slots' DRIVE, DIST, COMP, chorus and delay), **REV**, **CTRL**
+  (the LFOs, the matrix, the clock) and **REST**.
+* **SHED** now cuts a voice only when the load stays high (8 blocks in a row over 90 %, or the average over 95 %), and
+  a block that runs late is played whole while the next one catches up (fm1-base's `audio_ahead`: 5.8 ms more
+  latency).
+* **A log on the computer:** the web editor's **Performance** tab asks the FM-1 for a report every second (SysEx
+  PERF) and draws the load; **Save log .csv** downloads it, one line a second with that second's worst block, each
+  part's time (average and most) and the load by stage. The
+  firmware also keeps fm1-base's debug stats (the longest render, the longest the interrupts were held, the longest
+  main-loop pass, and the worst block's bytes) in flash every 5 minutes: `base/tools/fm1_remote.py stats`.
 
 | | | | |
 | --- | --- | --- | --- |
 | ![](docs/img/fx4_dist.png) | ![](docs/img/fx5_comp.png) | ![](docs/img/fx6_reverb.png) | ![](docs/img/glo2_meters.png) |
-| ![](docs/img/glo3_colours.png) | ![](docs/img/glo4_midi.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) |
+| ![](docs/img/glo3_load.png) | ![](docs/img/glo4_midi.png) | ![](docs/img/glo5_follow.png) | ![](docs/img/saver_a.png) |
 | ![](docs/img/saver_b.png) | | | |
 
 ## Presets

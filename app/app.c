@@ -168,6 +168,61 @@ static volatile float cpu_avg;           /* 0..1+, smoothed over about 0.2 s */
 static volatile float cpu_peak;          /* the most of the last whole second */
 static float cpu_win;                    /* (the render's: the most so far this second, and its frames) */
 static uint32_t cpu_win_n;
+static int32_t pct(float f) { return (int32_t)(f * 100.0f + 0.5f); }   /* a load in whole % */
+static uint32_t over_run;                /* (Appendix W) blocks running over 90 % (app_overload; app_render clears it) */
+static uint32_t shed_gap = 8u;           /* blocks since the last shed */
+
+/* (Appendix W) The worst block: what the render did in it (synth.h syn_blk_t) and what the main loop was doing when
+ * the audio interrupt came (ml_at, set by app_frame as it goes). A block that the main loop's work makes slower (the
+ * flash cache's misses: the render's code pushed out of the cache) shows up as hot blocks under one stage more than
+ * the others. Kept over windows of 10 s (GLO3 shows the last whole one, or the one under way if it is worse) and
+ * since the start (the debug stats' bytes). Written by the render, read by the screen: a torn read is a wrong
+ * number for a moment, nothing worse. */
+enum { ML_IDLE, ML_INPUT, ML_MATRIX, ML_TABLES, ML_DRAW, ML_STORE, ML_SYSEX, ML_OTHER, ML_SAVER, ML_N };
+static const char *const ML_NAME[ML_N] = {"IDLE", "INPUT", "MATRIX", "TABLES", "DRAW", "STORE", "SYSEX", "OTHER",
+                                          "SAVER"};
+static volatile uint8_t ml_at;           /* ML_*: what the main loop is doing now (IDLE: outside app_frame) */
+#define HOT_LOAD 0.8f                    /* a hot block: over 80 % of its time */
+#define WORST_WIN 441000u                /* a window: 10 s of frames */
+typedef struct {
+    float load;                          /* the worst block's time, of its own length (1: 5.8 ms) */
+    syn_blk_t b;                         /* what the render did in it */
+    uint8_t ml, page;                    /* the main loop's stage then (ML_*), the page open */
+    uint16_t hot[ML_N];                  /* the hot blocks in the window, by the main loop's stage */
+} worst_t;
+static worst_t worst_cur, worst_last;    /* the window under way, the last whole one */
+static worst_t worst_ever;               /* since the start (its hot[]: every hot block, saturating) */
+static worst_t worst_sec, worst_sec_last;   /* the second under way, the last whole one (SysEx PERF: a line a second) */
+static volatile uint32_t worst_sec_n;    /* whole seconds so far: a new worst_sec_last each time it moves on */
+/* (Appendix W) the profile: each part's time (synth.h SYN_PR_*, then the app's own: MIDI in, the scope's tap, the
+ * mute) as a share of the block, its average and most over a second; and each main-loop stage's blocks and their
+ * average load, so a stage that slows the render shows as a higher average than the others' */
+#define PR_APP SYN_PR_N                  /* app_render's own part: the rest of the block's time */
+#define PR_N (SYN_PR_N + 1)
+static const char *const PR_NAME[PR_N] = {"START", "CONTROL", "VOICES", "DRUMS", "FX1", "FX2", "FX3", "FX4", "REVERB",
+                                          "OUTPUT", "APP"};
+typedef struct {
+    float avg[PR_N], max[PR_N];          /* each part's average and most, of a block's length (1: 5.8 ms) */
+    uint16_t st_n[ML_N];                 /* each main-loop stage's blocks */
+    float st_avg[ML_N];                  /* ... and their average load */
+} prof_t;
+static prof_t prof_last;                 /* the last whole second's (the render writes it once a second) */
+static float pr_sum[PR_N], pr_max[PR_N], st_sum[ML_N];   /* (the render's: the second under way) */
+static uint16_t st_cnt[ML_N];
+static uint32_t pr_blocks;
+static uint32_t worst_n;                 /* the frames in the window under way */
+
+static void worst_note(worst_t *w, float load, uint8_t ml, uint8_t page)   /* (the render) a block into a record */
+{
+    if (load > HOT_LOAD && w->hot[ml] < 0xFFFFu)
+        w->hot[ml]++;
+    if (load > w->load) {
+        w->load = load;
+        w->b = syn_blk;
+        w->ml = ml;
+        w->page = page;
+    }
+}
 
 /* ================================================================ settings */
 /* "FRC2" (object 0, v1's number): what the instrument keeps apart from its presets: the global values, each slot's
@@ -4134,7 +4189,7 @@ static void cc_frame(void)               /* the CCs and Program Changes that cam
 #define SX_H2 0x52u                      /* 'R' */
 #define SX_PROTO 1u
 enum { SXC_HELLO = 0x01, SXC_INFO = 0x02, SXC_GET = 0x10, SXC_BULK = 0x11, SXC_GLOBALS_GET = 0x12,
-       SXC_NAMES_GET = 0x13, SXC_DUMP = 0x20, SXC_GLOBALS = 0x22, SXC_NAMES = 0x23, SXC_SET = 0x30, SXC_VIEW = 0x31,
+       SXC_NAMES_GET = 0x13, SXC_PERF_GET = 0x14, SXC_DUMP = 0x20, SXC_GLOBALS = 0x22, SXC_NAMES = 0x23, SXC_PERF = 0x24, SXC_SET = 0x30, SXC_VIEW = 0x31,
        SXC_ROW = 0x32, SXC_NAME = 0x33, SXC_STEPS = 0x34, SXC_FUNC = 0x35, SXC_TRANSPORT = 0x36,
        SXC_NOTE = 0x37, SXC_RANDOMIZE = 0x38, SXC_LOAD = 0x40, SXC_STORE = 0x41, SXC_ACK = 0x50,
        SXC_END = 0x51 };
@@ -4246,6 +4301,72 @@ static void frx_bulk(int s0, int s1)      /* every preset of slots s0..s1, as th
     frx_tx.sess = plat_usb_session();
     frx_tx.at = plat_ms();
     fu.redraw |= RD_MAIN;
+}
+
+/* (Appendix W) PERF: the audio load and the worst blocks, for the web editor's log. Body: version 2, ML_N, the
+ * uptime (s, 3 bytes), the average and peak load (%), XRUNS and SHED (2 bytes each, 14 bits, saturating), then two
+ * records: the last whole second's worst block, and the worst since the start. A record: its load (%, 2 bytes), the
+ * main loop's stage (ML_*), the page, voices, note-ons, then chunks (2 bytes each) of table oscillators, fading ones,
+ * slow ones, STRING, CHAOS, drum tracks, slot_out and the reverb (a block has 8 chunks), then each stage's hot blocks
+ * (over 80 %; 2 bytes each). Version 2 adds the last second's profile: PR_N, then each part's (PR_NAME) average and
+ * most in 0.1 % of the block (2 bytes each), then each stage's blocks and their average load (0.1 %; 2 bytes each).
+ * Sent from the main loop (ML_SYSEX), never during a bulk */
+static struct {
+    uint8_t on;                          /* one a second */
+    uint32_t sess, seen;                 /* its USB session; worst_sec_n when the last went */
+} frx_perf;
+
+static void frx_sat14(uint32_t v) { frx_14(v < 16383u ? v : 16383u); }
+
+static void frx_rec(const worst_t *w)
+{
+    worst_t c = *w;                      /* (a copy: the render may change it meanwhile) */
+    int i;
+    frx_sat14((uint32_t)pct(c.load));
+    frx_b(c.ml), frx_b(c.page), frx_b(c.b.voices), frx_b(c.b.notes < 127u ? c.b.notes : 127u);
+    frx_sat14(c.b.tab), frx_sat14(c.b.fade), frx_sat14(c.b.slow), frx_sat14(c.b.str);
+    frx_sat14(c.b.cha), frx_sat14(c.b.drum), frx_sat14(c.b.slots), frx_sat14(c.b.rev);
+    for (i = 0; i < ML_N; i++)
+        frx_sat14(c.hot[i]);
+}
+
+static int frx_perf_send(void)
+{
+    uint32_t up = plat_ms() / 1000u;
+    prof_t pr = prof_last;               /* (a copy: the render may change it meanwhile) */
+    int k;
+    frx_start(SXC_PERF);
+    frx_b(2), frx_b(ML_N);
+    frx_b(up), frx_b(up >> 7), frx_b(up >> 14);
+    frx_sat14((uint32_t)pct(cpu_avg)), frx_sat14((uint32_t)pct(cpu_peak));
+    frx_sat14(plat_xruns()), frx_sat14(syn_info.overloads);
+    frx_rec(&worst_sec_last);
+    frx_rec(&worst_ever);
+    frx_b(PR_N);                         /* (version 2) the profile: each part's average and most, in 0.1 % */
+    for (k = 0; k < PR_N; k++) {
+        frx_sat14((uint32_t)(pr.avg[k] * 1000.0f + 0.5f));
+        frx_sat14((uint32_t)(pr.max[k] * 1000.0f + 0.5f));
+    }
+    for (k = 0; k < ML_N; k++) {         /* each stage's blocks and their average load (0.1 %) */
+        frx_sat14(pr.st_n[k]);
+        frx_sat14((uint32_t)(pr.st_avg[k] * 1000.0f + 0.5f));
+    }
+    return frx_end();
+}
+
+static void frx_perf_frame(void)         /* app_frame: a report each new second, while asked for */
+{
+    if (!frx_perf.on)
+        return;
+    if (plat_usb_session() != frx_perf.sess || !frx_perf.sess) {   /* (the cable out, or the editor gone) */
+        frx_perf.on = 0;
+        return;
+    }
+    if (worst_sec_n == frx_perf.seen || frx_tx.on || plat_sysex_queued() != 0u || plat_sysex_room() == 0u)
+        return;
+    frx_perf.seen = worst_sec_n;
+    if (frx_perf_send())
+        frx_perf.on = 0;                 /* (not read: the editor stopped listening) */
 }
 
 static void frx_frame(uint32_t now)       /* app_frame: the bulk's next frames, while the ring has room */
@@ -4584,6 +4705,19 @@ int app_sysex(const uint8_t *p, uint32_t n)   /* a frame from the computer (main
     case SXC_NAMES_GET:
         if (len == 1u && s < NSLOTS)
             frx_names(s);
+        break;
+    case SXC_PERF_GET:                   /* (Appendix W) 0: stop, 1: one report now, 2: one a second */
+        if (len != 1u || s > 2) {
+            frx_ack(cmd, SXE_RANGE, s, 0);
+            break;
+        }
+        frx_perf.on = (uint8_t)(s == 2);
+        frx_perf.sess = plat_usb_session();
+        frx_perf.seen = worst_sec_n;
+        if (s == 1)
+            frx_perf_send();
+        else
+            frx_ack(cmd, SXE_OK, s, 0);
         break;
     case SXC_GET:
         if (len != 2u || s >= NSLOTS || d[1] > NPRESETS) {
@@ -5461,7 +5595,6 @@ static void draw_unused(int src, int32_t y)
 }
 
 
-static int32_t pct(float f) { return (int32_t)(f * 100.0f + 0.5f); }
 
 static void cpu_text(char *t)            /* "CPU 23% (31)": the render's load now, and the most in the last second */
 {
@@ -6241,52 +6374,144 @@ static void draw_slots(void)             /* GLO2 SLOTS (Appendix H; O: each slot
     }
 }
 
-static void draw_glo3(void)              /* GLO3: the CPU meter, large, and the slots' colours */
+static void t_kv(char *t, const char *k, int32_t v)   /* (Appendix W) "  KEY n" onto t */
 {
-    char t[40], u[12];
+    char u[12];
+    if (t[0])
+        t_cat(t, "  ");
+    t_cat(t, k);
+    t_cat(t, " ");
+    t_int(u, v);
+    t_cat(t, u);
+}
+
+static void draw_glo3(void)              /* GLO3: the CPU meter, large, the worst block, and the slots' colours */
+{
+    char t[64], u[12];
     int i, s;
     int32_t x;
-    cv_text(10, 6, &FONT_S, "AUDIO LOAD", C_GRAY);
+    const worst_t *w = worst_cur.load > worst_last.load ? &worst_cur : &worst_last;
+    cv_text(10, 2, &FONT_S, "AUDIO LOAD", C_GRAY);
+    t[0] = 0;
+    t_cat(t, "XRUNS ");                  /* audio blocks missed since the start; SHED: voices the render dropped */
+    t_int(u, (int32_t)plat_xruns());
+    t_cat(t, u);
+    t_cat(t, "  SHED ");
+    t_int(u, (int32_t)syn_info.overloads);
+    t_cat(t, u);
+    cv_text(230 - text_w(&FONT_XS, t), 3, &FONT_XS, t, C_GRAY);
     t_int(t, pct(cpu_avg));
     t_cat(t, "%");
-    x = cv_text(10, 24, &FONT_L, t, C_HI);
+    x = cv_text(10, 16, &FONT_L, t, C_HI);
     t[0] = 0;
     t_cat(t, "PEAK ");
     t_int(u, pct(cpu_peak));
     t_cat(t, u);
     t_cat(t, "%");
-    cv_text(x + 14, 38, &FONT_S, t, C_WHITE);
+    cv_text(x + 14, 30, &FONT_S, t, C_WHITE);
+    /* (Appendix W) the worst block of the last 10 s: what the main loop was doing, on which page; what the render did
+     * (oscillators: how many ran of each kind, chunks / 8); the hot blocks (over 80 %) by the main loop's stage */
     t[0] = 0;
-    t_cat(t, "XRUNS ");                  /* audio blocks missed since the start; SHED: voices the render dropped */
-    t_int(u, (int32_t)plat_xruns());
+    t_cat(t, "WORST ");
+    t_int(u, pct(w->load));
     t_cat(t, u);
-    t_cat(t, "   SHED ");
-    t_int(u, (int32_t)syn_info.overloads);
+    t_cat(t, "%");
+    if (w->load > 0.0f) {
+        t_cat(t, "  IN ");
+        t_cat(t, ML_NAME[w->ml % ML_N]);
+        t_cat(t, "  ON ");
+        t_cat(t, PG[w->page % NPAGE].title);
+    }
+    t_cat(t, "  (EVER ");
+    t_int(u, pct(worst_ever.load));
     t_cat(t, u);
-    cv_text(10, 64, &FONT_XS, t, C_GRAY);
+    t_cat(t, "%)");
+    cv_text(10, 50, &FONT_T, t, C_WHITE);
+    t[0] = 0;
+    t_kv(t, "VOICES", w->b.voices);
+    t_kv(t, "NOTES", w->b.notes);
+    t_kv(t, "SLOTS", (w->b.slots + 7) / 8);
+    t_kv(t, "DRUMS", (w->b.drum + 7) / 8);
+    if (w->b.rev)
+        t_cat(t, "  REVERB");
+    cv_text(10, 61, &FONT_T, t, C_GRAY);
+    t[0] = 0;
+    t_kv(t, "TABLE", (w->b.tab + 7) / 8);
+    t_kv(t, "FADE", (w->b.fade + 7) / 8);
+    t_kv(t, "SLOW", (w->b.slow + 7) / 8);
+    t_kv(t, "STRING", (w->b.str + 7) / 8);
+    t_kv(t, "CHAOS", (w->b.cha + 7) / 8);
+    cv_text(10, 72, &FONT_T, t, C_GRAY);
+    {                                    /* (Appendix W) the last second: each busy stage's average load (the three with
+                                            the most blocks), then where the time went */
+        prof_t pr = prof_last;
+        uint8_t done[ML_N] = {0};
+        int k;
+        t[0] = 0;
+        t_cat(t, "BY STAGE:");
+        for (k = 0; k < 3; k++) {
+            int best = -1;
+            for (i = 0; i < ML_N; i++)
+                if (!done[i] && pr.st_n[i] && (best < 0 || pr.st_n[i] > pr.st_n[best]))
+                    best = i;
+            if (best < 0)
+                break;
+            done[best] = 1;
+            t_cat(t, "  ");
+            t_cat(t, ML_NAME[best]);
+            t_cat(t, " ");
+            t_int(u, pct(pr.st_avg[best]));
+            t_cat(t, u);
+            t_cat(t, "%");
+        }
+        cv_text(10, 83, &FONT_T, t, C_GRAY);
+        t[0] = 0;
+        t_cat(t, "TIME:");
+        {
+            static const struct { const char *n; uint8_t a, b; } TP[] = {
+                {"VOICES", SYN_PR_VOICES, SYN_PR_VOICES}, {"DRUMS", SYN_PR_DRUMS, SYN_PR_DRUMS},
+                {"FX", SYN_PR_FX1, SYN_PR_FX4}, {"REV", SYN_PR_REV, SYN_PR_REV}, {"CTRL", SYN_PR_CTRL, SYN_PR_CTRL}};
+            float rest = pr.avg[SYN_PR_START] + pr.avg[SYN_PR_OUT] + pr.avg[PR_APP];
+            for (k = 0; k < (int)(sizeof TP / sizeof TP[0]); k++) {
+                float f = 0.0f;
+                for (i = TP[k].a; i <= TP[k].b; i++)
+                    f += pr.avg[i];
+                t_cat(t, "  ");
+                t_cat(t, TP[k].n);
+                t_cat(t, " ");
+                t_int(u, pct(f));
+                t_cat(t, u);
+                t_cat(t, "%");
+            }
+            t_cat(t, "  REST ");
+            t_int(u, pct(rest));
+            t_cat(t, u);
+            t_cat(t, "%");
+        }
+        cv_text(10, 94, &FONT_T, t, C_GRAY);
+    }
     /* (Appendix K) each slot's COLOUR1 over its COLOUR2, the one K1 picks outlined; the 32 colours below, its two
      * marked (1 above, 2 below) */
-    cv_text(10, 84, &FONT_XS, "SLOT COLOURS", C_GRAY);
     for (s = 0; s < NSLOTS; s++) {
         int32_t sx = 10 + s * 56;
-        cv_rect(sx, 100, 48, 14, COL32[slot_col[s][0] % NCOL].rgb);
-        cv_rect(sx, 114, 48, 8, COL32[slot_col[s][1] % NCOL].rgb);
+        cv_rect(sx, 108, 48, 14, COL32[slot_col[s][0] % NCOL].rgb);
+        cv_rect(sx, 122, 48, 8, COL32[slot_col[s][1] % NCOL].rgb);
         t_int(u, s + 1);
-        cv_text(sx + 20, 101, &FONT_XS, u, C_BLACK);
+        cv_text(sx + 20, 109, &FONT_XS, u, C_BLACK);
         if (s == fu.gslot) {
-            cv_rect(sx - 2, 98, 52, 1, C_WHITE);
-            cv_rect(sx - 2, 123, 52, 1, C_WHITE);
-            cv_rect(sx - 2, 98, 1, 26, C_WHITE);
-            cv_rect(sx + 49, 98, 1, 26, C_WHITE);
+            cv_rect(sx - 2, 106, 52, 1, C_WHITE);
+            cv_rect(sx - 2, 131, 52, 1, C_WHITE);
+            cv_rect(sx - 2, 106, 1, 26, C_WHITE);
+            cv_rect(sx + 49, 106, 1, 26, C_WHITE);
         }
     }
     for (i = 0; i < NCOL; i++) {
         int32_t sx = 8 + i * 7;
-        cv_rect(sx, 138, 6, 12, COL32[i].rgb);
+        cv_rect(sx, 144, 6, 12, COL32[i].rgb);
         if (i == slot_col[fu.gslot][0])
-            cv_rect(sx, 134, 6, 2, C_WHITE);
+            cv_rect(sx, 140, 6, 2, C_WHITE);
         if (i == slot_col[fu.gslot][1])
-            cv_rect(sx, 152, 6, 2, C_WHITE);
+            cv_rect(sx, 158, 6, 2, C_WHITE);
     }
 }
 
@@ -7073,18 +7298,105 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     /* ticks / (n frames in ticks) = ticks * SR / (24e6 * n) */
     load = (float)(plat_ticks24() - t0) * (SYN_SR / ((float)PLAT_TICKS_PER_US * 1000000.0f)) / (float)(n ? n : 1u);
     cpu_avg += (load - cpu_avg) * 0.03f;
+    if (load < 0.9f)                     /* (Appendix W) app_overload's run of slow blocks ends */
+        over_run = 0;
+    shed_gap += shed_gap < 1000u;
     if (load > cpu_win)
         cpu_win = load;
     cpu_win_n += n;
-    if (cpu_win_n >= 44100u) {
+    {                                    /* (Appendix W) the worst block, and the hot ones by the main loop's stage */
+        uint8_t ml = ml_at < ML_N ? ml_at : ML_OTHER, pg = fu.page;
+        float tk = SYN_SR / ((float)PLAT_TICKS_PER_US * 1000000.0f) / (float)(n ? n : 1u), rest = load;
+        int k;
+        for (k = 0; k < SYN_PR_N; k++) { /* the parts: ticks to a share of the block */
+            float f = (float)syn_prof[k] * tk;
+            rest -= f;
+            pr_sum[k] += f;
+            pr_max[k] = f > pr_max[k] ? f : pr_max[k];
+        }
+        rest = rest > 0.0f ? rest : 0.0f;
+        pr_sum[PR_APP] += rest;
+        pr_max[PR_APP] = rest > pr_max[PR_APP] ? rest : pr_max[PR_APP];
+        pr_blocks++;
+        st_sum[ml] += load;
+        st_cnt[ml] = (uint16_t)(st_cnt[ml] < 0xFFFFu ? st_cnt[ml] + 1u : st_cnt[ml]);
+        worst_note(&worst_cur, load, ml, pg);
+        worst_note(&worst_ever, load, ml, pg);
+        worst_note(&worst_sec, load, ml, pg);
+        worst_n += n;
+        if (worst_n >= WORST_WIN) {
+            worst_last = worst_cur;
+            __builtin_memset(&worst_cur, 0, sizeof worst_cur);
+            worst_n = 0;
+        }
+    }
+    if (cpu_win_n >= 44100u) {           /* a whole second: its peak, and its worst block (Appendix W) */
         cpu_peak = cpu_win;
         cpu_win = 0.0f;
         cpu_win_n = 0;
+        worst_sec_last = worst_sec;
+        __builtin_memset(&worst_sec, 0, sizeof worst_sec);
+        {                                /* (Appendix W) the second's profile */
+            int k;
+            for (k = 0; k < PR_N; k++) {
+                prof_last.avg[k] = pr_blocks ? pr_sum[k] / (float)pr_blocks : 0.0f;
+                prof_last.max[k] = pr_max[k];
+                pr_sum[k] = pr_max[k] = 0.0f;
+            }
+            for (k = 0; k < ML_N; k++) {
+                prof_last.st_n[k] = st_cnt[k];
+                prof_last.st_avg[k] = st_cnt[k] ? st_sum[k] / (float)st_cnt[k] : 0.0f;
+                st_sum[k] = 0.0f;
+                st_cnt[k] = 0;
+            }
+            pr_blocks = 0;
+        }
+        worst_sec_n++;
     }
 }
 
+#ifdef APP_STATS
+/* (Appendix W) the debug stats' 7 bytes (fm1.toml debug_stats; APP_STATS_LAYOUT names them): the worst block since
+ * the start, in % of its time, the main loop's stage then (ML_*), its voices, its oscillators on the slow path and
+ * fading (chunks / 8: how many ran), and the hot blocks since the start */
+void app_stats(uint8_t out[PLAT_STATS_APP])
+{
+    const worst_t *w = &worst_ever;
+    uint32_t hot = 0, i, p = (uint32_t)pct(w->load);
+    for (i = 0; i < ML_N; i++)
+        hot += w->hot[i];
+    out[0] = (uint8_t)(p < 255u ? p : 255u);
+    out[1] = w->ml;
+    out[2] = (uint8_t)w->b.voices;
+    out[3] = (uint8_t)((w->b.slow + 7u) / 8u);
+    out[4] = (uint8_t)((w->b.fade + 7u) / 8u);
+    out[5] = (uint8_t)(hot < 0xFFFFu ? hot : 0xFFFFu);
+    out[6] = (uint8_t)((hot < 0xFFFFu ? hot : 0xFFFFu) >> 8);
+}
+
+int app_stats_quiet(void)                /* a flash write now disturbs nothing: no sequence, ARP or note sounding */
+{
+    int s;
+    for (s = 0; s < NSLOTS; s++)
+        if (syn_st[s].seq_playing || syn_st[s].arp_step >= 0)
+            return 0;
+    return syn_info.voices_on == 0;
+}
+#endif
+
 void app_panic(void) { synth_panic(); }
-void app_overload(void) { synth_shed(); }
+/* (Appendix W) fm1-base calls this after any block over 90 % of its time. One such block is not a reason to cut a note
+ * (with audio_ahead a late block plays whole if the next catches up): a voice is shed only when the load stays high,
+ * the smoothed load over 95 % or 8 blocks running over 90 % (46 ms), and at most one each 8 blocks */
+void app_overload(void)
+{
+    over_run++;
+    if ((cpu_avg > 0.95f || over_run >= 8u) && shed_gap >= 8u) {
+        synth_shed();
+        shed_gap = 0;
+        over_run = 0;
+    }
+}
 
 static uint8_t bank_miss[NSLOTS];        /* each slot's banks not in the store (first_run_make writes them) */
 
@@ -7136,6 +7448,7 @@ void app_init(void)
         gscale_from = 0;
     }
     dst_init(eng(ed_slot));
+    plat_stats_enable(1);                /* (Appendix W) the debug stats' snapshots, every 5 minutes (fm1.toml) */
     synth_init(fz_delay, fz_cho, fz_str);
     syn_set_reverb(fz_rev);
     for (s = 0; s < NSLOTS; s++) {
@@ -7781,18 +8094,21 @@ void app_ui_init(void)
         lcd_fill(0, 0, 240, 240, C_BLACK);
 }
 
-void app_frame(void)
+static void frame_run(void)
 {
     uint32_t now = plat_ms(), i;
     int v = page_view(fu.page), s;
     uint8_t snd = 0;
+    ml_at = ML_SAVER;                    /* (Appendix W: what the main loop is doing, for the worst block) */
     if (intro_run(now))
         return;
     if (saver_run(now))
         return;
+    ml_at = ML_INPUT;
     input();
     if (sv.on)                           /* (OCT- + OCT+ just started it) */
         return;
+    ml_at = ML_OTHER;
     {                                    /* (Appendix N.7) an LFO runs while a row reads it, and while its own page is
                                             open (its picture moves; with no row it is still heard nowhere) */
         int p = fu.page;
@@ -7803,7 +8119,10 @@ void app_frame(void)
     cc_frame();
     if (!bu_held)                        /* (Appendix T; a backup or restore has fz_io) */
         song_frame();
+    ml_at = ML_SYSEX;
     frx_frame(now);                       /* (Appendix P) a SysEx bulk going out */
+    frx_perf_frame();                     /* (Appendix W) the load reports */
+    ml_at = ML_OTHER;
     vu_frame(now);                       /* (Appendix O) GLO2's meters */
     syn_rev.size = (float)glob[P_RVSIZE] * 0.1f;   /* (Appendix M.5) FX6's SIZE and TONE */
     syn_rev.damp = 0.6f - 0.0055f * (float)glob[P_RVTONE];
@@ -7849,9 +8168,12 @@ void app_frame(void)
         lfo_hist[s][lfo_hist_w] = (int8_t)(syn_st[ed_slot].lfo_val[s] * 127.0f);
     lfo_hist_w = (uint8_t)((lfo_hist_w + 1u) % 240u);
     v = page_view(fu.page);
+    ml_at = ML_MATRIX;
     mod_frame();
+    ml_at = ML_TABLES;
     if (jobs_run(4u))
         fu.redraw |= RD_MAIN;
+    ml_at = ML_OTHER;
     if (job.busy && job.slot == ed_slot && job.view == v)   /* the progress bar */
         fu.redraw |= RD_MAIN;
     if (syn_st[ed_slot].arp_step != fu.last_arp || syn_st[ed_slot].seq_step != fu.last_seq ||
@@ -7930,17 +8252,22 @@ void app_frame(void)
     if (fu.pre_pending && now - fu.pre_at >= PRE_LOAD_MS) {   /* PRESET paused: load it */
         fu.pre_pending = 0;
         if (fu.pre_target != ES->preset || ES->dirty) {
+            ml_at = ML_STORE;            /* (a preset read from the flash) */
             slot_from_preset(ed_slot, fu.pre_target);
             slot_loaded(ed_slot);
             settings_touch();
             pc_out(ed_slot);
+            ml_at = ML_OTHER;
         }
         fu.redraw |= RD_ALL;
     }
     if (fu.rnd_at && now - fu.rnd_at >= UNDO_MS)
         fu.rnd_at = 0;
-    if (set_due && (int32_t)(now - set_due) >= 0 && !bu_held)
+    if (set_due && (int32_t)(now - set_due) >= 0 && !bu_held) {
+        ml_at = ML_STORE;
         settings_save();
+        ml_at = ML_OTHER;
+    }
     if (fu.msg_until && now >= fu.msg_until) {
         fu.msg_until = 0;
         fu.redraw |= RD_TOP;
@@ -7957,6 +8284,7 @@ void app_frame(void)
     lights();
     if (ann_on())
         ann_tick(now);
+    ml_at = ML_DRAW;
     if (fu.redraw & RD_TOP)
         draw_top();
     if (fu.redraw & RD_MAIN)
@@ -7964,6 +8292,12 @@ void app_frame(void)
     if (fu.redraw & RD_FOOT)
         draw_foot();
     fu.redraw = 0;
+}
+
+void app_frame(void)
+{
+    frame_run();
+    ml_at = ML_IDLE;                     /* (Appendix W) outside the app's frame: the platform's own work */
 }
 
 /* backup and restore over USB (fm1-base device/backup.c) */
@@ -8298,6 +8632,29 @@ int app_expect(const char *what, int *got)
     }
     else if (!strcmp(what, "cpu_meter"))  /* the meter has run: a peak was published */
         *got = cpu_peak > 0.0f;
+    else if (!strncmp(what, "blk_", 4)) {   /* (Appendix W) the last block's counts (synth.h syn_blk_t) */
+        const char *k = what + 4;
+        *got = !strcmp(k, "voices") ? syn_blk.voices : !strcmp(k, "notes") ? syn_blk.notes : !strcmp(k, "tab") ? syn_blk.tab
+             : !strcmp(k, "fade") ? syn_blk.fade : !strcmp(k, "slow") ? syn_blk.slow : !strcmp(k, "str") ? syn_blk.str
+             : !strcmp(k, "cha") ? syn_blk.cha : !strcmp(k, "drum") ? syn_blk.drum : !strcmp(k, "slots") ? syn_blk.slots
+             : !strcmp(k, "rev") ? syn_blk.rev : -1;
+    } else if (!strcmp(what, "worst_seen"))   /* a worst block recorded since the start (and this second's) */
+        *got = worst_ever.load > 0.0f && worst_sec_last.load > 0.0f;
+    else if (!strcmp(what, "worst_secs"))    /* whole seconds the 1-second record has moved on */
+        *got = (int)worst_sec_n;
+    else if (!strcmp(what, "perf_on"))       /* PERF reports streaming */
+        *got = frx_perf.on;
+    else if (!strcmp(what, "prof_parts")) {  /* the last second's parts that took any time */
+        int k;
+        *got = 0;
+        for (k = 0; k < PR_N; k++)
+            *got += prof_last.avg[k] > 0.0f;
+    } else if (!strcmp(what, "stage_blocks")) {   /* the last second's blocks, counted by stage */
+        int k;
+        *got = 0;
+        for (k = 0; k < ML_N; k++)
+            *got += prof_last.st_n[k];
+    }
     else if (!strcmp(what, "morph"))     /* the oscillator's window */
         *got = ES->view[V_OSC].morph;
     else if (!strcmp(what, "morph2"))

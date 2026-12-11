@@ -1613,6 +1613,11 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P7v Appendix V: DRUMS' SEQ DRUM page K1 FUNCTION, K2 ZOOM (out to 8 cycles), K3 X, K4 Y; the track by the
   black keys alone**: built 2026-12-11, host tests pass. Waiting for the owner's report. Test: 41_drumseq new;
   18_drums.
+- [ ] **P7w Appendix W: measuring the audio load**: the worst block (GLO3; the render's counts, the main loop's
+  stage, hot blocks by stage), SysEx PERF and the editor's Performance tab with a CSV log, fm1-base's debug stats:
+  built 2026-12-11; the owner's first log: average 83 %, peaks to 106 %, no note bursts. **W.2**: the render's
+  profile by part, the load by stage, gentler shedding, `audio_ahead`: built, waiting for the owner's report.
+  Test: 42_perf new.
 
 
 ### Build log (fill in per phase)
@@ -1651,6 +1656,8 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7q (App. Q) | 287,164 | 95,144 | 335,716 | not measured | The bulk one frame a screen frame, PROGRAM 128/SLOT, GLO + PLAY, TRANSPORT/NOTE/RANDOMIZE (`frx_qn`, `frx_qs`: 256 B). Pool left: 8,348 B; RAM left: 3,160 B. |
 | P7r (App. R) | 308,508 | 95,144 | 335,716 | not measured | The 96 recipes and their reader in flash (`factory.c`: about 21 KB of image); RAM, pool and RAMTEXT (21,464 B) unchanged. |
 | P7s (App. S) | 312,824 | 97,224 | 335,716 | not measured | The scope's tap in stereo (`scope_l`, `scope_r`: +2,048 B; the drawing's copy 8-bit, the same 2,048 B), GLO6 (settings +4 B), the drum draw, `SYN_LDIV`. RAM left: 1,080 B; pool and RAMTEXT (21,464 B) unchanged. |
+| P7w (App. W) | 331,808 | 95,564 | 335,716 | not measured | The worst-block readout (`syn_blk`, `worst_t`, `ml_at`), SysEx PERF, `debug_stats = true`. RAM left: 2,740 B; pool and RAMTEXT (21,468 B) unchanged. |
+| P7w2 (App. W.2) | 332,660 | 97,940 | 335,716 | not measured | The profile by part (`syn_prof`, `prof_t`), PERF version 2, gentler shedding, `audio_ahead` (2 KB of RAM). **RAM left: 364 B**: the next change must free RAM first (plan: the string lines, 16 KB). Pool and RAMTEXT (21,468 B) unchanged. |
 
 ---
 
@@ -2984,3 +2991,65 @@ Built (P7v):
   hits, -32 every step; MANDEL from 0; back to RECORD, Y gone); 18_drums picks TOM with its black key, K1 FUNCTION,
   K2 HITS. web/editor/fractal_data.js, the bundle and docs/PARAMS.md made again; docs/img/drums_seq_drum.png taken
   again.
+
+## Appendix W: measuring the audio load (2026-12-11)
+
+The owner: XRUNS still happen now and then, and with all four slots on preset 1 playing their sequences the load goes
+past 100 %. A review (not in this file: the plan file of that session) listed likely causes: the flash cache's misses
+(only six render functions run from RAM; the main loop's work pushes the rest out of the cache), note-on bursts
+(`str_pluck` and `str_tune` in the interrupt), `str_tune` every chunk, the per-sample oscillator path (PM, FEED,
+WARP, NOISE, the top mip levels), and table fades. The owner asked to measure first.
+
+Built (P7w):
+
+- **The render's counts** (`syn_blk_t syn_blk`, synth.h): zeroed as `synth_render` starts; note-ons and drum hits,
+  voices at the end, and chunks of table oscillators (`tab_chunk`), fading ones, slow ones (the per-sample path),
+  STRING, CHAOS, drum tracks, `slot_out` and the reverb. A few increments a chunk.
+- **The main loop's stage** (`ml_at`, app.c): set by `frame_run` (the old `app_frame`) as it goes: SAVER (intro,
+  screensaver), INPUT, MATRIX (`mod_frame`), TABLES (`jobs_run`), SYSEX (`frx_frame`, PERF), STORE (settings saved,
+  a preset read), DRAW, OTHER; IDLE outside the app's frame (the platform's work: USB, display transfers, SysEx in).
+- **The worst block** (`worst_t`): `app_render` notes each block's load with the counts, the stage and the page into
+  three records: 1 s (`worst_sec`, PERF), 10 s (`worst_cur`/`worst_last`, GLO3) and since the start (`worst_ever`,
+  the debug stats). Hot blocks (over 80 %) are counted by stage.
+- **GLO3**: XRUNS and SHED top right; under the meter three FONT_T lines: WORST n% IN stage ON page (EVER n%);
+  VOICES, NOTES, SLOTS, DRUMS, REVERB; TABLE, FADE, SLOW, STRING, CHAOS (oscillators: chunks / 8); OVER 80%: the
+  three stages with the most hot blocks. The SLOT COLOURS label went (the footer names the knobs).
+- **SysEx PERF** (protocol 1, no change to the others): the computer sends PERF_GET `14 mode` (0 stop, 1 one report,
+  2 one a second; 2 and 0 are acknowledged); the FM-1 sends PERF `24`: version 1, ML_N, uptime (s, 3 bytes),
+  average and peak (%), XRUNS, SHED (14 bits each, saturating), then two records (the last second's worst, the worst
+  since the start): load (%, 14 bits), stage, page, voices, note-ons, then 14-bit chunk counts of TABLE, FADE, SLOW,
+  STRING, CHAOS, drums, slots and reverb, then ML_N hot counts. Sent from the main loop once a second while asked
+  (never during a bulk; stopped when the USB session changes or a send fails).
+- **The web editor**: a **Performance** tab (start, stop, clear, a graph of average, peak and worst, the last 200
+  lines, **Save log .csv**, one line a second); the editor asks again if reports stop for 3 s. `fractal_data.js` has
+  the pages' titles (`pages`), from the harness.
+- **fm1-base's debug stats** (`debug_stats = true`, `plat_stats_enable(1)` in `app_init`): the longest render, the
+  longest interrupts-off and main-loop pass, in flash every 5 minutes, waiting for a quiet moment (`app_stats_quiet`:
+  no sequence, ARP or voice); the app's 7 bytes `worst% stage voices slow fade hot` (since the start). Read with
+  `base/tools/fm1_remote.py stats`.
+- **Memory**: about 330 B of RAM (four `worst_t` records, the debug stats' queue ~300 B in .noinit), a little code.
+- **Tests**: `42_perf` new (all four slots playing; the counts; GLO3; PERF once, each second, off). 21_extras'
+  glo3_speaker taken again; docs/img/glo3_load.png new (README), glo3_colours.png gone (no test made it).
+
+**The owner's first log** (all four slots on preset 1, all sequences playing, GLO3 open): average 82-86 %, peak
+99-106 % every second, about 2 XRUNS and 16 SHEDs a second. The worst blocks held no note-ons, no STRING or CHAOS:
+8 voices, about 14-18 TABLE, 0-5 FADE and 2 SLOW oscillators, 5 drum tracks, 4 slots' effects, the reverb. About 140
+of the 172 blocks a second were over 80 %, so OVER 80% by stage only showed where the main loop spends its time
+(DRAW about half, TABLES a fifth). The load is steady, not spikes.
+
+**W.2 (P7w2)**, waiting for the owner's report:
+
+- **The profile**: `syn_prof[SYN_PR_N]`, plat_ticks24's ticks of each part of `synth_render` (START: events, shed,
+  `slot_block`; CONTROL: `slot_chunk`, the clock; VOICES; DRUMS; FX1-FX4: each slot's `slot_out` and its fades;
+  REVERB; OUTPUT), about 64 timer reads a block; app_render adds APP (the rest: MIDI in, the scope's tap). Each
+  second: every part's average and most (`prof_last`), and every main-loop stage's blocks and average load.
+- **GLO3**: line 4 BY STAGE (the three stages with the most blocks, their average load), line 5 TIME (VOICES, DRUMS,
+  FX, REV, CTRL, REST); the colours 8 px lower.
+- **PERF version 2**: after version 1's body, PR_N, each part's average and most (0.1 %), then each stage's blocks
+  and average load (0.1 %). The editor shows them and adds them to the CSV (`t_PART_avg/max`, `st_STAGE_blocks/avg`).
+- **Shedding**: `app_overload` sheds only when the smoothed load is over 95 % or 8 blocks in a row were over 90 %,
+  at most once each 8 blocks (it shed on every block over 90 % before: 16 a second in the owner's log).
+- **`audio_ahead = true`**: a block rendered a block ahead, so a late one plays whole while the next catches up
+  (5.8 ms more latency, 2 KB of RAM). The CPU clock stays at 360 MHz (the owner).
+- **Tests**: 42_perf checks the profile (`prof_parts`, `stage_blocks`).
+

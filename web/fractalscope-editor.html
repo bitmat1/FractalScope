@@ -67,6 +67,12 @@ table.t td { padding: 1px 3px; }
 table.t td input[type=range] { min-width: 50px; }
 table.t td .v { color: var(--amb); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 4ch; }
 table.t select { padding: 1px 2px; font-size: 11px; max-width: 100%; }
+.perfsum { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; color: var(--dim); }
+.perfsum b { color: var(--amb); font-variant-numeric: tabular-nums; }
+.perfsum b.bad { color: var(--bad); }
+.perfgraph { width: 100%; height: 180px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.perftab { max-height: 50vh; overflow: auto; }
+.perftab td { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mrow { display: grid; grid-template-columns: 22px 70px 1fr 1fr 46px; gap: 4px; align-items: center; margin: 2px 0; }
 .mrow span { color: var(--dim); font-size: 11px; }
 .mrow select { padding: 1px 2px; font-size: 11px; }
@@ -130,6 +136,7 @@ footer { color: var(--dim); padding: 16px; border-top: 1px solid var(--line); ma
   <nav>
     <button class="tab on" data-tab="editor">Editor</button>
     <button class="tab" data-tab="library">Librarian</button>
+    <button class="tab" data-tab="perf">Performance</button>
   </nav>
 </header>
 
@@ -187,6 +194,27 @@ footer { color: var(--dim); padding: 16px; border-top: 1px solid var(--line); ma
     selected place.</p>
 </section>
 
+<section id="perf" class="view">
+  <div class="bar">
+    <button id="perfStart" title="The FM-1 sends its audio load once a second (SysEx PERF)">Start log</button>
+    <button id="perfStop" title="No more reports">Stop</button>
+    <button id="perfClear" title="Forget the lines logged here">Clear</button>
+    <button id="perfSave" title="Download every line logged here as a CSV file (one line a second)">Save log .csv</button>
+    <span class="grow"></span>
+    <span id="perfStatus" class="where">not logging</span>
+  </div>
+  <div class="perfsum" id="perfSum"></div>
+  <canvas id="perfGraph" class="perfgraph" width="1200" height="180"></canvas>
+  <p class="hint">Each line is one second: the average and peak load, and that second's <b>worst audio block</b>, with
+    what the FM-1's main loop was doing when it came (DRAW, TABLES: fractal tables, MATRIX, INPUT, STORE: flash, SYSEX,
+    IDLE: the platform), the page open, and what the render was doing (voices, note-ons, and how many oscillators of
+    each kind ran: TABLE the fast loop, FADE a table fading to a new one, SLOW the per-sample path for PM, FEED, WARP,
+    NOISE and very high notes). HOT counts blocks over 80 % of their time in that second, by the main loop's stage.
+    Graph: average (blue), peak (amber), worst block (red); the line at 100 % is the block's whole time. While logging,
+    turn <b>follow the FM-1</b> off on the Editor tab: its read-backs every 1.5 s are SysEx work on the FM-1 too.</p>
+  <div class="perftab"><table class="t" id="perfTab"></table></div>
+</section>
+
 <footer>
   FractalScope SysEx protocol 1 &middot; works in Chrome or Edge (Web MIDI with SysEx) &middot;
   on the FM-1: SAVE, turn K1 past 32 for SYSEX
@@ -200,6 +228,7 @@ const FRACTAL_DATA = {
 "off":{"magic":0,"version":4,"nvals":6,"name":8,"val":26,"view":678,"mtx":838,"rec":886,"crc":952},
 "magic":827347526,"w5":[312,313,314,315,316,321,322,323,324],"ldiv":{"ver":11,"ids":[15,107,319],"add":3},"pwLfo3":8,"drums":3,"slotEngine":[0,0,0,3],"P":{"ENGINE":132,"SSRC":131,"LEVEL":46,"STEPS":21,"MD0":110,"LATCH":45,"KLOCK":30,"SCALE_ON":44,"OCT":34,"MPC":228,"MCH":[309,310,311,229]},
 "pc":{"off":0,"all":1,"slot":2},"trackGm":[36,38,39,42,46,45,37,76],
+"pages":["HOME1 MAIN","HOME2 LEVELS","HOME3 TUNING","SAVE PRESET","ARP","ARP SETTINGS","ARP STRUM","SEQ","SEQ SETTINGS","SEQ SONG","SEQ COPY TO LIBRARY","REC RECORD","FX1 FILTER","FX2 DELAY","FX3 CHORUS","FX4 DIST","FX5 COMP","FX6 REVERB","OSC1 FUNCTION","OSC1 SETTINGS","OSC2 FUNCTION","OSC2 SETTINGS","OSC3 FUNCTION","OSC3 SETTINGS","OSC4 FUNCTION","OSC4 SETTINGS","ENV1 AMP","ENV2 MOD","ENV3 MOD","LFO1","LFO1 SETTINGS","LFO2","LFO2 SETTINGS","LFO3","LFO3 SETTINGS","MATRIX MODULATION","GLO1 GLOBAL","GLO2 SLOTS","GLO3 COLOURS","GLO4 MIDI","GLO5 SYNC","GLO6 SCOPE"],
 "texts":[
 "1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f1 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f2 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f3 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f4 MS\u001f5 MS\u001f5 MS\u001f5 MS\u001f6 MS\u001f6 MS\u001f6 MS\u001f7 MS\u001f7 MS\u001f8 MS\u001f8 MS\u001f9 MS\u001f9 MS\u001f10 MS\u001f11 MS\u001f12 MS\u001f12 MS\u001f13 MS\u001f14 MS\u001f15 MS\u001f16 MS\u001f17 MS\u001f18 MS\u001f20 MS\u001f21 MS\u001f22 MS\u001f24 MS\u001f25 MS\u001f27 MS\u001f29 MS\u001f31 MS\u001f33 MS\u001f35 MS\u001f38 MS\u001f40 MS\u001f43 MS\u001f46 MS\u001f49 MS\u001f53 MS\u001f56 MS\u001f60 MS\u001f64 MS\u001f68 MS\u001f73 MS\u001f78 MS\u001f83 MS\u001f89 MS\u001f95 MS\u001f102 MS\u001f109 MS\u001f116 MS\u001f124 MS\u001f132 MS\u001f141 MS\u001f151 MS\u001f161 MS\u001f172 MS\u001f184 MS\u001f197 MS\u001f210 MS\u001f224 MS\u001f240 MS\u001f256 MS\u001f273 MS\u001f292 MS\u001f312 MS\u001f333 MS\u001f356 MS\u001f380 MS\u001f406 MS\u001f434 MS\u001f464 MS\u001f495 MS\u001f529 MS\u001f565 MS\u001f604 MS\u001f645 MS\u001f689 MS\u001f736 MS\u001f786 MS\u001f840 MS\u001f897 MS\u001f959 MS\u001f1.02 S\u001f1.09 S\u001f1.17 S\u001f1.25 S\u001f1.33 S\u001f1.42 S\u001f1.52 S\u001f1.63 S\u001f1.74 S\u001f1.85 S\u001f1.98 S\u001f2.12 S\u001f2.26 S\u001f2.42 S\u001f2.58 S\u001f2.76 S\u001f2.94 S\u001f3.15 S\u001f3.36 S\u001f3.59 S\u001f3.83 S\u001f4.10 S\u001f4.38 S",
 "0%\u001f1%\u001f2%\u001f3%\u001f4%\u001f5%\u001f6%\u001f7%\u001f8%\u001f9%\u001f10%\u001f11%\u001f12%\u001f13%\u001f14%\u001f15%\u001f16%\u001f17%\u001f18%\u001f19%\u001f20%\u001f21%\u001f22%\u001f23%\u001f24%\u001f25%\u001f26%\u001f27%\u001f28%\u001f29%\u001f30%\u001f31%\u001f32%\u001f33%\u001f34%\u001f35%\u001f36%\u001f37%\u001f38%\u001f39%\u001f40%\u001f41%\u001f42%\u001f43%\u001f44%\u001f45%\u001f46%\u001f47%\u001f48%\u001f49%\u001f50%\u001f51%\u001f52%\u001f53%\u001f54%\u001f55%\u001f56%\u001f57%\u001f58%\u001f59%\u001f60%\u001f61%\u001f62%\u001f63%\u001f64%\u001f65%\u001f66%\u001f67%\u001f68%\u001f69%\u001f70%\u001f71%\u001f72%\u001f73%\u001f74%\u001f75%\u001f76%\u001f77%\u001f78%\u001f79%\u001f80%\u001f81%\u001f82%\u001f83%\u001f84%\u001f85%\u001f86%\u001f87%\u001f88%\u001f89%\u001f90%\u001f91%\u001f92%\u001f93%\u001f94%\u001f95%\u001f96%\u001f97%\u001f98%\u001f99%\u001f100%",
@@ -690,12 +719,16 @@ if (typeof module !== "undefined") module.exports = FRACTAL_DATA;
   "use strict";
   const D = typeof FRACTAL_DATA !== "undefined" ? FRACTAL_DATA : require("./fractal_data.js");
   const H = [0x7d, 0x46, 0x52];
-  const C = {HELLO: 0x01, INFO: 0x02, GET: 0x10, BULK: 0x11, GLOBALS_GET: 0x12, NAMES_GET: 0x13, DUMP: 0x20,
-             GLOBALS: 0x22, NAMES: 0x23, SET: 0x30, VIEW: 0x31, ROW: 0x32, NAME: 0x33, STEPS: 0x34, FUNC: 0x35, TRANSPORT: 0x36,
+  const C = {HELLO: 0x01, INFO: 0x02, GET: 0x10, BULK: 0x11, GLOBALS_GET: 0x12, NAMES_GET: 0x13, PERF_GET: 0x14,
+             DUMP: 0x20, GLOBALS: 0x22, NAMES: 0x23, PERF: 0x24, SET: 0x30, VIEW: 0x31, ROW: 0x32, NAME: 0x33, STEPS: 0x34, FUNC: 0x35, TRANSPORT: 0x36,
              NOTE: 0x37, RANDOMIZE: 0x38, LOAD: 0x40,
              STORE: 0x41, ACK: 0x50, END: 0x51};
   const ERR = ["OK", "BAD FRAME", "WRONG ENGINE", "NEWER FIRMWARE'S", "BUSY", "FLASH FAILED", "OUT OF RANGE"];
   const ALL = 0x7f;
+  /* (Appendix W) PERF: what the main loop was doing when a block's render came (app.c ML_*) */
+  const STAGES = ["IDLE", "INPUT", "MATRIX", "TABLES", "DRAW", "STORE", "SYSEX", "OTHER", "SAVER"];
+  /* ... and the render's parts whose time PERF version 2 reports (app.c PR_NAME) */
+  const PARTS = ["START", "CONTROL", "VOICES", "DRUMS", "FX1", "FX2", "FX3", "FX4", "REVERB", "OUTPUT", "APP"];
   const PART = D.presetSize / 2;
 
   function pack7(b) {
@@ -770,6 +803,33 @@ if (typeof module !== "undefined") module.exports = FRACTAL_DATA;
       m.names = [];
       for (let n = 0; n < D.npresets; n++)
         m.names.push(String.fromCharCode(...body.slice(1 + 16 * n, 17 + 16 * n)).trimEnd());
+    } else if (cmd === C.PERF && body[0] >= 1) {   /* (Appendix W) the audio load and the worst blocks */
+      const nml = body[1];
+      let k = 2;
+      const b7 = () => body[k++], b14 = () => { const v = body[k] | body[k + 1] << 7; k += 2; return v; };
+      const rec = () => {
+        const r = {load: b14(), stage: STAGES[b7()] || "?", page: b7(), voices: b7(), notes: b7(), tab: b14(),
+                   fade: b14(), slow: b14(), string: b14(), chaos: b14(), drum: b14(), slots: b14(), reverb: b14(),
+                   hot: {}};
+        r.pageName = (D.pages && D.pages[r.page]) || String(r.page);
+        for (let i = 0; i < nml; i++) r.hot[STAGES[i] || "S" + i] = b14();
+        return r;
+      };
+      m.uptime = body[k] | body[k + 1] << 7 | body[k + 2] << 14;
+      k += 3;
+      m.avg = b14();
+      m.peak = b14();
+      m.xruns = b14();
+      m.shed = b14();
+      m.second = rec();
+      m.ever = rec();
+      m.parts = {};                         /* (version 2) the last second: each part's average and most, % of a block */
+      m.stages = {};                        /* ... each main-loop stage's blocks and their average load (%) */
+      if (body[0] >= 2) {
+        const np = b7();
+        for (let i = 0; i < np; i++) m.parts[PARTS[i] || "P" + i] = {avg: b14() / 10, max: b14() / 10};
+        for (let i = 0; i < nml; i++) m.stages[STAGES[i] || "S" + i] = {n: b14(), avg: b14() / 10};
+      }
     } else if (cmd === C.GLOBALS) {
       m.values = {};
       for (let i = 0; i < body[0]; i++) {
@@ -977,6 +1037,7 @@ if (typeof module !== "undefined") module.exports = FRACTAL_DATA;
     randomize: (s, undo) => frame(C.RANDOMIZE, [s, undo ? 1 : 0]),   /* the FM-1's RANDOMIZE (long SEL); undo in 3 s */
     load: (s, n) => frame(C.LOAD, [s, n]),
     store: (s, n) => frame(C.STORE, [s, n]),
+    perf: (mode) => frame(C.PERF_GET, [mode]),   /* (Appendix W) 0 stop, 1 one report, 2 one a second */
     /* a preset as its two DUMP frames: slot s's preset n (1..32), or its working copy (n 0) */
     dump: (s, n, bytes) => [0, 1].map((k) => frame(C.DUMP, [s, n, k, 2, ...pack7(bytes.slice(PART * k, PART * (k + 1)))])),
   };
@@ -989,7 +1050,7 @@ if (typeof module !== "undefined") module.exports = FRACTAL_DATA;
   }
   function engineIndex(e) { return e === D.drums ? 1 : 0; }
 
-  const api = {D, C, ERR, ALL, PART, pack7, unpack7, packedLen, frame, parse, splitFrames, Assembler, Preset, View, M,
+  const api = {D, C, ERR, ALL, STAGES, PARTS, PART, pack7, unpack7, packedLen, frame, parse, splitFrames, Assembler, Preset, View, M,
                valueText, engineIndex, fnv};
   if (typeof module !== "undefined") module.exports = api;
   else root.Fractal = api;
@@ -1107,6 +1168,8 @@ if (typeof module !== "undefined") module.exports = FRACTAL_DATA;
       st.busy = false;
       libStatus("received " + m.count + " presets");
       drawLib();
+    } else if (m.cmd === F.C.PERF) {
+      onPerf(m);
     } else if (m.cmd === F.C.ACK && m.status) {
       status("FM-1: " + m.error, "err");
     }
@@ -1844,6 +1907,115 @@ if (typeof module !== "undefined") module.exports = FRACTAL_DATA;
     const [s, n] = st.sel, c = st.lib[s][n];
     if (c.p) download(fileName(c.p.name) + ".syx", M.dump(s, n + 1, c.p.seal().b));
   };
+
+  /* ------------------------------------------------------------------ performance (Appendix W) */
+  const perf = {lines: [], on: false, last: 0};
+  const oscN = (c) => (c / 8).toFixed(1);   /* chunks in a block (8 of them) -> oscillators that ran */
+  const PERF_COLS = ["time", "uptime_s", "avg_pct", "peak_pct", "xruns", "shed", "worst_pct", "stage", "page", "voices",
+                     "notes", "osc_table", "osc_fade", "osc_slow", "osc_string", "osc_chaos", "drums", "slots", "reverb",
+                     ...F.STAGES.map((s) => "hot_" + s), "ever_pct", "ever_stage", "ever_page",
+                     ...F.PARTS.flatMap((p) => ["t_" + p + "_avg", "t_" + p + "_max"]),
+                     ...F.STAGES.flatMap((s) => ["st_" + s + "_blocks", "st_" + s + "_avg"])];
+  function perfRow(m) {
+    const w = m.second, e = m.ever;
+    return [new Date().toISOString(), m.uptime, m.avg, m.peak, m.xruns, m.shed, w.load, w.stage, w.pageName, w.voices,
+            w.notes, oscN(w.tab), oscN(w.fade), oscN(w.slow), oscN(w.string), oscN(w.chaos), oscN(w.drum),
+            oscN(w.slots), w.reverb ? 1 : 0, ...F.STAGES.map((s) => w.hot[s] || 0), e.load, e.stage, e.pageName,
+            ...F.PARTS.flatMap((p) => m.parts[p] ? [m.parts[p].avg, m.parts[p].max] : ["", ""]),
+            ...F.STAGES.flatMap((s) => m.stages[s] ? [m.stages[s].n, m.stages[s].avg] : ["", ""])];
+  }
+  function onPerf(m) {
+    perf.last = Date.now();
+    perf.lines.push({m, row: perfRow(m)});
+    if (perf.lines.length > 36000) perf.lines.shift();   /* (10 hours) */
+    drawPerf();
+  }
+  function drawPerf() {
+    const L = perf.lines, n = L.length;
+    $("perfStatus").textContent = (perf.on ? "logging" : "not logging") + " \u00b7 " + n + " lines";
+    const sum = $("perfSum");
+    sum.innerHTML = "";
+    if (n) {
+      const m = L[n - 1].m;
+      let hot = 0, over = 0, worst = 0;
+      for (const l of L) {
+        worst = Math.max(worst, l.m.second.load);
+        over += l.m.second.load >= 100 ? 1 : 0;
+        for (const s of F.STAGES) hot += l.m.second.hot[s] || 0;
+      }
+      const item = (k, v, bad) => sum.append(el("span", null, k + " ", el("b", {class: bad ? "bad" : "", textContent: v})));
+      item("NOW", m.avg + "%");
+      item("PEAK", m.peak + "%", m.peak >= 90);
+      item("WORST LOGGED", worst + "%", worst >= 100);
+      item("SECONDS WITH A BLOCK OVER 100%", String(over), over > 0);
+      item("HOT BLOCKS", String(hot));
+      item("XRUNS", String(m.xruns), m.xruns > 0);
+      item("SHED", String(m.shed), m.shed > 0);
+      item("WORST SINCE START", m.ever.load + "% in " + m.ever.stage + " on " + m.ever.pageName, m.ever.load >= 100);
+      if (Object.keys(m.parts).length) {    /* (version 2) where the time went in the last second, and by stage */
+        const br = () => sum.append(el("span", {style: "flex-basis:100%;height:0"}));
+        br();
+        sum.append(el("span", null, "TIME (average / most):"));
+        for (const p of F.PARTS) if (m.parts[p] && (m.parts[p].max >= 0.5 || p === "VOICES"))
+          item(p, m.parts[p].avg.toFixed(1) + " / " + m.parts[p].max.toFixed(1) + "%");
+        br();
+        sum.append(el("span", null, "LOAD BY MAIN-LOOP STAGE (blocks, average):"));
+        for (const s of F.STAGES) if (m.stages[s] && m.stages[s].n)
+          item(s, m.stages[s].n + ", " + m.stages[s].avg.toFixed(1) + "%");
+      }
+    }
+    const cv = $("perfGraph"), g = cv.getContext("2d"), W = cv.width, H = cv.height, top = 150;
+    g.clearRect(0, 0, W, H);
+    const y = (p) => H - 4 - Math.min(p, top) / top * (H - 8);
+    g.strokeStyle = "#26303b";
+    for (const p of [25, 50, 75, 100]) { g.beginPath(); g.moveTo(0, y(p)); g.lineTo(W, y(p)); g.stroke(); }
+    g.strokeStyle = "#ff6b6b55"; g.beginPath(); g.moveTo(0, y(100)); g.lineTo(W, y(100)); g.stroke();
+    const shown = L.slice(-W / 2), dx = 2;
+    const line = (f, c) => {
+      g.strokeStyle = c; g.beginPath();
+      shown.forEach((l, i) => { const v = y(f(l.m)); if (i) g.lineTo(i * dx, v); else g.moveTo(0, v); });
+      g.stroke();
+    };
+    line((m) => m.second.load, "#ff6b6b");
+    line((m) => m.peak, "#ffb347");
+    line((m) => m.avg, "#5ac8ff");
+    const t = $("perfTab");
+    t.innerHTML = "";
+    const hd = ["uptime", "avg", "peak", "worst", "in", "on page", "voices", "notes", "table", "fade", "slow", "string",
+                "chaos", "drums", "hot", "xruns", "t voices", "t drums", "t fx", "t reverb", "t control"];
+    const tp = (m, ...ps) => ps.some((p) => m.parts[p]) ? ps.reduce((a, p) => a + (m.parts[p] ? m.parts[p].avg : 0), 0)
+                                                          .toFixed(1) + "%" : "-";
+    t.append(el("tr", null, ...hd.map((h) => el("th", {textContent: h}))));
+    for (const l of L.slice(-200).reverse()) {
+      const m = l.m, w = m.second, hot = F.STAGES.filter((s) => w.hot[s]).map((s) => s + " " + w.hot[s]).join(", ");
+      t.append(el("tr", null, ...[m.uptime + " s", m.avg + "%", m.peak + "%", w.load + "%", w.stage, w.pageName, w.voices,
+        w.notes, oscN(w.tab), oscN(w.fade), oscN(w.slow), oscN(w.string), oscN(w.chaos), oscN(w.drum), hot || "-",
+        m.xruns, tp(m, "VOICES"), tp(m, "DRUMS"), tp(m, "FX1", "FX2", "FX3", "FX4"), tp(m, "REVERB"), tp(m, "CONTROL")]
+        .map((v) => el("td", {textContent: String(v)}))));
+    }
+  }
+  function perfMode(mode) {
+    if (!st.connected) { status("connect the FM-1 first", "err"); return; }
+    perf.on = mode === 2;
+    send(M.perf(mode));
+    drawPerf();
+  }
+  $("perfStart").onclick = () => perfMode(2);
+  $("perfStop").onclick = () => perfMode(0);
+  $("perfClear").onclick = () => { perf.lines = []; drawPerf(); };
+  $("perfSave").onclick = () => {
+    const q = (v) => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+    const text = [PERF_COLS.join(","), ...perf.lines.map((l) => l.row.map(q).join(","))].join("\n") + "\n";
+    const a = el("a", {href: URL.createObjectURL(new Blob([text], {type: "text/csv"})),
+                       download: "fractalscope-load-" + new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19) + ".csv"});
+    document.body.append(a);
+    a.click();
+    a.remove();
+  };
+  setInterval(() => {                       /* (the FM-1 stops reporting if it loses the editor: start again) */
+    if (perf.on && st.connected && Date.now() - perf.last > 3000) { send(M.perf(2)); perf.last = Date.now(); }
+  }, 1000);
+  drawPerf();
 
   for (const t of document.querySelectorAll(".tab")) t.onclick = () => {
     for (const x of document.querySelectorAll(".tab")) x.classList.toggle("on", x === t);

@@ -18,6 +18,12 @@ void app_splash(void);
 void app_overload(void);
 #define APP_TICK_FAST                    /* (Appendix M) 10 kHz: MIDI clock out on time (plat_midi_rt) */
 void app_tick_fast(void);
+/* (Appendix W) the debug stats' 7 bytes (fm1.toml debug_stats; tools/fm1_remote.py stats reads them): the worst block
+ * since the start (%), the main loop's stage then (0 IDLE 1 INPUT 2 MATRIX 3 TABLES 4 DRAW 5 STORE 6 SYSEX 7 OTHER 8
+ * SAVER), its voices, its slow and fading oscillators, the hot blocks (over 80 %) since the start */
+#define APP_STATS
+#define APP_STATS_LAYOUT "worst% 1 stage 1 voices 1 slow 1 fade 1 hot 2"
+#define APP_STATS_QUIET                  /* a snapshot waits for no sequence, ARP or note */
 
 /* the store: the settings, the panel calibration (the platform's), then 32 preset banks of 4 presets, an A/B sector
  * pair apiece (docs/PLAN-V2.md Appendix F): slot 1's banks are objects 2..9, slot 2's 10..17 (0xBC000..0xDBFFF, just

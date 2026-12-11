@@ -18,6 +18,7 @@
   <nav>
     <button class="tab on" data-tab="editor">Editor</button>
     <button class="tab" data-tab="library">Librarian</button>
+    <button class="tab" data-tab="perf">Performance</button>
   </nav>
 </header>
 
@@ -73,6 +74,27 @@
   <p class="hint">Drag a preset onto another place in the same kind of slot to swap them (DRUMS presets stay in slot 4).
     Changed presets are marked; <b>Send changed</b> writes them to the FM-1. A single sound's .syx opened here goes to the
     selected place.</p>
+</section>
+
+<section id="perf" class="view">
+  <div class="bar">
+    <button id="perfStart" title="The FM-1 sends its audio load once a second (SysEx PERF)">Start log</button>
+    <button id="perfStop" title="No more reports">Stop</button>
+    <button id="perfClear" title="Forget the lines logged here">Clear</button>
+    <button id="perfSave" title="Download every line logged here as a CSV file (one line a second)">Save log .csv</button>
+    <span class="grow"></span>
+    <span id="perfStatus" class="where">not logging</span>
+  </div>
+  <div class="perfsum" id="perfSum"></div>
+  <canvas id="perfGraph" class="perfgraph" width="1200" height="180"></canvas>
+  <p class="hint">Each line is one second: the average and peak load, and that second's <b>worst audio block</b>, with
+    what the FM-1's main loop was doing when it came (DRAW, TABLES: fractal tables, MATRIX, INPUT, STORE: flash, SYSEX,
+    IDLE: the platform), the page open, and what the render was doing (voices, note-ons, and how many oscillators of
+    each kind ran: TABLE the fast loop, FADE a table fading to a new one, SLOW the per-sample path for PM, FEED, WARP,
+    NOISE and very high notes). HOT counts blocks over 80 % of their time in that second, by the main loop's stage.
+    Graph: average (blue), peak (amber), worst block (red); the line at 100 % is the block's whole time. While logging,
+    turn <b>follow the FM-1</b> off on the Editor tab: its read-backs every 1.5 s are SysEx work on the FM-1 too.</p>
+  <div class="perftab"><table class="t" id="perfTab"></table></div>
 </section>
 
 <footer>
