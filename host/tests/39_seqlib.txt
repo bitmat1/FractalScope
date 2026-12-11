@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
-# (Appendix T.2) SEQ LIBRARY and a song's sequences: SAVE stores the slot's sequence into S01-S16 (the presets'
-# own, P01-P32, only with their preset); a long SEQ loads a place's sequence over the sound (again within 3 s:
-# undone); a song entry plays SAME (the sound kept) with another sequence, and OWN puts the preset's own back. Each
-# slot has its own 16 places; they are kept over a reboot.
+# (Appendix T.2, T.3) SEQ LIBRARY and a song's sequences: K1 SOURCE, K2 DESTINATION, K3 UNTIL, K4 COPY (clockwise
+# twice copies, anticlockwise cancels); SAVE stores the slot's sequence into an S DESTINATION (a P place only with
+# its preset); a long SEQ turns the song on or off; a song entry plays SAME (the sound kept) with another sequence,
+# and OWN puts the preset's own back. Each slot has its own 16 places; they are kept over a reboot.
 # preset 17: INIT (the harness keeps it), 16 steps
 enc PRESET 16
 frames 25
@@ -21,6 +21,7 @@ press SEQ
 expect page 10
 expect sqok_0_32 0
 enc K1 32 slow
+enc K2 32 slow
 frames 3
 shot seqlib_empty
 press SAVE
@@ -33,7 +34,7 @@ expect page 10
 frames 3
 shot seqlib_s01
 # a P place isn't written by SAVE (its preset's own)
-enc K1 -32 slow
+enc K2 -32 slow
 press SAVE
 frames 3
 expect sqok_0_32 1
@@ -49,24 +50,53 @@ expect songpreset_0 17
 expect slsteps_0 16
 expect sqcur_0 0
 expect page 10
-enc K1 32 slow
-long SEQ
+# a copy: S01 to S02-S04; the first turn asks, the second copies
+expect sqok_0_33 0
+enc K2 33 slow
+enc K3 2 slow
+enc K4 1
 frames 3
-expect slsteps_0 8
-expect sqcur_0 33
-expect songpreset_0 17
-expect dirty 1
-# again within 3 s: undone
-long SEQ
+expect sqok_0_33 0
+shot seqlib_sure
+enc K4 1
 frames 3
+expect sqok_0_33 1
+expect sqok_0_34 1
+expect sqok_0_35 1
+expect sqok_0_36 0
+expect sqsteps_0_35 8
 expect slsteps_0 16
 expect sqcur_0 0
-# P01's sequence over preset 17's sound
-enc K1 -32 slow
-long SEQ
+shot seqlib_copied
+# anticlockwise cancels; another knob forgets the question
+enc K2 3 slow
+enc K4 1
+enc K4 -1
+enc K4 1
 frames 3
-expect sqcur_0 1
-expect songpreset_0 17
+expect sqok_0_36 0
+enc K4 -1
+enc K4 1
+enc K1 -1 slow
+enc K1 1 slow
+enc K4 1
+frames 3
+expect sqok_0_36 0
+# UNTIL never before DESTINATION (--: that one alone); into P01 (a preset's own, its sound kept)
+enc K2 -36 slow
+enc K3 -48 slow
+expect sqsteps_0_0 16
+enc K4 1
+enc K4 1
+frames 3
+expect sqsteps_0_0 8
+expect sqsteps_0_1 16
+# a long SEQ here: the song on, and off
+expect songon_0 0
+long SEQ
+expect songon_0 1
+long SEQ
+expect songon_0 0
 frames 200
 # a song: entry 1 preset 17 with its OWN sequence, entry 2 SAME with S01, a bar each
 press SEQ
@@ -127,6 +157,24 @@ expect sqsteps_0_32 8
 expect sqok_1_32 0
 expect songseq_0_1 33
 expect songpre_0_1 34
+# a copy into the place the slot plays (preset 17's own): it plays at once, the sound kept
+expect songpreset_0 17
+expect slsteps_0 16
+press SEQ
+press SEQ
+press SEQ
+press SEQ
+expect page 10
+enc K1 32 slow
+enc K2 -48 slow
+enc K2 16 slow
+enc K3 -48 slow
+enc K4 1
+enc K4 1
+frames 3
+expect sqsteps_0_16 8
+expect slsteps_0 8
+expect songpreset_0 17
 # the drums have places of their own: S01 stores their pattern's values
 enc ALGO 3
 frames 5
@@ -137,7 +185,10 @@ press SEQ
 press SEQ
 press SEQ
 expect page 10
+enc K1 -48 slow
 enc K1 32 slow
+enc K2 -48 slow
+enc K2 32 slow
 press SAVE
 frames 3
 expect sqok_3_32 1

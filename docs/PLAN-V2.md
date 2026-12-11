@@ -1602,9 +1602,12 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   two new store objects), the song's SEQ column (OWN, Pnn, Snn) and SAME entries**: built 2026-12-11, host tests
   pass. The device build is the owner's (the session's network blocks the JieLi toolchain). Waiting for the owner's
   report. Test: 39_seqlib new; 38_song, 6_ring, 18_drums and every `expect page` past 9 (42 pages).
-- [ ] **P7u Appendix U: the header's battery gauge (APP_BATTERY_RAW)**: built 2026-12-11, host tests pass. The
-  device build is the owner's. Waiting for the owner's report. Test: 40_battery new; the README's screenshots
-  taken again (they show the gauge).
+- [x] **P7u Appendix U: the header's battery gauge (APP_BATTERY_RAW)**: built 2026-12-11, host tests pass. The
+  device build was the owner's (the supply_t warning gone); moved under the slots' dots at their request; the
+  owner: "the battery gauge looks fine". Test: 40_battery new; the README's screenshots taken again.
+- [ ] **P7t3 Appendix T.3: SEQ COPY TO LIBRARY (K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY; the page drawn like SEQ
+  SETTINGS)**: built 2026-12-11, host tests pass. The device build is the owner's. Waiting for the owner's report.
+  Test: 39_seqlib rewritten.
 
 
 ### Build log (fill in per phase)
@@ -2901,3 +2904,34 @@ Built (P7u):
 - The host harness: `battery RAW [CHARGING]` sets the reading (620 and 0 by default); expect `batfill`, `batlow`.
 - **Memory**: a byte and a few words of RAM; no pool.
 - **Tests**: `40_battery` (full, half, low and its hysteresis, not read, charging, GLO3's meter beside it).
+
+## Appendix T.3: copying sequences (2026-12-11)
+
+The owner: "make the sequence library page have the following controls k1 source, k2 destination, k3 until, k4
+copy. Source has choice of P1-P32 + S1-S16, so has destination, if k2 is P1-S15 then k3 can be from whatever K2+1
+is up to S16. So that multiple copies of the same sequence can be made. remove the long press seq to save and
+reserve that for song mode on or off. K4 says COPY and should be turned clockwise to copy, 1st turn says are you
+sure, 2nd turn says copied and makes the copy. turning ccw aborts copy." Then: "make it the same layout as the seq
+settings page with the sequence displayed and the 4 controls at the bottom, this is the copy to library page".
+
+Built (P7t3):
+
+- **The page** (`PG_SEQLIB`, still page 10 of 42) is **SEQ COPY TO LIBRARY**: its view is `V_SEQ` and its main
+  area is SEQ SETTINGS' (the slot's sequence as it plays, dimmed; DRUMS: the 8-track grid). Its own preview of a
+  place (`sl_view`, 119 B) is gone: a stored window's steps would need a table job of their own.
+- **K1 SOURCE**, **K2 DEST** (P01..P32, S01..S16: `fu.sl_place`, `fu.sl_dst`), **K3 UNTIL** (`fu.sl_until`, DEST ..
+  S16; DEST itself shows `--`: that place alone; K2 pushes it along), **K4 COPY** (shows COPY, then SURE?).
+- **K4**: a clockwise turn asks (`fu.sl_arm`, the header: `SURE? TURN AGAIN` and the places), a second clockwise
+  turn within `SL_ARM_MS` (5 s) copies (`sl_copy`); anticlockwise, or any other knob, cancels. A message a turn
+  gives now stays in the header (the knob's value used to replace it).
+- **`sl_copy`**: the source read into a local record; each preset bank in the range read, its presets' sequences
+  replaced (`sq_to_pre`: steps, window, values, then `pre_seal` for the CRC), and written once; the library object
+  likewise; the source itself skipped. A place the slot plays (its own preset's, or the S place in `sq_cur`) is put
+  into the slot too (`sq_to_slot`), so a later SAVE doesn't write the old sequence back. Refused while a backup
+  holds the buffer. At most 8 banks and the library object are rewritten (each erase can click the sound).
+- **SAVE** on the page stores the slot's sequence into DEST (S places only); the long SEQ load and its undo are
+  gone, and a **long SEQ** turns the song on or off as on SEQ SONG.
+- **Memory**: about 119 B of RAM back (the preview), 3 bytes and a word of state more.
+- **Tests**: `39_seqlib` rewritten (SAVE into S01, S01 copied to S02-S04 after the question, cancelling, another knob
+  forgetting the question, UNTIL clamped, a copy into P01, a copy into the place in use playing at once, the long
+  SEQ song toggle, the drums' own places).

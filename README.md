@@ -88,7 +88,7 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > SAVE going back to HOME and GLO2's meters are newer still. Appendices P and Q's SysEx, web editor and librarian
 > and Program Change were tried on the FM-1 and work; Appendix R's named factory presets and Appendix S (GLO6 SCOPE,
 > the drum sequence's random draw, the LFOs' longer SYNC RATEs, the key in the header) are the newest and have not
-> been tried on hardware yet. Appendix T's songs (SEQ SONG) were tried on the FM-1 and work; Appendix T.2's sequence library (SEQ LIBRARY, the
+> been tried on hardware yet. Appendix T's songs (SEQ SONG) were tried on the FM-1 and work; Appendix T.2's sequence library (SEQ COPY TO LIBRARY, the
 > song's SEQ column) is newer and untried on hardware, and the header's battery gauge is the newest of all. The history is in
 > [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
@@ -165,7 +165,7 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 | HOME | HOME1 MAIN: LEVEL, PAN, OCTAVE, GLIDE; HOME2 LEVELS and HOME3 TUNING (the four oscillators); each with an oscilloscope of the sound | keys held: LATCH on; none held: LATCH off, every note off, transport stopped |
 | SAVE | SAVE: name the preset and pick where it goes; SAVE there writes and goes back to HOME | quick save over the slot's own preset (then HOME) |
 | ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE; ARP STRUM: STRUM, STROKE, CHORD, RING | ARP on/off |
-| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM), SEQ SONG: ENTRY, PRESET, SEQ, BARS, SEQ LIBRARY: SEQUENCE | DRUMS' SEQ pages: a new drum sequence (again within 3 s: undo); SEQ SONG: the song on or off (a long SEL copies the entry); SEQ LIBRARY: the place's sequence loaded (again within 3 s: undo); elsewhere none (PLAY starts and stops the sequence) |
+| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM), SEQ SONG: ENTRY, PRESET, SEQ, BARS, SEQ COPY TO LIBRARY: SOURCE, DEST, UNTIL, COPY | DRUMS' SEQ pages: a new drum sequence (again within 3 s: undo); SEQ SONG and SEQ COPY TO LIBRARY: the song on or off (on SEQ SONG a long SEL copies the entry); elsewhere none (PLAY starts and stops the sequence) |
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
 | FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP, FX6 REVERB | FX1–FX3: that effect on/off (elsewhere: those three) |
 | SEL | the oscillators' pages, OSC1 FUNCTION, OSC1 SETTINGS … OSC4 SETTINGS (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
@@ -339,8 +339,11 @@ the sequence, so one sound can play several patterns without saving it into seve
 * **K3 SEQ** picks any of the slot's sequences: **P01–P32**, the sequence saved in that preset, or **S01–S16**, the
   slot's sequence library (below). The column shows **OWN** when it is the entry's own preset's sequence (for SAME,
   the preset of the nearest entry above that names one), so moving an entry to another preset takes OWN with it.
-* A **long SEQ** on the page turns the slot's song on or off; a **long SEL** copies the entry in after itself; a
-  **long REC** deletes it.
+* A **long SEQ** on the page (or on SEQ COPY TO LIBRARY) turns the slot's song on or off; a **long SEL** copies the
+  entry in after itself; a **long REC** deletes it.
+* **One sound, several patterns**: make each pattern on the SEQ pages and save it (SAVE on SEQ COPY TO LIBRARY puts
+  the slot's sequence into an S place), or copy one place's sequence to others with K4 COPY; then give the song
+  entries SAME and the sequences you want.
 * **PLAY** starts the edited slot's song from entry 1. If another slot is already playing, its step 1 waits for the
   clock's next bar line, so the song lines up. **GLO + PLAY** starts every slot's sequence, and every song that is
   on, from entry 1 together; a **long PLAY** does the same for the slots that were playing.
@@ -350,19 +353,27 @@ the sequence, so one sound can play several patterns without saving it into seve
 * A song that is off, or has no entries, leaves the sequence as it was. The songs are kept with the settings (not in
   the presets), so saving a preset doesn't change them.
 
-### The sequence library (SEQ LIBRARY)
+### Copying sequences (SEQ COPY TO LIBRARY)
 
-![The SEQ LIBRARY page with a drum pattern](docs/img/seqlib_drums.png)
+![SEQ COPY TO LIBRARY asking before a copy](docs/img/seqlib_copy.png)
 
 A slot's **sequence** is its SEQ window and recorded steps with STEPS, RATE, RANGE, DENSITY, GATE, KEYS and SOURCE
 (DRUMS: STEPS, RATE, DENSITY and the eight tracks' steps, FUNCTION, ZOOM/HITS and X/ROTATE). The sound, the ARP and
-everything else stay with the preset.
+everything else stay with the preset. Each slot has 48 places for sequences: **P01–P32**, the sequence saved in
+each of its presets, and **S01–S16**, 16 more (the library).
 
-* The fourth SEQ page, **SEQ LIBRARY**: **K1 SEQUENCE** picks a place, P01–P32 (the presets' own sequences) or
-  S01–S16 (16 more for each slot), and the page draws its steps (`IN USE` when it is the slot's current one).
-* A **long SEQ** loads the place's sequence over the sound that is playing; another long SEQ within 3 s undoes it.
-* **SAVE** on this page stores the slot's sequence in an **S** place. A **P** place is its preset's: save the
-  preset (the SAVE page) to change it.
+* The fourth SEQ page, **SEQ COPY TO LIBRARY**, looks like SEQ SETTINGS: the slot's sequence as it plays, and four
+  knobs. **K1 SOURCE** is the place to copy from, **K2 DEST** the first place to copy to, **K3 UNTIL** the last
+  (from the place after DEST up to S16; `--` copies to DEST alone), so one sequence can fill several places at once.
+* **K4 COPY**: turn it clockwise once and the header asks (`SURE? TURN AGAIN`, with the places); turn it clockwise
+  again (within 5 s) to copy, and the header says how many places were written. Turning it anticlockwise, or any
+  other knob, cancels. The source itself is skipped if it is in the range.
+* Copying to a **P** place changes that preset's saved sequence and nothing else of it (its sound and name stay).
+  If a place you copy to is the one the slot is playing (its own preset's, or the S place it came from), the copy
+  plays at once.
+* **SAVE** on this page puts the slot's sequence as it is now (edits and all) into DEST when DEST is an **S** place.
+  A **P** place is its preset's: save the preset (the SAVE page) to change it, or copy into it.
+* A **long SEQ** turns the slot's song on or off, as on SEQ SONG.
 * The library is kept in two store objects of its own and is part of fm1-base's backup (an older backup restores
   an empty library). SysEx dumps and the web editor don't carry it yet.
 
@@ -565,7 +576,7 @@ wants to write their own tools.
 | Presets | 32 per slot, in 8 store objects per slot of 4 presets (objects 2–33; object 0 the settings, 1 the platform's panel, 34–35 the sequence library) |
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
-The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, SEQ SONG, SEQ LIBRARY, REC, FX1–FX6,
+The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, SEQ SONG, SEQ COPY TO LIBRARY, REC, FX1–FX6,
 OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, LFO3 SETTINGS, MATRIX, GLO1–GLO6 (42; DRUMS
 skips the ones it doesn't have).
 

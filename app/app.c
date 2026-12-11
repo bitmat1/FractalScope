@@ -1774,14 +1774,17 @@ enum { C_NONE = -1, C_SOON = -2,         /* C_SOON: built in a later phase; its 
        C_DK3 = -33, C_DK4 = -34,         /* DRUMS SEQ DRUM (Appendix K): ZOOM or HITS; X or ROTATE (page_ctl) */
        C_SC0 = -35, C_SC3 = -38,         /* GLO6 SCOPE (Appendix S): sc_set[C_SC0 - c] */
        C_SG_ENT = -39, C_SG_PRE = -40, C_SG_BARS = -41, C_SG_SEQ = -42,   /* SEQ SONG (Appendix T; T.2: SEQ) */
-       C_SL = -43 };                     /* SEQ LIBRARY (Appendix T.2): the place */
+       C_SL = -43, C_SL_DST = -44, C_SL_UNTIL = -45, C_SL_COPY = -46 };   /* SEQ LIBRARY (Appendix T.2; T.3: a copy's
+                                                                             SOURCE, DESTINATION, UNTIL, COPY) */
+#define IS_SL(c) ((c) <= C_SL && (c) >= C_SL_COPY)
 #define IS_SONG(c) ((c) <= C_SG_ENT && (c) >= C_SG_SEQ)
 static void song_pre_text(int pre, char *o);
 static void song_turn(int c, int32_t d, int mult);
 static int song_own(int s, int k);
 static int song_has_seq(int pre);
 static void sl_label(int q, char *o);
-static void sl_fresh(void);
+static int sl_armed(uint32_t now);
+static void sl_turn(int c, int32_t d);
 #define IS_SCO(c) ((c) <= C_SC0 && (c) >= C_SC3)
 #define IS_WIN(c) ((c) <= C_ZOOM && (c) >= C_MORPH2)
 #define IS_SV(c) ((c) <= C_SV_SLOT && (c) >= C_SV_SPC)
@@ -1815,7 +1818,7 @@ static const page_t PG[NPAGE] = {
      * a long SEQ turns it on and off */
     [PG_SONG] = {"SEQ", "SONG", B_SEQ, -1, {C_SG_ENT, C_SG_PRE, C_SG_SEQ, C_SG_BARS}, {0}},
     /* (Appendix T.2) the sequences: a preset's or the library's (a long SEQ loads it, SAVE stores into S01-S16) */
-    [PG_SEQLIB] = {"SEQ", "LIBRARY", B_SEQ, -1, {C_SL, C_NONE, C_NONE, C_NONE}, {0}},
+    [PG_SEQLIB] = {"SEQ", "COPY TO LIBRARY", B_SEQ, V_SEQ, {C_SL, C_SL_DST, C_SL_UNTIL, C_SL_COPY}, {0}},
     [PG_REC] = {"REC", "RECORD", B_REC, V_SEQ, {C_RSTEP, C_RNOTE, P_SGATE, P_SKEYS}, {0}},
     [PG_FX1] = {"FX1", "FILTER", B_FX, -1, {P_CUT, P_RES, P_DRIVE, P_FTYPE}, {0}},
     [PG_FX2] = {"FX2", "DELAY", B_FX, -1, {P_DTIME, P_DFB, P_DMIX, P_DSYNC}, {0}},
@@ -1939,9 +1942,10 @@ static struct {
     uint8_t mrow;                        /* the MATRIX page's row (0..15) */
     uint8_t mtop;                        /* (Appendix N) the first of the 8 rows it shows */
     uint8_t sg_cur, sg_top;              /* (Appendix T) the SONG page's entry (0..31); the first of those shown */
-    uint8_t sl_place;                    /* (Appendix T.2) SEQ LIBRARY's place: 0..31 P01 .. P32, 32..47 S01 .. S16 */
-    uint16_t sl_for;                     /* ... the slot and place sl_view holds (slot << 6 | place, + 1; 0: none) */
-    uint32_t sl_at;                      /* its last load's time (0: no undo) */
+    uint8_t sl_place;                    /* (Appendix T.2) SEQ LIBRARY's SOURCE: 0..31 P01 .. P32, 32..47 S01 .. S16 */
+    uint8_t sl_dst, sl_until;            /* (T.3) its DESTINATION (the same places) and UNTIL (<= sl_dst: that one alone) */
+    uint32_t sl_arm;                     /* (T.3) K4 COPY's first turn: when (0: not asked); a second within SL_ARM_MS
+                                            copies */
     uint8_t press;                       /* the held keys' pressure, as last sent (EV_PRESS) */
     uint32_t last_mod;                   /* the footer's modulation bars: last drawn */
     uint8_t rec_cur;                     /* the REC page's cursor: the step a key or NOTE writes (0..31) */
@@ -2219,7 +2223,10 @@ static const char *ctl_name(int i)
     case C_SG_PRE: return "PRESET";
     case C_SG_BARS: return "BARS";
     case C_SG_SEQ: return "SEQ";
-    case C_SL: return "SEQUENCE";
+    case C_SL: return "SOURCE";
+    case C_SL_DST: return "DEST";
+    case C_SL_UNTIL: return "UNTIL";
+    case C_SL_COPY: return "COPY";
     case C_SLEV0: return "SLOT 1";
     case C_SLEV0 - 1: return "SLOT 2";
     case C_SLEV0 - 2: return "SLOT 3";
@@ -2396,6 +2403,18 @@ static void ctl_value(int i, char *o)
     }
     case C_SL:
         sl_label(fu.sl_place % (NPRESETS + SQ_N), o);
+        break;
+    case C_SL_DST:
+        sl_label(fu.sl_dst % (NPRESETS + SQ_N), o);
+        break;
+    case C_SL_UNTIL:                     /* (the destination alone: --) */
+        if (fu.sl_until > fu.sl_dst)
+            sl_label(fu.sl_until % (NPRESETS + SQ_N), o);
+        else
+            t_cat(o, "--");
+        break;
+    case C_SL_COPY:
+        t_cat(o, sl_armed(plat_ms()) ? "SURE?" : "COPY");
         break;
     case C_SLEV0:
     case C_SLEV0 - 1:
@@ -2911,13 +2930,8 @@ static void turn(int i, int32_t d, int mult)   /* K1..K4: d detents at speed mul
         song_turn(c, d, mult);
         return;
     }
-    if (c == C_SL) {                     /* (Appendix T.2) SEQ LIBRARY: the place shown */
-        int x = clampi(fu.sl_place + d, 0, NPRESETS + SQ_N - 1);
-        if (x != fu.sl_place) {
-            fu.sl_place = (uint8_t)x;
-            fu.sl_at = 0;
-            fu.redraw |= RD_ALL;
-        }
+    if (IS_SL(c)) {                      /* (Appendix T.2) SEQ LIBRARY */
+        sl_turn(c, d);
         return;
     }
     if (IS_SCO(c)) {                     /* GLO6 SCOPE (Appendix S): a list each, not wrapping */
@@ -3190,7 +3204,7 @@ static void slot_took(int si)            /* a slot's working copy replaced (a so
         settings_touch();
     }
     slot_apply(&slot[si]);
-    fu.rnd_at = fu.drnd_at = fu.sl_at = 0;
+    fu.rnd_at = fu.drnd_at = 0;
     fu.redraw |= RD_ALL;
 }
 
@@ -3217,7 +3231,6 @@ static int preset_write(int si, int n)   /* slot si's working copy into its pres
     slot[si].preset = (uint8_t)n;
     slot[si].dirty = 0;
     sq_cur[si] = SQ_OWN;                 /* (Appendix T.2) its sequence is its preset's now */
-    sl_fresh();
     if (si == 0 && migrated)
         migrated = 0;
     settings_save();                     /* (now: a power cut after SAVE keeps the slot on its preset) */
@@ -3263,7 +3276,6 @@ static void randomize(void)              /* long SEL on the SEL and EDIT pages (
     slot_to_pre(ES, &pre_undo);
     undo_dirty = ES->dirty;
     undo_slot = ed_slot;
-    fu.sl_at = 0;
     frx_rx_drop();
     pre_tmp = pre_undo;
 #ifndef PLAT_HOST
@@ -3308,7 +3320,7 @@ static void drum_seq_random(void)
     slot_to_pre(ES, &pre_undo);
     undo_dirty = ES->dirty;
     undo_slot = ed_slot;
-    fu.rnd_at = fu.sl_at = 0;
+    fu.rnd_at = 0;
 #ifndef PLAT_HOST
     rng_state ^= plat_ticks24();
 #endif
@@ -3645,50 +3657,146 @@ static void song_del(void)               /* a long REC on SEQ SONG: the entry go
 }
 
 /* ============================================================ SEQ LIBRARY (Appendix T.2) */
-static sq_rec_t sl_view;                 /* the place K1 shows (read when it changes: sl_for) */
-static uint8_t sl_view_ok;               /* ... it holds a sequence (an empty library place: 0) */
-static uint8_t sl_undo_cur;              /* the slot's sq_cur before a load (its undo puts it back) */
 
 static void sl_label(int q, char *o) { sq_text(SQ_P0 + q, o); }   /* place q (0..47): P01 .. P32, S01 .. S16 */
 
-static void sl_fresh(void) { fu.sl_for = 0; }   /* the shown place read again (its contents changed) */
 
-static void sl_load(void)                /* a long SEQ on SEQ LIBRARY: the place's sequence over the sound; again
-                                            within 3 s: undone */
+#define SL_ARM_MS 5000u                  /* (T.3) K4 COPY: its second turn within this */
+#define SL_NQ (NPRESETS + SQ_N)          /* the places: P01 .. P32, S01 .. S16 */
+
+static int sl_armed(uint32_t now) { return fu.sl_arm && now - fu.sl_arm < SL_ARM_MS; }
+
+static void sq_to_pre(preset_t *p, int e, const sq_rec_t *r)   /* a sequence into a stored preset (its sound kept) */
 {
-    uint32_t now = plat_ms();
-    int q = fu.sl_place % (NPRESETS + SQ_N);
-    sq_rec_t r;
-    char t[8];
-    if (fu.sl_at && now - fu.sl_at < UNDO_MS && undo_slot == ed_slot) {
-        pre_to_slot(&pre_undo, ES);
-        ES->dirty = undo_dirty;
-        sq_cur[ed_slot] = sl_undo_cur;
-        slot_loaded(ed_slot);
-        app_say("SEQUENCE", "UNDONE");
-        return;
-    }
-    sl_label(q, t);
-    if (!sq_read(ed_slot, q, &r)) {
-        app_say(t, "EMPTY");
-        return;
-    }
-    slot_to_pre(ES, &pre_undo);
-    undo_dirty = ES->dirty;
-    undo_slot = ed_slot;
-    sl_undo_cur = sq_cur[ed_slot];
-    sq_to_slot(ES, &r);
-    sq_cur[ed_slot] = (uint8_t)sq_canon(SQ_P0 + q, ES->preset);
-    if (sq_cur[ed_slot] != SQ_OWN)
-        ES->dirty = 1;
-    slot_took(ed_slot);
-    fu.sl_at = now ? now : 1;
-    app_say("SEQUENCE LOADED", t);
+    fr_view_t w;
+    int i, n;
+    const int16_t *id = sq_ids(e, &n);
+    __builtin_memcpy(p->rec, r->rec, sizeof r->rec);
+    __builtin_memcpy(&w, r->view, sizeof w);
+    if (!view_bad(&w) && w.func < FR_NWIN)
+        pre_view_put(p, PW_SEQ, &w);
+    for (i = 0; i < n; i++)
+        if (id[i] < p->nvals)
+            p->val[id[i]] = (int16_t)clampi(r->v[i], REG[id[i]].lo, REG[id[i]].hi);
+    pre_seal(p);                         /* (its CRC again: a bank's preset that fails it reads as INIT) */
 }
 
-static void sl_store(void)               /* SAVE on SEQ LIBRARY: the slot's sequence into the place (S01 .. S16) */
+/* (T.3) K4 COPY's second turn: the SOURCE's sequence into DESTINATION .. UNTIL (the source itself skipped), each
+ * preset bank and the library object rewritten once; a place the slot plays (IN USE) is put into it too */
+static void sl_copy(void)
 {
-    int q = fu.sl_place % (NPRESETS + SQ_N);
+    int src = fu.sl_place % SL_NQ, a = fu.sl_dst % SL_NQ, z = fu.sl_until > fu.sl_dst ? fu.sl_until % SL_NQ : a;
+    int q, b, n = 0, bad = 0, use = 0;
+    sq_rec_t r;
+    char t[8], u[24];
+    sl_label(src, t);
+    if (bu_held) {
+        app_say("NOT COPIED", "BUSY");
+        return;
+    }
+    frx_rx_drop();
+    if (!sq_read(ed_slot, src, &r)) {
+        app_say(t, "EMPTY: NOTHING TO COPY");
+        return;
+    }
+    for (b = a / PRE_PER_BANK; b * PRE_PER_BANK <= z && b < NBANKS; b++) {   /* the presets' own, a bank at a time */
+        int any = 0;
+        bank_read(ed_slot, b);
+        for (q = b * PRE_PER_BANK; q < (b + 1) * PRE_PER_BANK; q++)
+            if (q >= a && q <= z && q != src) {
+                sq_to_pre(&BK->p[q % PRE_PER_BANK], eng(ed_slot), &r);
+                any = 1;
+                n++;
+            }
+        if (any && bank_write(ed_slot, b) != 0)
+            bad = 1;
+    }
+    if (z >= NPRESETS) {                 /* the library's */
+        sq_bank_read(ed_slot);
+        for (q = a > NPRESETS ? a : NPRESETS; q <= z; q++)
+            if (q != src) {
+                SQB->r[ed_slot & 1][(q - NPRESETS) % SQ_N] = r;
+                n++;
+            }
+        if (plat_store_save((uint32_t)(OBJ_SEQ0 + ed_slot / 2), fz_io, sizeof(sq_bank_t)) != 0)
+            bad = 1;
+    }
+    for (q = a; q <= z; q++)             /* the one the slot plays: the copy plays (no edit to save over it) */
+        if (q != src && sq_canon(SQ_P0 + q, ES->preset) == sq_cur[ed_slot])
+            use = 1;
+    if (use) {
+        sq_to_slot(ES, &r);
+        slot_took(ed_slot);
+    }
+    fu.redraw |= RD_ALL;
+    if (bad) {
+        app_say("COPY", "NOT ALL WRITTEN");
+        return;
+    }
+    u[0] = 0;
+    t_cat(u, "COPIED TO ");
+    t_int(u + 10, n);
+    t_cat(u, n == 1 ? " PLACE" : " PLACES");
+    app_say(t, u);
+}
+
+static void sl_turn(int c, int32_t d)    /* SEQ LIBRARY's knobs */
+{
+    uint32_t now = plat_ms();
+    int x;
+    if (c == C_SL_COPY) {                /* clockwise: asked, then copied; anticlockwise: not */
+        if (d < 0) {
+            if (sl_armed(now))
+                app_say("COPY", "CANCELLED");
+            fu.sl_arm = 0;
+        } else if (sl_armed(now)) {
+            fu.sl_arm = 0;
+            sl_copy();
+        } else {
+            char t[8], u[8], m[28];
+            fu.sl_arm = now ? now : 1;
+            sl_label(fu.sl_place % SL_NQ, t);
+            sl_label(fu.sl_dst % SL_NQ, u);
+            m[0] = 0;
+            t_cat(m, t);
+            t_cat(m, " TO ");
+            t_cat(m, u);
+            if (fu.sl_until > fu.sl_dst) {
+                sl_label(fu.sl_until % SL_NQ, u);
+                t_cat(m, "-");
+                t_cat(m, u);
+            }
+            app_say("SURE? TURN AGAIN", m);
+            fu.msg_until = fu.sl_arm + SL_ARM_MS;
+        }
+        fu.redraw |= RD_ALL;
+        return;
+    }
+    fu.sl_arm = 0;                       /* (another knob: the question goes) */
+    if (c == C_SL) {
+        x = clampi(fu.sl_place + d, 0, SL_NQ - 1);
+        if (x == fu.sl_place)
+            return;
+        fu.sl_place = (uint8_t)x;
+    } else if (c == C_SL_DST) {          /* (UNTIL follows: never before it) */
+        x = clampi(fu.sl_dst + d, 0, SL_NQ - 1);
+        if (x == fu.sl_dst)
+            return;
+        fu.sl_dst = (uint8_t)x;
+        if (fu.sl_until < x)
+            fu.sl_until = (uint8_t)x;
+    } else {                             /* UNTIL: DESTINATION (-- : it alone) .. S16 */
+        x = clampi(fu.sl_until + d, fu.sl_dst, SL_NQ - 1);
+        if (x == fu.sl_until)
+            return;
+        fu.sl_until = (uint8_t)x;
+    }
+    fu.redraw |= RD_ALL;
+}
+
+static void sl_store(void)               /* SAVE on SEQ LIBRARY: the slot's sequence into DESTINATION (S01 .. S16) */
+{
+    int q = fu.sl_dst % SL_NQ;
     sq_rec_t r;
     char t[8];
     sl_label(q, t);
@@ -3702,7 +3810,6 @@ static void sl_store(void)               /* SAVE on SEQ LIBRARY: the slot's sequ
         return;
     }
     sq_cur[ed_slot] = (uint8_t)(SQ_P0 + q);
-    sl_fresh();
     fu.redraw |= RD_ALL;
     app_say("SEQUENCE STORED", t);
 }
@@ -4646,10 +4753,8 @@ static void long_press(int b)
         break;
     case B_SEQ:                          /* (Appendix S: only on DRUMS' SEQ pages, has_long; T.2: SEQ SONG and SEQ
                                             LIBRARY) */
-        if (p == PG_SONG)
+        if (p == PG_SONG || p == PG_SEQLIB)   /* (T.3: SEQ LIBRARY's too) */
             song_toggle();
-        else if (p == PG_SEQLIB)
-            sl_load();
         else
             drum_seq_random();
         break;
@@ -4846,9 +4951,10 @@ static void input(void)
             preset_turn(d, now);
         } else {
             int i = (int)(k - EN_K1);
+            uint32_t said = fu.msg_until;
             turn(i, d, mult);
             fu.turned_at[i] = now;
-            if (page_ctl(i) != C_SOON) {
+            if (page_ctl(i) != C_SOON && fu.msg_until == said) {   /* (a message the turn gave stays) */
                 fu.shown = (int8_t)i;
                 fu.shown_until = now + SHOW_MS;
                 fu.msg_until = 0;
@@ -5971,91 +6077,6 @@ static void draw_song(void)
 
 /* (Appendix T.2) SEQ LIBRARY: the place K1 shows (a preset's sequence or the library's): its steps and how they
  * play, whether the slot has it now, and what SAVE and a long SEQ do here */
-static void draw_seqlib(void)
-{
-    int q = fu.sl_place % (NPRESETS + SQ_N), drum = eng(ed_slot) == ENG_DRUMS, i, steps;
-    uint16_t key = (uint16_t)((ed_slot << 6 | q) + 1);
-    const sq_rec_t *r = &sl_view;
-    char t[32], u[PRE_NAME + 1];
-    int32_t x;
-    if (fu.sl_for != key) {              /* (read once: the second half's pass draws the same) */
-        sl_view_ok = (uint8_t)sq_read(ed_slot, q, &sl_view);
-        fu.sl_for = key;
-    }
-    sl_label(q, t);
-    x = cv_text(6, 2, &FONT_M, t, C_HI);
-    if (q < NPRESETS)
-        text_fit(u, pre_names[ed_slot * NPRESETS + q], PRE_NAME, 236 - (x + 8));
-    else
-        text_fit(u, sl_view_ok ? "LIBRARY" : "EMPTY", 8, 120);
-    cv_text(x + 8, 8, &FONT_S, u, sl_view_ok ? C_WHITE : C_DIM);
-    if (sl_view_ok && sq_canon(SQ_P0 + q, ES->preset) == sq_cur[ed_slot])
-        cv_text(236 - text_w(&FONT_XS, "IN USE"), 26, &FONT_XS, "IN USE", C_AMB);
-    if (sl_view_ok) {
-        steps = clampi(r->v[0], 1, SYN_MAX_STEPS);
-        t[0] = 0;
-        t_cat(t, "STEPS ");
-        t_int(u, steps);
-        t_cat(t, u);
-        t_cat(t, "   RATE ");
-        t_cat(t, SYN_DIV_NAME[r->v[1] % SYN_NDIV]);
-        cv_text(6, 26, &FONT_XS, t, C_GRAY);
-        if (drum) {                      /* the eight tracks' steps (a track not RECORD: its function, dim) */
-            int32_t cw = 184 / steps, tr;
-            for (tr = 0; tr < SYN_TRACKS; tr++) {
-                int32_t y = 42 + tr * 11;
-                int f = r->v[3 + tr];
-                cv_text(6, y, &FONT_XS, SYN_TRACK_NAME[tr], C_GRAY);
-                if (f != DF_RECORD) {
-                    cv_rect(50, y + 5, 184, 1, C_LINE);
-                    cv_text(54, y, &FONT_XS, f == DF_EUCLID ? "EUCLID" : "FRACTAL", C_DIM);
-                    continue;
-                }
-                for (i = 0; i < steps; i++) {
-                    int b = tr * SYN_MAX_STEPS + i, v = ((const uint8_t *)r->rec)[b >> 2] >> ((b & 3) * 2) & 3;
-                    cv_rect(50 + i * cw, y + 1, cw > 2 ? cw - 1 : 1, 8, v >= 2 ? C_HI : v ? C_WHITE : C_LINE);
-                }
-            }
-        } else {                         /* the recorded notes as bars by pitch, or the window's steps */
-            fr_view_t w;
-            int rec = r->v[6] != 0, last = -1;
-            int32_t cw = 228 / steps;
-            __builtin_memcpy(&w, r->view, sizeof w);
-            t[0] = 0;
-            t_cat(t, rec ? "RECORDED STEPS" : "FROM THE SEQ WINDOW: ");
-            if (!rec)
-                t_cat(t, FR_SHORT[w.func < FR_NFUNC ? w.func : 0]);
-            cv_text(6, 40, &FONT_XS, t, C_GRAY);
-            for (i = 0; i < steps; i++) {
-                int nt = rec ? r->rec[i].note : REC_GEN;
-                int32_t x0 = 6 + i * cw, y;
-                if (nt == REC_REST) {
-                    last = -1;
-                    continue;
-                }
-                if (nt == REC_TIE) {     /* SUSTAIN: on at the note's height */
-                    if (last >= 0)
-                        cv_rect(x0, last, cw, 3, C_WHITE);
-                    continue;
-                }
-                if (nt == REC_GEN) {     /* the fractal's note (its window picks it as it plays) */
-                    cv_rect(x0, 120, cw > 2 ? cw - 1 : 1, 6, C_DIM);
-                    last = -1;
-                    continue;
-                }
-                y = 130 - clampi(nt - 36, 0, 60) * 4 / 3;
-                cv_rect(x0, y, cw > 2 ? cw - 1 : 1, 4, C_WHITE);
-                last = y;
-            }
-        }
-    } else {
-        cv_text(6, 40, &FONT_XS, "NOTHING STORED HERE YET", C_DIM);
-    }
-    cv_text(6, MAIN_H - 24, &FONT_XS, "LONG SEQ: LOAD IT OVER THE SOUND", C_GRAY);
-    cv_text(6, MAIN_H - 12, &FONT_XS, q < NPRESETS ? "A PRESET'S OWN: SAVE THE PRESET TO CHANGE IT"
-                                                   : "SAVE: STORE THE SLOT'S SEQUENCE HERE", C_GRAY);
-}
-
 static void draw_glo(void)               /* GLO1: the scale on one octave's keys */
 {
     static const uint8_t WHITE[7] = {0, 2, 4, 5, 7, 9, 11}, BLACK[5] = {1, 3, 6, 8, 10}, BX[5] = {1, 2, 4, 5, 6};
@@ -6675,15 +6696,15 @@ static void draw_main_area(void)
         break;
     case PG_STRUM: draw_strum(); break;
     case PG_SONG: draw_song(); break;
-    case PG_SEQLIB: draw_seqlib(); break;
     default:
-        if (eng(ed_slot) == ENG_DRUMS && (p == PG_SEQ || p == PG_SEQ_SET)) {
+        /* (T.3) SEQ COPY TO LIBRARY: the slot's sequence, as SEQ SETTINGS shows it */
+        if (eng(ed_slot) == ENG_DRUMS && (p == PG_SEQ || p == PG_SEQ_SET || p == PG_SEQLIB)) {
             draw_grid(0);
             break;
         }
         if (v >= 0)
-            draw_view_area(v, p == PG_ARP_SET || p == PG_SEQ_SET || p == PG_LFO1_SET || p == PG_LFO2_SET ||
-                              p == PG_LFO3_SET);
+            draw_view_area(v, p == PG_ARP_SET || p == PG_SEQ_SET || p == PG_SEQLIB || p == PG_LFO1_SET ||
+                              p == PG_LFO2_SET || p == PG_LFO3_SET);
         break;
     }
     draw_off_tag();
