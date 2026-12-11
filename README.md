@@ -115,6 +115,11 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 python-rtmidi`). To return to the stock firmware, use M-VAVE's workbench (open.m-vave.com/fm1-workbench) or Felucca's
 installer, which both offer the official V15. Installing custom firmware is at your own risk.
 
+FractalScope cannot read other firmwares' projects, patches or samples, nor the stock firmware's: it keeps its own
+presets, sequences and settings in its own format. Another firmware installed afterwards does not read FractalScope's
+either. Keep a backup of each firmware's data (for FractalScope: SX ALL on the SAVE page, or fm1-base's
+`tools/fm1_backup.py`; see [Presets](#presets)).
+
 On the first start it draws 32 presets for every slot (a few seconds, with a progress screen), then plays the intro:
 a zoom into the Mandelbrot set and the title. Any button or key skips it. **Turn a knob instead and the zoom is yours**:
 K1 zooms (in or out), K2 and K3 move it sideways and up and down, and K4 blends it toward the Julia set of the point
