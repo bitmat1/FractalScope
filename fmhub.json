@@ -1,6 +1,8 @@
 {
   "what": "Fractal synthesis: four instruments, one per slot. Each synth voice has three oscillators, each a window onto a fractal you zoom and pan, a basic shape, a hand-drawn wave, a plucked string or a chaos attractor. The fourth slot is a drum machine with fractal and Euclidean rhythms.",
+  "author": "bitmat1",
   "kinds": ["synth"],
   "image": "docs/img/screen.png",
-  "color": "#94FFAD"
+  "color": "#94FFAD",
+  "sounds": "none – all synthesised"
 }
