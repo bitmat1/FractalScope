@@ -607,6 +607,23 @@ static int pre_drawn(int id, int e)
     return 1;
 }
 
+/* (Appendix T.3) a FRACTAL preset's sequence drawn, its sound kept: the SEQ window, STEPS (4, 8, 16 or 32), RATE,
+ * RANGE, DENSITY and GATE in their random ranges; SOURCE the window (no steps recorded), KEYS and SEQ on/off kept */
+void pre_random_seq(preset_t *p, uint32_t *rng)
+{
+    static const uint8_t ST_SEQ[10] = {4, 8, 8, 16, 16, 16, 16, 32, 32, 32};   /* (pre_randomize's) */
+    static const int16_t ID[] = {P_SDIV, P_SRANGE, P_SDENS, P_SGATE};
+    fr_view_t w;
+    unsigned i;
+    for (i = 0; i < sizeof ID / sizeof ID[0]; i++)
+        p->val[ID[i]] = (int16_t)par_random(ID[i], rng);
+    p->val[P_SSTEPS] = ST_SEQ[rng_range(rng, 0, 9)];
+    p->val[P_SSRC] = 0;
+    pre_view_get(p, PW_SEQ, &w);
+    random_view(&w, PW_SEQ, rng);
+    pre_view_put(p, PW_SEQ, &w);
+}
+
 /* (Appendix H) a factory name: two words, 16 characters at most; drums: a kit's word second */
 void pre_random_name(preset_t *p, uint32_t *rng, int drums)
 {

@@ -405,6 +405,12 @@ static void fac_named(preset_t *p, int g, int n)
     fr_view_t w[NPW];
     int i, rows = 1, vel = 50;
     pre_init_eng(p, ENG_FRACTAL);
+    {                                    /* (Appendix T.3) a sequence of its own (the recipe's SEQ keys win) */
+        uint32_t rng = f_hash(fac_seed ^ ((uint32_t)(g + 1) * 0x7FEB352Du) ^ ((uint32_t)(n + 1) * 0x846CA68Bu));
+        if (!rng)
+            rng = 1u;
+        pre_random_seq(p, &rng);
+    }
     for (i = 0; s[i] && s[i] != '|' && i < PRE_NAME; i++)
         name[i] = s[i];
     name[i] = 0;

@@ -117,7 +117,7 @@ read `glob[]` (a global); add a host test; add any new on-screen words to `words
 
 **A new page.** Add a `PG_*` value to the enum (the pages are numbered by position, so every test's `expect page N`
 after it moves: update them), its `PG[]` entry, its button group's count in `GROUP[]`, a draw function in
-`draw_main_area()`, and its place in the README's page list. The ring is currently 42 pages (Appendix T's SEQ SONG is page 9, Appendix T.2's SEQ LIBRARY page 10).
+`draw_main_area()`, and its place in the README's page list. The ring is currently 42 pages (Appendix T's SEQ SONG is page 9, Appendix T.2's SEQ COPY TO LIBRARY page 10).
 
 **A new oscillator function.** Functions are stored in presets by their number in the `FR_*` enum, so inserting
 one renumbers every function after it in every saved preset. Either add it at the end (before `FR_NFUNC`; it is then

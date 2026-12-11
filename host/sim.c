@@ -8,7 +8,7 @@
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | midi cc N V [CH] | midi pc N [CH] |
  *   midi clock N BPM | midi start | midi stop | midi cont | midi spp N | blip NAME K | msdrift 0|1 | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | v3store | v10store | intro | midiclear | jack in|out |
+ *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | v3store | v10store | intro | midiclear | jack in|out | battery RAW [CHARGING] |
  *   sysex F0 .. F7 | sysex_file FILE | sysex_log FILE|off | usb on|off | webdata FILE | # comment
  *
  * msdrift 1: plat_ms() moves on 1 ms at each call within a frame (time passing in a slow frame); 0: off.
@@ -178,6 +178,10 @@ uint32_t plat_ticks24(void)
 uint32_t plat_xruns(void) { return 0; }
 static int sim_jack;                     /* "jack in" / "jack out": headphones in the jack */
 int plat_headphones(void) { return sim_jack; }
+static int32_t sim_batt = 620;           /* "battery RAW [CHARGING]": the battery's reading (ADC counts; 620 full) */
+static int sim_chg;                      /* and plat_battery_charging (0 on the cell, 1 5 V, 2 charging) */
+int32_t plat_battery_raw(void) { return sim_batt; }
+int plat_battery_charging(void) { return sim_chg; }
 const uint8_t *plat_chip_uid(void)
 {
     static const uint8_t uid[16] = {0x46, 0x52, 0x41, 0x43, 0x54, 0x41, 0x4c, 0x01,
@@ -478,6 +482,8 @@ static void wd_engine(int e)
                 } else if (c == C_RSTEP) {
                     wd_item(e == ENG_DRUMS ? "grid" : "steps", 0, 0);
                     glob_only = 0;
+                } else if (c == C_DK5) {
+                    glob_only = 0;           /* (Appendix V: a fractal's Y, its ROTATE: C_DK4's) */
                 } else if (c == C_DK3 || c == C_DK4) {
                     wd_param(c == C_DK3 ? P_DDENS0 : P_DX0, e);
                     if (c == C_DK4)
@@ -997,6 +1003,9 @@ int main(int argc, char **argv)
             mo_last = -1;
             rt_ticks = rt_start = rt_stop = sim_pc_out = 0;
             memset(cc_out_n, 0, sizeof cc_out_n);
+        } else if (!strcmp(cmd, "battery")) {
+            sim_batt = atoi(a);
+            sim_chg = atoi(b);
         } else if (!strcmp(cmd, "jack")) {
             sim_jack = !strcmp(a, "in");
         } else if (!strcmp(cmd, "intro")) {

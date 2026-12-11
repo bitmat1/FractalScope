@@ -14,6 +14,7 @@
 #define APP_SPLASH                       /* the boot screen: the intro's first frame (app.c) */
 void app_splash(void);
 #define APP_OVERLOAD                     /* the render ran past 90 %: shed a voice */
+#define APP_BATTERY_RAW                  /* plat_battery_raw and plat_battery_charging: the header's battery gauge */
 void app_overload(void);
 #define APP_TICK_FAST                    /* (Appendix M) 10 kHz: MIDI clock out on time (plat_midi_rt) */
 void app_tick_fast(void);

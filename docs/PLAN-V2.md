@@ -1602,6 +1602,18 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   two new store objects), the song's SEQ column (OWN, Pnn, Snn) and SAME entries**: built 2026-12-11, host tests
   pass. The device build is the owner's (the session's network blocks the JieLi toolchain). Waiting for the owner's
   report. Test: 39_seqlib new; 38_song, 6_ring, 18_drums and every `expect page` past 9 (42 pages).
+- [x] **P7u Appendix U: the header's battery gauge (APP_BATTERY_RAW)**: built 2026-12-11, host tests pass. The
+  device build was the owner's (the supply_t warning gone); moved under the slots' dots at their request; the
+  owner: "the battery gauge looks fine". Test: 40_battery new; the README's screenshots taken again.
+- [x] **P7t3 Appendix T.3: SEQ COPY TO LIBRARY (K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY; the page drawn like SEQ
+  SETTINGS)**: built 2026-12-11, host tests pass; the owner: "copy page works". Then (T.3, the owner's next words)
+  SOURCE opens on the slot's own preset's (OWN), SEQ SONG's header shows TOTAL - n BARS, and the named factory
+  presets draw their sequences (`FAC_GEN` 4): the owner, after installing: "Installed and working". Test: 39_seqlib
+  rewritten; 38_song.
+- [ ] **P7v Appendix V: DRUMS' SEQ DRUM page K1 FUNCTION, K2 ZOOM (out to 8 cycles), K3 X, K4 Y; the track by the
+  black keys alone**: built 2026-12-11, host tests pass. Waiting for the owner's report. Test: 41_drumseq new;
+  18_drums.
+
 
 ### Build log (fill in per phase)
 
@@ -2872,3 +2884,103 @@ Built (P7t2):
 - **Tests**: `39_seqlib` (SAVE into S01, P places refused, a long SEQ load and its undo, SAME + S01 in a song, OWN
   shown on P17, kept over a reboot, the drums' own places); `38_song` for the new knobs; `6_ring` and `18_drums`
   for the fourth SEQ page; every `expect page` past 9 moved on.
+
+## Appendix U: a battery gauge in the header (2026-12-11)
+
+The owner's build warned that fm1-base's `supply_t` (device/main_fm1.c) was unused: it is the supply's timer, used
+only for an app built with `APP_BATTERY_RAW`. The owner: "use that variable and show the battery reading as a small
+white rectangle on every page with the inside filled with green representing the battery level and changing to red
+when the battery is low. it should be the same size as the bpm displayed at the top right of every page and just
+below it on the right".
+
+Built (P7u):
+
+- `APP_BATTERY_RAW` in app.h builds fm1-base's `plat_battery_raw` (ADC channel 3's slow average, in counts; the
+  stock bars' thresholds 531 / 561 / 591) and `plat_battery_charging` (the chip's power registers, read twice a
+  second through `supply_t`: 0 on the cell, 1 5 V, 2 charging; fm1-base says these registers are not yet measured
+  on an FM-1). The warning goes.
+- `draw_top` draws `draw_battery` under the slots' dots: a white 1-pixel outline as wide as the dots' row (x
+  211-235, `BAT_X`, against the screen's right edge) and 9 px high (the BPM digits' height, y 21-29). (First drawn
+  under the BPM, as wide as "120"; the owner asked for it under the dots, as wide as their row.) The fill is green, 2
+  px inside, `bat_fill`: 501 counts empty to 621 full (an estimate: the counts are not yet measured against the
+  cell's volts), rounded; red under 531 (plat_battery's no bars) until 535. Charging (2): the fill steps from the
+  level to full twice a second. Not read yet (0): the outline alone. GLO2/GLO3's CPU meter moves left of it.
+- `app_frame` looks at the gauge four times a second and redraws the header only when its fill or colour changes.
+- The host harness: `battery RAW [CHARGING]` sets the reading (620 and 0 by default); expect `batfill`, `batlow`.
+- **Memory**: a byte and a few words of RAM; no pool.
+- **Tests**: `40_battery` (full, half, low and its hysteresis, not read, charging, GLO3's meter beside it).
+
+## Appendix T.3: copying sequences (2026-12-11)
+
+The owner: "make the sequence library page have the following controls k1 source, k2 destination, k3 until, k4
+copy. Source has choice of P1-P32 + S1-S16, so has destination, if k2 is P1-S15 then k3 can be from whatever K2+1
+is up to S16. So that multiple copies of the same sequence can be made. remove the long press seq to save and
+reserve that for song mode on or off. K4 says COPY and should be turned clockwise to copy, 1st turn says are you
+sure, 2nd turn says copied and makes the copy. turning ccw aborts copy." Then: "make it the same layout as the seq
+settings page with the sequence displayed and the 4 controls at the bottom, this is the copy to library page".
+
+Built (P7t3):
+
+- **The page** (`PG_SEQLIB`, still page 10 of 42) is **SEQ COPY TO LIBRARY**: its view is `V_SEQ` and its main
+  area is SEQ SETTINGS' (the slot's sequence as it plays, dimmed; DRUMS: the 8-track grid). Its own preview of a
+  place (`sl_view`, 119 B) is gone: a stored window's steps would need a table job of their own.
+- **K1 SOURCE**, **K2 DEST** (P01..P32, S01..S16: `fu.sl_place`, `fu.sl_dst`), **K3 UNTIL** (`fu.sl_until`, DEST ..
+  S16; DEST itself shows `--`: that place alone; K2 pushes it along), **K4 COPY** (shows COPY, then SURE?).
+- **K4**: a clockwise turn asks (`fu.sl_arm`, the header: `SURE? TURN AGAIN` and the places), a second clockwise
+  turn within `SL_ARM_MS` (5 s) copies (`sl_copy`); anticlockwise, or any other knob, cancels. A message a turn
+  gives now stays in the header (the knob's value used to replace it).
+- **`sl_copy`**: the source read into a local record; each preset bank in the range read, its presets' sequences
+  replaced (`sq_to_pre`: steps, window, values, then `pre_seal` for the CRC), and written once; the library object
+  likewise; the source itself skipped. A place the slot plays (its own preset's, or the S place in `sq_cur`) is put
+  into the slot too (`sq_to_slot`), so a later SAVE doesn't write the old sequence back. Refused while a backup
+  holds the buffer. At most 8 banks and the library object are rewritten (each erase can click the sound).
+- **SAVE** on the page stores the slot's sequence into DEST (S places only); the long SEQ load and its undo are
+  gone, and a **long SEQ** turns the song on or off as on SEQ SONG.
+- **Memory**: about 119 B of RAM back (the preview), 3 bytes and a word of state more.
+- **Tests**: `39_seqlib` rewritten (SAVE into S01, S01 copied to S02-S04 after the question, cancelling, another knob
+  forgetting the question, UNTIL clamped, a copy into P01, a copy into the place in use playing at once, the long
+  SEQ song toggle, the drums' own places).
+
+### T.3, then: OWN, the song's total, the factory presets' sequences (2026-12-11)
+
+The owner: "copy page works, when it opens the source should be set to the current preset and say this or own to
+signify that it source is current preset. on the song page, display the total bars of the song to the left of the
+battery indicator like "total - 16 bars" for however many bars in total". Then: "randomize all the sequences for
+the initial presets, so that they are not all the same on 1st boot".
+
+- **SOURCE opens on OWN**: `go_page` to `PG_SEQLIB` (and ALGO while on it) sets `fu.sl_place` to the slot's preset's
+  place; K1 and the copy's messages show it as `OWN` (`sq_canon`).
+- **TOTAL - n BARS** (`song_bars`: the entries' bars before the first END, RESTs included) in the header's second
+  row on SEQ SONG, left of the battery, always (also while a turned value or a message shows on the left).
+- **The factory presets' sequences**: `pre_random_seq` (presets.c) draws a preset's SEQ window, STEPS (4, 8, 16 or
+  32), RATE, RANGE, DENSITY and GATE; SOURCE is the window, KEYS and SEQ on/off are kept. `fac_named` calls it
+  before its recipe (a recipe's SEQ keys win), from `fac_seed` (each FM-1 and each remake its own; the harness:
+  fixed). The drums keep their kits' patterns. The owner chose "Remake on next update": **`FAC_GEN` 4**, so the
+  first start after this update remakes every bank once (saved presets too, as Appendix R's did); the songs, the
+  library's S places and the settings are kept. 5_foundations and 8_presets expect `banks_made` 4.
+- **Tests**: 39_seqlib (SOURCE opens on P17; P01 and P02's drawn steps), 38_song (`songtotal_0`).
+
+## Appendix V: DRUMS' SEQ DRUM page, K1-K4 (2026-12-11)
+
+The owner: "on the drum sequence second page make k1 select function, k2 zoom, k3 x, and k4 is y. selection of drum
+track is only by black keys. allow zoom to zoom out further so there a few wavecycles of the function".
+
+Built (P7v):
+
+- **The page**: `{P_DFUNC0, C_DK3, C_DK4, C_DK5}`; the track is the black keys' alone (TRACK off the page). `page_ctl`:
+  RECORD K3 ROTATE; EUCLID K2 HITS, K3 ROTATE; a fractal or shape K2 ZOOM, K3 X, K4 **Y**.
+- **Y** has no registry ID of its own (the registry is full): a fractal track's **ROTATE** value is its Y (`ctl_name`
+  shows `Y`; ROTATE's range is now -32..31). `drum_at` doesn't rotate a fractal track, `drum_frac` adds Y/32 of the
+  window's height to the view's y (2-D: the line through the plane moved up to half the window's width); up moves
+  the curve down against DENSITY (fewer hits). No factory kit has a fractal track with a rotation (their GROOVE
+  tracks have none), so no stored kit changes; a FUNCTION turn across fractal / not fractal sets the value to 0, and
+  `drum_take` (a step edited on a fractal track) does too. On the REC page K4 is Y for a fractal track.
+- **ZOOM out**: ZOOM's range is -48..100 (16 a doubling): `drum_frac` lets a 1-D function's window out to
+  `FR_ZOOM_LO` (8 cycles: `dr_ctx.width` set after `fr_prep`, which stops a fractal at one period; `fr_raw` already
+  takes the phase within a cycle); X moves one period at most. MANDEL, JULIA and SHIP stop at 0, and so does EUCLID's
+  HITS (`drum_lim`, also as a FUNCTION turn lands). The cache key (`dr_key`) holds ZOOM + 48 and Y + 32.
+- **Memory**: a few dozen bytes of code; no RAM, pool or store.
+- **Tests**: `41_drumseq` new (each FUNCTION's knobs, `kctl_K`; HITS and ROTATE from 0; ZOOM to -48; Y +31 fewer
+  hits, -32 every step; MANDEL from 0; back to RECORD, Y gone); 18_drums picks TOM with its black key, K1 FUNCTION,
+  K2 HITS. web/editor/fractal_data.js, the bundle and docs/PARAMS.md made again; docs/img/drums_seq_drum.png taken
+  again.

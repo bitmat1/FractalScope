@@ -26,6 +26,8 @@ int plat_midi_in(uint32_t *pkt, int *port);
 void plat_midi_send(uint32_t pkt, uint32_t to);
 int plat_store_load(uint32_t obj, void *dst, uint32_t max);
 int plat_store_save(uint32_t obj, const void *src, uint32_t len);
+int32_t plat_battery_raw(void);        /* (APP_BATTERY_RAW) the battery's reading, ADC counts; 0 not read yet */
+int plat_battery_charging(void);       /* (APP_BATTERY_RAW) 0 on the cell, 1 5 V and not charging, 2 charging; -1 not read */
 /* (Appendix P) SysEx to the computer over USB (the harness keeps each frame; sysex_log writes them to a file) */
 int plat_sysex_send(const uint8_t *frame, uint32_t n);   /* 0 = sent; -1 = no computer */
 uint32_t plat_sysex_room(void);
