@@ -1598,6 +1598,11 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
   2026-12-10, host tests pass. The device build was run by the owner (the session's network blocks the JieLi
   toolchain); the owner: "it works fine" (memory numbers not reported yet). Test: 38_song new; 6_ring, 18_drums and every `expect page` past 8 (41 pages).
 
+- [ ] **P7t2 Appendix T.2: a sequence library (SEQ LIBRARY: P01-P32 the presets' own, S01-S16 16 more a slot, in
+  two new store objects), the song's SEQ column (OWN, Pnn, Snn) and SAME entries**: built 2026-12-11, host tests
+  pass. The device build is the owner's (the session's network blocks the JieLi toolchain). Waiting for the owner's
+  report. Test: 39_seqlib new; 38_song, 6_ring, 18_drums and every `expect page` past 9 (42 pages).
+
 ### Build log (fill in per phase)
 
 | Phase | Image B | RAM B of 98,304 | Pool B of 344,064 | CPU % (owner's FM-1) | Notes |
@@ -2831,3 +2836,39 @@ Built (P7t):
 - **Tests**: `38_song` (entries, REST, the loop, step 1 at each entry, GLO + PLAY, the bar-line start, long SEQ and
   REC, kept over a reboot); `6_ring` and `18_drums` for the third SEQ page, every `expect page` past 8 moved on.
 
+## Appendix T.2: a sequence library and the song's sequences (2026-12-11)
+
+The owner: "currently the song mode works well, but i have to save the same sound to multiple presets". The design
+agreed: presets keep their sequence; each slot gets 16 more (a library); a song entry names a preset (or SAME: the
+sound kept) and a sequence. Then: "make it so that k3 SEQ can choose between any of the other presets sequences as
+well as the extra 16, when the current presets sequence is chosen that sequence column displays own instead of
+P1-P32 or S1-S16".
+
+Built (P7t2):
+
+- **A sequence** (`sq_rec_t`, 119 B): the recorded steps (`rec`, 64 B), the SEQ window (20 B) and its values by
+  `sq_ids` (FRACTAL 7: STEPS, RATE, RANGE, DENSITY, GATE, KEYS, SOURCE; DRUMS 35: STEPS, RATE, DENSITY and each
+  track's FUNCTION, ZOOM/HITS, X, ROTATE). `sq_from_pre`/`sq_from_slot` take one, `sq_to_slot` puts one over the
+  slot (the sound untouched).
+- **The library**: two new store objects, `OBJ_SEQ0` 34 (slots 1-2) and 35 (slots 3-4), at the free pairs 0x98000
+  and 0x9A000 (`sq_bank_t`: magic `FRQ1`, size, count, 2 x 16 records: 3,816 of 3,840 B). Read through `fz_io` when
+  needed (`sq_bank_read`); a missing or bad object reads as empty. A P place is read from its preset's bank
+  (`sq_read`). They join the backup (`APP_BACKUP_VERSION` 3, `APP_BACKUP_VERSION_MIN` 2: an older backup restores
+  an empty library). One free pair is left (0xDE000).
+- **The slot's current sequence** (`sq_cur[slot]`: OWN, P01..P32, S01..S16): a preset load sets OWN; RANDOMIZE and
+  the undos keep it (`pre_keep_seq`); saving the preset makes it OWN.
+- **SEQ SONG**: K1 ENTRY, K2 PRESET (END, REST, SAME, 01..32: `SONG_SAME` 34 keeps Appendix T's stored codes), K3
+  SEQ (P01..P32, S01..S16, `song_seq[slot][entry]` kept after the songs in the settings: `SET_SQ`, `SET_SIZE` 1,684
+  B; an older object reads OWN), K4 BARS. A sequence equal to the entry's own preset's is stored and shown as OWN
+  (`sq_canon`; SAME's own preset is the nearest entry above that names one, `song_own`). A long SEQ turns the song
+  on and off, a long SEL copies the entry, a long REC deletes it. `song_enter` loads the preset (not for SAME, nor
+  the one already loaded), then the sequence when it differs from `sq_cur`.
+- **SEQ LIBRARY** (`PG_SEQLIB`, page 10 of 42): K1 SEQUENCE picks a place and the page draws it (notes by pitch, the
+  window's steps, or the drums' 8 tracks; `IN USE` for the current one). A long SEQ loads it over the sound (again
+  within 3 s: undone, `fu.sl_at`); SAVE stores the slot's sequence in an S place (a P place: save the preset).
+- **Memory** (worked out from the sizes): RAM about +270 B (`song_seq` 128, the page's record 119, `sq_cur` 4, the
+  page's state), so about 3 KB left; no pool, no RAMTEXT; the settings object grows 128 B.
+- **Not yet**: SysEx and the web editor don't carry the library or the song's sequences.
+- **Tests**: `39_seqlib` (SAVE into S01, P places refused, a long SEQ load and its undo, SAME + S01 in a song, OWN
+  shown on P17, kept over a reboot, the drums' own places); `38_song` for the new knobs; `6_ring` and `18_drums`
+  for the fourth SEQ page; every `expect page` past 9 moved on.

@@ -88,7 +88,8 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > SAVE going back to HOME and GLO2's meters are newer still. Appendices P and Q's SysEx, web editor and librarian
 > and Program Change were tried on the FM-1 and work; Appendix R's named factory presets and Appendix S (GLO6 SCOPE,
 > the drum sequence's random draw, the LFOs' longer SYNC RATEs, the key in the header) are the newest and have not
-> been tried on hardware yet. Appendix T's songs (SEQ SONG) are newest of all and untried on hardware. The history is in
+> been tried on hardware yet. Appendix T's songs (SEQ SONG) were tried on the FM-1 and work; Appendix T.2's sequence library (SEQ LIBRARY, the
+> song's SEQ column) is the newest and untried on hardware. The history is in
 > [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from an earlier FRACTAL or FractalScope:** the first start of this one writes the new named factory set over every
@@ -162,7 +163,7 @@ where it is set. The encoders accelerate: turn slowly for the finest steps, spin
 | HOME | HOME1 MAIN: LEVEL, PAN, OCTAVE, GLIDE; HOME2 LEVELS and HOME3 TUNING (the four oscillators); each with an oscilloscope of the sound | keys held: LATCH on; none held: LATCH off, every note off, transport stopped |
 | SAVE | SAVE: name the preset and pick where it goes; SAVE there writes and goes back to HOME | quick save over the slot's own preset (then HOME) |
 | ARP | ARP (its window), ARP SETTINGS: RATE, GATE, STEPS, MODE; ARP STRUM: STRUM, STROKE, CHORD, RING | ARP on/off |
-| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM), SEQ SONG: ENTRY, PRESET, BARS, SONG | DRUMS' SEQ pages: a new drum sequence (again within 3 s: undo); SEQ SONG: the entry copied; elsewhere none (PLAY starts and stops the sequence) |
+| SEQ | SEQ (its window), SEQ SETTINGS: STEPS, RATE, RANGE, DENSITY (DRUMS: SEQUENCE and DRUM), SEQ SONG: ENTRY, PRESET, SEQ, BARS, SEQ LIBRARY: SEQUENCE | DRUMS' SEQ pages: a new drum sequence (again within 3 s: undo); SEQ SONG: the song on or off (a long SEL copies the entry); SEQ LIBRARY: the place's sequence loaded (again within 3 s: undo); elsewhere none (PLAY starts and stops the sequence) |
 | REC | a press arms recording (and opens REC: STEP, NOTE, GATE, KEYS), another disarms | every step a rest |
 | FX | FX1 FILTER, FX2 DELAY, FX3 CHORUS, FX4 DIST, FX5 COMP, FX6 REVERB | FX1–FX3: that effect on/off (elsewhere: those three) |
 | SEL | the oscillators' pages, OSC1 FUNCTION, OSC1 SETTINGS … OSC4 SETTINGS (DRUMS: its EDIT1–EDIT4) | on a SEL or EDIT page: RANDOMIZE (again within 3 s: undo); on an LFO, ARP or SEQ page: edit that window |
@@ -322,24 +323,46 @@ Every slot has these (DRUMS has its own sequencer and no ARP).
 
 ![The SEQ SONG page playing](docs/img/song_playing.png)
 
-Each slot, the drums too, has a **song**: a list of up to **32 entries**, each a **preset** of the slot (or **REST**)
-and a number of **bars** (1–64, of 4 beats). With **SONG ON** the slot's sequence plays the first entry's preset for
-its bars, then the next entry's preset, and so on, and after the last entry it starts again from the first. Each
-entry starts at its sequence's step 1. A REST keeps the preset loaded but lets the sequence step silently.
+Each slot, the drums too, has a **song**: a list of up to **32 entries**, each a **preset** of the slot (or **REST**,
+or **SAME**), a **sequence** and a number of **bars** (1–64, of 4 beats). With the song on, the slot plays the first
+entry's preset and sequence for its bars, then the next entry's, and so on, and after the last entry it starts again
+from the first. Each entry starts at its sequence's step 1. A REST keeps the preset loaded but lets the sequence step
+silently. **SAME** keeps the sound that is playing (no preset loaded, edits kept, no tables rebuilt) and changes only
+the sequence, so one sound can play several patterns without saving it into several presets.
 
 * The third SEQ page, **SEQ SONG**, lists the entries (the playing one marked `>`, with a bar showing how far through
-  its bars it is). **K1 ENTRY** picks one (one past the last is END), **K2 PRESET** sets it (END, REST, 01–32; on
-  END the first turn gives the slot's preset, so turning K2 there makes the song longer), **K3 BARS** its length
-  (fast turns go 4 at a time), **K4 SONG** turns the slot's song on or off.
-* A **long SEQ** on the page copies the entry in after itself; a **long REC** deletes it.
+  its bars it is). **K1 ENTRY** picks one (one past the last is END), **K2 PRESET** sets it (END, REST, SAME, 01–32;
+  on END the first turn gives the slot's preset, so turning K2 there makes the song longer), **K3 SEQ** its sequence,
+  **K4 BARS** its length (fast turns go 4 at a time).
+* **K3 SEQ** picks any of the slot's sequences: **P01–P32**, the sequence saved in that preset, or **S01–S16**, the
+  slot's sequence library (below). The column shows **OWN** when it is the entry's own preset's sequence (for SAME,
+  the preset of the nearest entry above that names one), so moving an entry to another preset takes OWN with it.
+* A **long SEQ** on the page turns the slot's song on or off; a **long SEL** copies the entry in after itself; a
+  **long REC** deletes it.
 * **PLAY** starts the edited slot's song from entry 1. If another slot is already playing, its step 1 waits for the
   clock's next bar line, so the song lines up. **GLO + PLAY** starts every slot's sequence, and every song that is
   on, from entry 1 together; a **long PLAY** does the same for the slots that were playing.
 * An entry that changes to a different preset loads it a step before its first bar, so **edits you haven't saved
-  are replaced** (an entry with the same preset as the one before keeps it, edits and all). Its oscillators'
-  tables are rebuilt as the bar starts, so a new preset's first notes may glide in from the old waveform.
-* A song with SONG OFF, or with no entries, leaves the sequence as it was. The songs are kept with the settings
-  (not in the presets), so saving a preset doesn't change them.
+  are replaced** (an entry with SAME, or the same preset as the one before, keeps them). Its oscillators' tables are
+  rebuilt as the bar starts, so a new preset's first notes may glide in from the old waveform.
+* A song that is off, or has no entries, leaves the sequence as it was. The songs are kept with the settings (not in
+  the presets), so saving a preset doesn't change them.
+
+### The sequence library (SEQ LIBRARY)
+
+![The SEQ LIBRARY page with a drum pattern](docs/img/seqlib_drums.png)
+
+A slot's **sequence** is its SEQ window and recorded steps with STEPS, RATE, RANGE, DENSITY, GATE, KEYS and SOURCE
+(DRUMS: STEPS, RATE, DENSITY and the eight tracks' steps, FUNCTION, ZOOM/HITS and X/ROTATE). The sound, the ARP and
+everything else stay with the preset.
+
+* The fourth SEQ page, **SEQ LIBRARY**: **K1 SEQUENCE** picks a place, P01–P32 (the presets' own sequences) or
+  S01–S16 (16 more for each slot), and the page draws its steps (`IN USE` when it is the slot's current one).
+* A **long SEQ** loads the place's sequence over the sound that is playing; another long SEQ within 3 s undoes it.
+* **SAVE** on this page stores the slot's sequence in an **S** place. A **P** place is its preset's: save the
+  preset (the SAVE page) to change it.
+* The library is kept in two store objects of its own and is part of fm1-base's backup (an older backup restores
+  an empty library). SysEx dumps and the web editor don't carry it yet.
 
 ### Effects, envelopes, matrix
 
@@ -530,18 +553,18 @@ wants to write their own tools.
 | Firmware file | `fractalscope.fwsc` (built at `app/build/fractalscope.fwsc`) |
 | Package identity (M-Flasher, the updater) | `FM-1_8300` for a development build; releases `FM-1_83XXYYZZ` (version XX.YY.ZZ). Set in `app/fm1.toml` (`id_prefix = "FM-1_83"`); a fork should choose its own |
 | USB device | manufacturer `fractalscope-fm1`, product `FRACTALSCOPE FM-1` (USB MIDI, and USB audio as fm1-base provides) |
-| Version | `APP_VERSION_STR` in `app/app.h` (0.1); backup format 2 (`APP_BACKUP_VERSION`) |
+| Version | `APP_VERSION_STR` in `app/app.h` (0.1); backup format 3 (`APP_BACKUP_VERSION`; format 2 still restores) |
 | MIDI in, default channels | slot 1: 1, slot 2: 2, slot 3: 3, DRUMS: 10; other channels: the edited slot (GLO4 MIDI changes them) |
 | MIDI out (USB) | each slot's notes on its GLO4 channel (or 1, 2, 3, 10 if that is OFF) |
 | Messages received | note on/off, pitch bend (±2 semitones), channel pressure, CC 120 and 123 (all notes off); with GLO5: the CCs above, Program Change, clock, Start, Stop, Continue, Song Position |
 | Messages sent (GLO5) | clock and Start/Stop (CLOCK SEND), the mapped CCs and Program Change (CC IN + OUT), all over USB |
 | Drum notes (General MIDI) | KICK 36, SNARE 38, CLAP 39, C-HAT 42, O-HAT 46, TOM 45, PERC 37, FRACTAL 76 |
 | Keys | 27 keys; the lowest is F3 (MIDI note 53) at OCTAVE 0 |
-| Presets | 32 per slot, in 8 store objects per slot of 4 presets (objects 2–33; object 0 the settings, 1 the platform's panel) |
+| Presets | 32 per slot, in 8 store objects per slot of 4 presets (objects 2–33; object 0 the settings, 1 the platform's panel, 34–35 the sequence library) |
 | Parameter IDs | every value's stable ID, range and default: [docs/PARAMS.md](docs/PARAMS.md) (the matrix's destinations and the backup use them) |
 
-The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, SEQ SONG, REC, FX1–FX6,
-OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, LFO3 SETTINGS, MATRIX, GLO1–GLO6 (41; DRUMS
+The pages in SELECT's order: HOME1, HOME2, HOME3, SAVE, ARP, ARP SETTINGS, ARP STRUM, SEQ, SEQ SETTINGS, SEQ SONG, SEQ LIBRARY, REC, FX1–FX6,
+OSC1 FUNCTION … OSC4 SETTINGS, ENV1–ENV3, LFO1, LFO1 SETTINGS, LFO2, LFO2 SETTINGS, LFO3, LFO3 SETTINGS, MATRIX, GLO1–GLO6 (42; DRUMS
 skips the ones it doesn't have).
 
 ## Troubleshooting

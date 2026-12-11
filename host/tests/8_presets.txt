@@ -110,7 +110,7 @@ expect random_ok 1
 # away from the SEL and EDIT pages, SEL has no long press: held, it is a short press at the release
 press GLO
 long SEL
-expect page 17
+expect page 18
 # quick save (long SAVE) over the slot's own preset
 long SAVE
 expect dirty 0

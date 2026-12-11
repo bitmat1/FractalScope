@@ -100,9 +100,13 @@ onto a fractal function is the oscillator's waveform. It is an app for
   LISSAJOUS, TIME, GAIN; kept in the settings; the tap in stereo; 40 pages), and the header's key only with KEY LOCK. **Appendix T (P7t)** (the owner: "it works fine"): a **song** per slot (SEQ
   SONG, page 9 of 41: up to 32 entries of a preset or REST and 1-64 bars, kept at the end of the settings: `song`,
   `sg`, `song_frame`; the render's `seq_t0`/`seq_at`/`seq_gen`, `EV_SEQ_AT`), and the settings read and written
-  through `fz_io` (2.6 KB of RAM back). The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
+  through `fz_io` (2.6 KB of RAM back). **Appendix T.2 (P7t2)**, waiting for the owner's report: a **sequence library** per slot (SEQ LIBRARY, page 10 of
+  42: P01-P32 the presets' own sequences, S01-S16 16 more in store objects 34-35, `sq_rec_t`, `sq_read`/`sq_write`;
+  a long SEQ loads one over the sound, SAVE stores into S places) and the song's **SEQ** column (K3: OWN, Pnn, Snn;
+  `song_seq` in the settings) with **SAME** entries (the sound kept); a long SEQ on SEQ SONG turns the song on, a
+  long SEL copies an entry. Backup format 3 (2 still restores). The LFO tables are int16 and single-buffered and `fz_raw` shares RAM
   with `fz_v4` to fit. The registry is full (326), with 8 bytes a bank spare. Memory: ~8.3 KB of pool (the build
-  wants 8 KB spare), ~1.1 KB of RAM and ~11 KB of RAMTEXT
+  wants 8 KB spare), ~3 KB of RAM (worked out from the sizes after Appendices T and T.2; the owner's build gives the real number) and ~11 KB of RAMTEXT
   left (plan section 10 and Appendix K.5). The README is the v2 manual; [`docs/DEVELOPING.md`](docs/DEVELOPING.md)
   explains building and the architecture, [`docs/PARAMS.md`](docs/PARAMS.md) lists every registry ID. Read [`docs/PLAN-V2.md`](docs/PLAN-V2.md) before changing anything. It has:
   - the owner's request (Appendix A)
@@ -182,7 +186,8 @@ base/tools/setup_toolchain.sh        # once: JieLi toolchain + AC79 SDK files in
    - each object has an A/B sector pair at its `APP_STORE_MAP` offset, in the data area 0x97000..0xDFFFF
    - **object numbers are stored in flash, so never renumber them**: `OBJ_SETTINGS = 0`, `OBJ_PANEL` is the
      platform's, objects 2..33 the preset banks, 8 per slot (`bank_obj`: 2..17 at 0xBC000..0xDBFFF, 18..29 at
-     0xA4000..0xBBFFF, 30..33 at 0x9C000..0xA3FFF)
+     0xA4000..0xBBFFF, 30..33 at 0x9C000..0xA3FFF), 34..35 the sequence library (`OBJ_SEQ0`, at 0x98000 and 0x9A000; 0xDE000 is the
+     last free pair)
    - an erase silences the sound for 8–17 ms unless `FM1B_ERASE_SLICED` is set
    - stored layouts carry a magic and a size, and must load older versions or ignore them safely
 7. **Screen:** 240×240 RGB565. The canvas API is `cv_*` from fm1-base. Fonts: `FONT_T/XS/S/B/M/L`. The layout is a top

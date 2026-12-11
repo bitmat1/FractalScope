@@ -9,7 +9,7 @@ frames 25
 expect preset 17
 press SEL
 press SEL
-expect page 18
+expect page 19
 enc SELECT -1
 enc K1 -3
 enc SELECT 1
@@ -23,7 +23,7 @@ frames 5
 shot sketch_edit2
 # EDIT1: the pen down to the bottom at column 1, then across four columns: a flat run at the bottom
 enc SELECT -1 slow
-expect page 17
+expect page 18
 enc K3 -8 slow
 expect sk_0 0
 enc K2 4 slow
@@ -62,7 +62,7 @@ reboot
 frames 12
 expect func 14
 press SEL
-expect page 17
+expect page 18
 expect sk_0 2
 expect sk_4 2
 # an LFO's FUNCTION skips STRING (Appendix J: CHAOS is the last, run as an attractor): TAKAGI back two is CHAOS,

@@ -18,7 +18,7 @@ expect lrate_old_127 173
 # LFO1 SETTINGS: RATE to its ends
 press LFO
 press LFO
-expect page 29
+expect page 30
 enc K1 -200 slow
 expect p11 0
 expect lfo_mhz_0 1
