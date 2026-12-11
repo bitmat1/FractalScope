@@ -624,7 +624,7 @@ wants to write their own tools.
 | What | Number |
 | --- | --- |
 | Firmware file | `fractalscope.fwsc` (built at `app/build/fractalscope.fwsc`) |
-| Package identity (M-Flasher, the updater) | `FM-1_8300` for a development build; releases `FM-1_83XXYYZZ` (version XX.YY.ZZ). Set in `app/fm1.toml` (`id_prefix = "FM-1_83"`); a fork should choose its own |
+| Package identity (M-Flasher, the updater) | `FM-1_83000` for a development build; releases `FM-1_830XXYYZZ` (version XX.YY.ZZ). Set in `app/fm1.toml` (`id_prefix = "FM-1_830"`); a fork should choose its own |
 | USB device | manufacturer `fractalscope-fm1`, product `FRACTALSCOPE FM-1` (USB MIDI, and USB audio as fm1-base provides) |
 | Version | `APP_VERSION_STR` in `app/app.h` (3.1); backup format 4 (`APP_BACKUP_VERSION`; v3 restores no older format; a v3.0 backup's presets convert) |
 | MIDI in, default channels | slot 1: 1, slot 2: 2, slot 3: 3, DRUMS: 10; other channels: the edited slot (GLO4 MIDI changes them) |

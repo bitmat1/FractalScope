@@ -1,7 +1,7 @@
 # FractalScope's build settings (fm1-base tools/build.py)
 name = "FRACTALSCOPE"          # the build's files: fractalscope.fwsc, fractalscope-X.Y.fwsc
 title = "FractalScope"         # the name people see (the site, firmware.json)
-id_prefix = "FM-1_83"          # package identity (each firmware its own): dev FM-1_8300, releases FM-1_83XXYYZZ
+id_prefix = "FM-1_830"         # package identity (each firmware its own): dev FM-1_83000, releases FM-1_830XXYYZZ
 usb_manufacturer = "fractalscope-fm1"
 usb_product = "FRACTALSCOPE FM-1"
 o2 = ["dsp/*.c"]               # the DSP (fractals, voices, scales) at -O2, apart from the unity build
