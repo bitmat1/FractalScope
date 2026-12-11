@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "fractalscope",
+  "name": "FractalScope",
+  "author": "bitmat1",
+  "license": "MPL-2.0",
+  "tagline": "four instruments made of fractals and chaos",
+  "description": "Fractal synthesis, four instruments at once, one per slot. Slots 1-3: three oscillators a voice, each a window onto a fractal (Weierstrass, Takagi, Cantor, Riemann, Mandelbrot, Julia, Burning Ship) you zoom and pan, a simple shape, a hand-drawn ETCHSKETCH wave, a plucked STRING or a CHAOS attractor in tune, mixed, ring- or phase-modulated or fed into each other. Slot 4: DRUMS, eight synthesized drums on a fractal and Euclidean sequencer. 32 presets a slot, a modulation matrix, filter, distortion, compressor, chorus, delay and reverb, and fractal LFOs, arpeggiator and sequencer in key.",
+  "tags": ["synth", "drum-machine", "sequencer", "generative"],
+  "install": "https://github.com/bitmat1/FractalScope#install",
+  "source": "https://github.com/bitmat1/FractalScope",
+  "screenshot": "docs/img/screen.png",
+  "hardware": {
+    "models": ["FM-1"],
+    "flash": ["856014", "B36014"],
+    "features": ["usb-audio-in", "usb-audio-out", "velocity", "pressure", "screen-reader", "backup"]
+  },
+  "credits": "Built on fm1-base and felucca-bsp."
+}
