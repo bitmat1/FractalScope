@@ -517,7 +517,8 @@ static void pre_init_eng(preset_t *p, int e)   /* INIT for engine e */
  * the 16 kits' patterns (twice), each with its sounds drawn, from a seed (each remake a new one). ENV + GLO, then
  * PLAY (Appendix N.5) draws slots 1-3 at random instead: the FRACTAL engine's draw, OSC1 a STRING in most of slot 2's
  * and a CHAOS in most of slot 3's, under the names they had */
-#define FAC_GEN 3                        /* banks_made: the factory set's generation (2: Appendix H's; 3: R's named) */
+#define FAC_GEN 4                        /* banks_made: the factory set's generation (2: Appendix H's; 3: R's named;
+                                          * 4: T.3's, each named sound with its own drawn sequence) */
 static uint32_t fac_seed = 0x2F6B1D35u;  /* the set's draws (a new one each power-on and remake; the harness: this) */
 
 /* DRUMS' factory kits (presets 1..16; 17..32 INIT). Each track: its steps ('.' off, 'x' a hit, 'X' an accent), or

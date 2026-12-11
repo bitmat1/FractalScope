@@ -105,7 +105,7 @@ onto a fractal function is the oscillator's waveform. It is an app for
   Appendix T.3: K1 SOURCE, K2 DEST, K3 UNTIL, K4 COPY (clockwise twice) copies a
   place's sequence into a range, P places included (`sl_copy`, `sq_to_pre`); SAVE stores into an S place; a long SEQ
   turns the song on; the page draws the slot's sequence like SEQ SETTINGS; SOURCE opens on OWN; SEQ SONG's header shows
-  TOTAL - n BARS; the named factory presets draw their own sequences, `pre_random_seq`) and the song's **SEQ** column (K3: OWN, Pnn, Snn;
+  TOTAL - n BARS; the named factory presets draw their own sequences, `pre_random_seq`; `FAC_GEN 4`: the update remakes every bank once) and the song's **SEQ** column (K3: OWN, Pnn, Snn;
   `song_seq` in the settings) with **SAME** entries (the sound kept); a long SEQ on SEQ SONG turns the song on, a
   long SEL copies an entry. Backup format 3 (2 still restores). **Appendix U (P7u)** (the owner: "the battery gauge looks fine"): a **battery gauge** under the
   header's slot dots on every page (`APP_BATTERY_RAW`, `draw_battery`, `bat_fill`: 501-621 counts, red under 531). The LFO tables are int16 and single-buffered and `fz_raw` shares RAM

@@ -2951,6 +2951,7 @@ the initial presets, so that they are not all the same on 1st boot".
 - **The factory presets' sequences**: `pre_random_seq` (presets.c) draws a preset's SEQ window, STEPS (4, 8, 16 or
   32), RATE, RANGE, DENSITY and GATE; SOURCE is the window, KEYS and SEQ on/off are kept. `fac_named` calls it
   before its recipe (a recipe's SEQ keys win), from `fac_seed` (each FM-1 and each remake its own; the harness:
-  fixed). `FAC_GEN` stays 3: banks already made keep their sequences (an update doesn't overwrite saved presets);
-  SAVE held at power-on remakes the set with the new sequences. The drums keep their kits' patterns.
+  fixed). The drums keep their kits' patterns. The owner chose "Remake on next update": **`FAC_GEN` 4**, so the
+  first start after this update remakes every bank once (saved presets too, as Appendix R's did); the songs, the
+  library's S places and the settings are kept. 5_foundations and 8_presets expect `banks_made` 4.
 - **Tests**: 39_seqlib (SOURCE opens on P17; P01 and P02's drawn steps), 38_song (`songtotal_0`).

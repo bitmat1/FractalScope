@@ -93,7 +93,8 @@ fly with the knobs, and its HOME pages show an oscilloscope of what you hear.
 > [docs/PLAN-V2.md](docs/PLAN-V2.md).
 >
 > **Upgrading from an earlier FRACTAL or FractalScope:** the first start of this one writes the new named factory set over every
-> preset of every slot, **your saved ones too** (the drums' kits get new drawn sounds as well). Before you install,
+> preset of every slot, **your saved ones too** (the drums' kits get new drawn sounds as well). This happens again
+> with this update, once, so each named sound gets its own sequence; songs and S01–S16 are kept. Before you install,
 > keep them: in the web librarian press **Get all from FM-1**, then **Save library .syx**. After the update, **Open
 > .syx** there and send back the ones you want (open one in the editor and **Store** it into a free place), or
 > **Send all** to have your old set back. fm1-base's `tools/fm1_backup.py` also works, but its file only restores
