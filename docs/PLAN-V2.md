@@ -1613,6 +1613,22 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 - [ ] **P7v Appendix V: DRUMS' SEQ DRUM page K1 FUNCTION, K2 ZOOM (out to 8 cycles), K3 X, K4 Y; the track by the
   black keys alone**: built 2026-12-11, host tests pass. Waiting for the owner's report. Test: 41_drumseq new;
   18_drums.
+- [ ] **P7w Appendix W: measuring the audio load**: the worst block (GLO3; the render's counts, the main loop's
+  stage, hot blocks by stage), SysEx PERF and the editor's Performance tab with a CSV log, fm1-base's debug stats:
+  built 2026-12-11; the owner's first log: average 83 %, peaks to 106 %, no note bursts. **W.2**: the render's
+  profile by part, the load by stage, gentler shedding, `audio_ahead`: built, waiting for the owner's report.
+  Test: 42_perf new.
+- [ ] **P7x Appendix X: v3, a clean break**: no older presets, settings or backups load; three oscillators; the FX
+  CHAIN; HOME4 MACROS; MUTE and SOLO; SEQ ALL SONGS; KEY LOCK's keys; `app.c` split into parts: built 2026-12-11 on
+  branch `v3`, host tests pass (45 sections). Waiting for the owner's report. Test: 43_v3 new; the old-store
+  sections of 7_long, 8_presets, 20_sketch, 30_mods, 33_lfo3, 29_rates and 37_scope_drums removed; page numbers
+  moved in every test. The owner: "everything works as expected and the audio load is reduced".
+- [ ] **P7y Appendix Y: v3.1, any effect in any place**: FILTER and REVERB in the FX CHAIN (FILTER in place 1 only),
+  FX1–FX4 the places' pages (an empty place passed over), a REVERB in each slot, v3.0 presets converted on load:
+  built 2026-12-11 on branch `v3`, host tests pass (the audio checks too, which this Mac had been skipping without
+  numpy). Waiting for the owner's report. Tests: 43_v3 (the chain, the place pages, `up1` the conversion), 28_reverb
+  and reverb_check.py rewritten for the slot's own reverb; 9_fx, 21_extras, 7_long, 3_pages, 6_ring fill the places
+  they visit; 21_extras now turns DIST and COMP on.
 
 
 ### Build log (fill in per phase)
@@ -1651,6 +1667,10 @@ slot (`slot_t`, `[NSLOTS]`), with `NSLOTS 1` until phase 7. That keeps phase 7 a
 | P7q (App. Q) | 287,164 | 95,144 | 335,716 | not measured | The bulk one frame a screen frame, PROGRAM 128/SLOT, GLO + PLAY, TRANSPORT/NOTE/RANDOMIZE (`frx_qn`, `frx_qs`: 256 B). Pool left: 8,348 B; RAM left: 3,160 B. |
 | P7r (App. R) | 308,508 | 95,144 | 335,716 | not measured | The 96 recipes and their reader in flash (`factory.c`: about 21 KB of image); RAM, pool and RAMTEXT (21,464 B) unchanged. |
 | P7s (App. S) | 312,824 | 97,224 | 335,716 | not measured | The scope's tap in stereo (`scope_l`, `scope_r`: +2,048 B; the drawing's copy 8-bit, the same 2,048 B), GLO6 (settings +4 B), the drum draw, `SYN_LDIV`. RAM left: 1,080 B; pool and RAMTEXT (21,464 B) unchanged. |
+| P7w (App. W) | 331,808 | 95,564 | 335,716 | not measured | The worst-block readout (`syn_blk`, `worst_t`, `ml_at`), SysEx PERF, `debug_stats = true`. RAM left: 2,740 B; pool and RAMTEXT (21,468 B) unchanged. |
+| P7w2 (App. W.2) | 332,660 | 97,940 | 335,716 | not measured | The profile by part (`syn_prof`, `prof_t`), PERF version 2, gentler shedding, `audio_ahead` (2 KB of RAM). **RAM left: 364 B**: the next change must free RAM first (plan: the string lines, 16 KB). Pool and RAMTEXT (21,468 B) unchanged. |
+| P7x (App. X, v3) | 330,360 | 92,724 | 308,168 | not measured | Three oscillators (the string lines 16 → 12 KB, OSC4's tables and caches out of the pool), the FX CHAIN, MACROS, MUTE/SOLO, ALL SONGS, KEY LOCK's keys; every old-format conversion gone. **RAM left 5,580 B** (was 364), pool left 35,896 B (was 8,348), RAMTEXT 22,004 B (+536: the chain's `delay_pass` inline in `slot_out`). |
+| P7y (App. Y, v3.1) | 332,592 | 93,060 | 315,716 | not measured | FILTER and REVERB in the FX CHAIN, FX1–FX4 the places' pages, a reverb per slot (4 × 1,900 int16 lines: pool +7.6 KB over the shared one), v3.0 presets converted. RAM left 5,244 B, pool left 28,348 B, RAMTEXT 23,336 B (+1,332: `rev_pass` inline in `slot_out`). |
 
 ---
 
@@ -2984,3 +3004,158 @@ Built (P7v):
   hits, -32 every step; MANDEL from 0; back to RECORD, Y gone); 18_drums picks TOM with its black key, K1 FUNCTION,
   K2 HITS. web/editor/fractal_data.js, the bundle and docs/PARAMS.md made again; docs/img/drums_seq_drum.png taken
   again.
+
+## Appendix W: measuring the audio load (2026-12-11)
+
+The owner: XRUNS still happen now and then, and with all four slots on preset 1 playing their sequences the load goes
+past 100 %. A review (not in this file: the plan file of that session) listed likely causes: the flash cache's misses
+(only six render functions run from RAM; the main loop's work pushes the rest out of the cache), note-on bursts
+(`str_pluck` and `str_tune` in the interrupt), `str_tune` every chunk, the per-sample oscillator path (PM, FEED,
+WARP, NOISE, the top mip levels), and table fades. The owner asked to measure first.
+
+Built (P7w):
+
+- **The render's counts** (`syn_blk_t syn_blk`, synth.h): zeroed as `synth_render` starts; note-ons and drum hits,
+  voices at the end, and chunks of table oscillators (`tab_chunk`), fading ones, slow ones (the per-sample path),
+  STRING, CHAOS, drum tracks, `slot_out` and the reverb. A few increments a chunk.
+- **The main loop's stage** (`ml_at`, app.c): set by `frame_run` (the old `app_frame`) as it goes: SAVER (intro,
+  screensaver), INPUT, MATRIX (`mod_frame`), TABLES (`jobs_run`), SYSEX (`frx_frame`, PERF), STORE (settings saved,
+  a preset read), DRAW, OTHER; IDLE outside the app's frame (the platform's work: USB, display transfers, SysEx in).
+- **The worst block** (`worst_t`): `app_render` notes each block's load with the counts, the stage and the page into
+  three records: 1 s (`worst_sec`, PERF), 10 s (`worst_cur`/`worst_last`, GLO3) and since the start (`worst_ever`,
+  the debug stats). Hot blocks (over 80 %) are counted by stage.
+- **GLO3**: XRUNS and SHED top right; under the meter three FONT_T lines: WORST n% IN stage ON page (EVER n%);
+  VOICES, NOTES, SLOTS, DRUMS, REVERB; TABLE, FADE, SLOW, STRING, CHAOS (oscillators: chunks / 8); OVER 80%: the
+  three stages with the most hot blocks. The SLOT COLOURS label went (the footer names the knobs).
+- **SysEx PERF** (protocol 1, no change to the others): the computer sends PERF_GET `14 mode` (0 stop, 1 one report,
+  2 one a second; 2 and 0 are acknowledged); the FM-1 sends PERF `24`: version 1, ML_N, uptime (s, 3 bytes),
+  average and peak (%), XRUNS, SHED (14 bits each, saturating), then two records (the last second's worst, the worst
+  since the start): load (%, 14 bits), stage, page, voices, note-ons, then 14-bit chunk counts of TABLE, FADE, SLOW,
+  STRING, CHAOS, drums, slots and reverb, then ML_N hot counts. Sent from the main loop once a second while asked
+  (never during a bulk; stopped when the USB session changes or a send fails).
+- **The web editor**: a **Performance** tab (start, stop, clear, a graph of average, peak and worst, the last 200
+  lines, **Save log .csv**, one line a second); the editor asks again if reports stop for 3 s. `fractal_data.js` has
+  the pages' titles (`pages`), from the harness.
+- **fm1-base's debug stats** (`debug_stats = true`, `plat_stats_enable(1)` in `app_init`): the longest render, the
+  longest interrupts-off and main-loop pass, in flash every 5 minutes, waiting for a quiet moment (`app_stats_quiet`:
+  no sequence, ARP or voice); the app's 7 bytes `worst% stage voices slow fade hot` (since the start). Read with
+  `base/tools/fm1_remote.py stats`.
+- **Memory**: about 330 B of RAM (four `worst_t` records, the debug stats' queue ~300 B in .noinit), a little code.
+- **Tests**: `42_perf` new (all four slots playing; the counts; GLO3; PERF once, each second, off). 21_extras'
+  glo3_speaker taken again; docs/img/glo3_load.png new (README), glo3_colours.png gone (no test made it).
+
+**The owner's first log** (all four slots on preset 1, all sequences playing, GLO3 open): average 82-86 %, peak
+99-106 % every second, about 2 XRUNS and 16 SHEDs a second. The worst blocks held no note-ons, no STRING or CHAOS:
+8 voices, about 14-18 TABLE, 0-5 FADE and 2 SLOW oscillators, 5 drum tracks, 4 slots' effects, the reverb. About 140
+of the 172 blocks a second were over 80 %, so OVER 80% by stage only showed where the main loop spends its time
+(DRAW about half, TABLES a fifth). The load is steady, not spikes.
+
+**W.2 (P7w2)**, waiting for the owner's report:
+
+- **The profile**: `syn_prof[SYN_PR_N]`, plat_ticks24's ticks of each part of `synth_render` (START: events, shed,
+  `slot_block`; CONTROL: `slot_chunk`, the clock; VOICES; DRUMS; FX1-FX4: each slot's `slot_out` and its fades;
+  REVERB; OUTPUT), about 64 timer reads a block; app_render adds APP (the rest: MIDI in, the scope's tap). Each
+  second: every part's average and most (`prof_last`), and every main-loop stage's blocks and average load.
+- **GLO3**: line 4 BY STAGE (the three stages with the most blocks, their average load), line 5 TIME (VOICES, DRUMS,
+  FX, REV, CTRL, REST); the colours 8 px lower.
+- **PERF version 2**: after version 1's body, PR_N, each part's average and most (0.1 %), then each stage's blocks
+  and average load (0.1 %). The editor shows them and adds them to the CSV (`t_PART_avg/max`, `st_STAGE_blocks/avg`).
+- **Shedding**: `app_overload` sheds only when the smoothed load is over 95 % or 8 blocks in a row were over 90 %,
+  at most once each 8 blocks (it shed on every block over 90 % before: 16 a second in the owner's log).
+- **`audio_ahead = true`**: a block rendered a block ahead, so a late one plays whole while the next catches up
+  (5.8 ms more latency, 2 KB of RAM). The CPU clock stays at 360 MHz (the owner).
+- **Tests**: 42_perf checks the profile (`prof_parts`, `stage_blocks`).
+
+## Appendix X: v3, a clean break (2026-12-11)
+
+The owner's request: *an FX page like the matrix, a list the audio passes through in order, only the listed effects
+active (K1 the place, K2 the effect, K3 dry/wet, K4 on/off), the effect pages dimmed when not included; three
+oscillators instead of four; no old formats or presets kept ("nobody else has used this yet"), with a clear note that
+earlier versions won't work; split the code if it helps; macro knobs MOD1–MOD4 in the matrix; mute and solo on the slot
+levels (fast clockwise solos, fast anticlockwise mutes, slower turns the level), also on HOME2 K4; scale LEDs under KEY
+LOCK, out-of-key notes muted; a view of all four slots' songs.* Built on branch `v3` (from `debug/audio-load`, so the
+load meter stays to measure the difference).
+
+**X.1 The clean break.** `PRE_MAGIC` "FRP3" version 1, `BANK_MAGIC` "FRB5", `SET_MAGIC` "FRC3", backup format 4
+(`APP_BACKUP_VERSION_MIN` 4), `FAC_GEN` 1, `APP_VERSION_STR` "3.0". Everything that read an older layout is gone
+(`pre_v5`..`pre_v11`, `pre_from_frb3`, `pre_from_v4`, the v1 settings, `w5_get`/`w5_put`, `lrate_from_old`, the web
+editor's `upgrade`). A store from v2 is ignored: the first start makes a new factory set and settings. Registry IDs
+were **renamed in place, never renumbered** (`P_FENV` is `P_E3A`, `P_W4_0` is `P_WL3_0`, ...): 322–324 are spare.
+LFO3's window now lives in the preset's `view[]` (`PRE_NVIEW` 8) like the others.
+
+**X.2 Three oscillators.** `NOSC` = `SYN_OSC` = 3; OSC4's IDs became MOD1–MOD4 (`P_MOD1`, 304) and LFO3's window
+(`P_WL3_0`, 289); EDIT7/EDIT8 are gone; the nine factory recipes that used OSC4 were rewritten for three; the random
+draw gives 1–3 oscillators. The string lines (`fz_str`) are 12 KB instead of 16. CC 102–113 are OSC1–3's windows.
+
+**X.3 FX CHAIN** (`PG_FXCH`, the FX button's first page). `P_FX1`..`P_FX4` (312–315) hold an effect each (`FX_NONE`,
+`FX_DIST`, `FX_COMP`, `FX_CHORUS`, `FX_DELAY`; one place at most each); `P_XON` (316) and `P_KON` (321) are DIST's
+and COMP's ON beside the old `P_CHO_ON` and `P_DLY_ON`. `slot_apply` builds `fx_order[4]`: an effect is there only if
+it is listed and ON. `slot_out` runs the filter and DRIVE, then the four places in order, then LEVEL/PAN and the
+reverb send; a delay taken out keeps running unheard for two line lengths so its tail dies away. The FX2–FX5 pages
+say `OFF: NOT IN THE FX CHAIN` and grey their values (`fx_page_idle`); a long FX on FX CHAIN, FX4 or FX5 turns that
+effect on or off. Factory, random and screensaver sounds set DIST/COMP ON when their AMOUNT is above 0 (`pre_fx_on`).
+CPU: the effects already skipped their work when off, so the chain saves CPU only by having fewer effects on; what
+it adds is the order and a clear view of what runs.
+
+**X.4 MACROS** (`PG_MACRO`, HOME4): MOD1–MOD4 0–100 %, preset values, matrix sources `MS_MOD1`..`MS_MOD4` (in the
+places the old LFO4 and ENV4 sources had, and two new), in SOURCE's order after WHEEL; CC 114–117.
+
+**X.5 MUTE and SOLO.** `mute_mask`, `solo_mask` (slots.c; not stored). `lev_turn` on GLO2's four LEVELs and HOME2's
+K4 (`C_MVOL`, the edited slot's): a movement starts after 150 ms still; four detents one way, each < 30 ms after the
+last (the movement's first counts), SOLO (clockwise) or MUTE (anticlockwise), toggling, the level put back to the
+movement's start; the knob then rests 300 ms. A muted slot, or any slot not soloed while one is, gets level 0 in
+`slot_apply`. GLO2's meters show M and S; the footer says MUTED, SOLO or (SOLO).
+
+**X.6 SEQ ALL SONGS** (`PG_SONGS`): four columns, each entry's preset and bars, the playing entry marked; K1
+(`C_SGTOP`) scrolls.
+
+**X.7 KEY LOCK's keys.** With KEY LOCK on, keys whose note is in the key glow (`plat_lights`' dim keys) and the others
+play nothing (`KEY_MUTED`); MIDI in and SysEx notes are still moved into the key.
+
+**X.8 The split.** `app.c` includes its parts in order (CLAUDE.md's Layout); the concatenated parts were checked
+byte-for-byte against the old `app.c` before any v3 change. The split changes no code generation.
+
+**X.9 Pages**: 43 (HOME4 MACROS, SEQ ALL SONGS and FX CHAIN added; EDIT7 and EDIT8 gone).
+
+**To try on the FM-1**: the first start makes new presets (expected); CPU and XRUNS with all four slots against
+W.2's log; FX CHAIN order (DELAY before DIST against after); MUTE/SOLO flicks on HOME2 and GLO2 (is four quick
+detents right?); a MOD1 row moved from HOME4; KEY LOCK's lit keys; SEQ ALL SONGS with songs playing.
+
+## Appendix Y: v3.1, any effect in any place (2026-12-11)
+
+The owner's request: *the FX chain able to choose any effect in any of the 4 places; the following 4 pages only the
+effects selected into the chain, labelled FX1 to FX4; an effect already in the chain cannot be added again except for
+the filter.* Asked about the filter: *only one filter, kept as per note filter*. About the reverb: *a simpler shorter
+reverb, one per slot if there is space, else one reverb that can be put on any one slot only*.
+
+**Y.1 The effects.** `FX_FILTER` and `FX_REVERB` were added at the end of the `FX_*` enum (presets store the places'
+effects by number). K2's order is `--`, FILTER, DIST, COMP, CHORUS, DELAY, REVERB (`FX_ORD`). FILTER is the voices'
+own filter (per note), so it is offered in place 1 only and always runs first; it is in the chain and ON
+(`P_FLT_ON`) or the voices are unfiltered. Its DRY/WET shows `--`. Each other effect can be in one place at most.
+
+**Y.2 The pages.** FX CHAIN, then FX1–FX4 (`PG_FX1`..`PG_FX4`): each place's page is the page of its effect (`FXPG`,
+through `pgp`), titled by the place; an empty place's page is passed over by FX and SELECT (`pg_ok`). FX5 and FX6
+are gone: 41 pages. A long FX on a place page turns its effect on or off; elsewhere (not FX CHAIN) every effect in the
+chain goes on or off together. The registry's page names are the effects' (FILTER, DELAY, CHORUS, DIST, COMP,
+REVERB), so the matrix's destination groups say what they are.
+
+**Y.3 REVERB per slot.** The shared send reverb (`syn_rev`, `rv_in`, `rev_run`) is gone. Each slot has its own in its
+chain (`rev_pass`, inline in `slot_out`): the same Freeverb network at 22.05 kHz with half the line lengths (combs
+401, 389, 373, 353; allpasses 139 + 83 and 109 + 53; 1,900 16-bit floats a slot, `SYN_RV_SLOT`), 15.2 KB of pool for
+the four (the shared one was 7.6 KB). It takes the slot's (L + R) / 2 and mixes its stereo out by MIX:
+dry × (1 − MIX / 2) + wet × MIX. SIZE (T60) and TONE are the preset's now (they were global), MIX is `P_RVSEND`
+(was SEND: the matrix and CC 91 move it), ON is `P_RVON` (322, the first spare ID). Out of the chain, or off, its tail
+dies away unheard until it is quiet (`rv_quiet`), and a slot with nothing playing runs no reverb. Put in with MIX at
+0, MIX comes in at 25 %. The screensaver's sounds get MIX 40–70 % and SIZE 4.5 s; random draws vary SIZE and TONE.
+
+**Y.4 v3.0 presets.** `PRE_VERSION` 2; `pre_upgrade` converts a version-1 preset when a bank loads and when a SysEx
+preset comes in: FILTER first if it was on, then the effects that were on, REVERB if its SEND was above 0, then those
+that were off, while there is room; SIZE and TONE get their defaults. The factory set is not remade (`FAC_GEN` stays),
+so the owner's saved v3.0 presets keep their sound. The web editor reads version 2 only. Drawn sounds build their chain
+from the effects they use (`pre_fx_on`: FILTER, DIST, COMP, CHORUS, DELAY, REVERB; past four, COMP then CHORUS then
+DIST left out). `APP_VERSION_STR` "3.1".
+
+**To try on the FM-1**: K2 on each place (FILTER only in place 1; effects in other places passed over); FX and SELECT
+passing an empty place; a REVERB on two slots at once, SIZE and TONE by ear; a v3.0 preset that had the delay and
+a reverb send (they should come back in its chain); CPU with four reverbs on against v3.0's log.
+

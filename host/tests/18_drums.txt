@@ -116,7 +116,7 @@ frames 82
 recstop 0.00002
 # EDIT1 KIT and EDIT2 MIX: TRACK picks the drum the knobs edit (EDIT3 and EDIT4 too)
 press SEL
-expect page 18
+expect page 19
 expect dtrack 3
 enc K1 -3
 expect dtrack 0
@@ -127,7 +127,7 @@ frames 3
 shot drums_kit
 key 1 up
 press SEL
-expect page 19
+expect page 20
 enc K3 -10 slow
 expect p186 -10
 frames 3
@@ -135,7 +135,7 @@ shot drums_mix
 enc K3 10 slow
 # EDIT3 SHAPE and EDIT4 COLOR (Appendix F), on the kick: recordings for host/drum_check.py
 press SEL
-expect page 20
+expect page 21
 expect dtrack 0
 frames 3
 shot drums_shape
@@ -170,7 +170,7 @@ recstop 0.00002
 enc K3 40 slow
 expect p241 0
 press SEL
-expect page 21
+expect page 22
 frames 3
 shot drums_color
 enc K2 50 slow
@@ -216,7 +216,7 @@ recstop 0.00002
 enc K4 100 slow
 expect p273 100
 press SEL
-expect page 18
+expect page 19
 enc K2 3 slow
 expect p154 0
 # PLAY: the kit's pattern; the kick on 4 steps of 16, a bar in 2 s at 120 (dhits counts since boot: 11 pad hits before)
@@ -227,7 +227,7 @@ atleast dhits_0 17
 atmost dhits_0 22
 expect lit_PLAYG 1
 press SEQ
-expect page 7
+expect page 8
 frames 3
 shot drums_seq_play
 press PLAY
@@ -236,7 +236,7 @@ expect seq 0
 # steps (Appendix K): the white keys are the edited drum's steps 1-16, each press on (a hit) or off; on REC, VALUE
 # makes the cursor's step (the last key's) an accent
 press REC
-expect page 11
+expect page 13
 expect armed 1
 enc K1 6
 expect dtrack 6
@@ -274,11 +274,11 @@ press REC
 expect armed 0
 # SEQ SEQUENCE: STEPS 8 (Appendix K: STEPS, RATE, DENSITY, SWING); SEQ DRUM: TOM EUCLID at 3/8: steps 1, 4, 7
 press SEQ
-expect page 7
+expect page 8
 enc K1 -8 slow
 expect p21 8
 press SEQ
-expect page 8
+expect page 9
 key 13 down 100
 frames 2
 key 13 up
@@ -301,11 +301,12 @@ expect dfunc_5 2
 frames 3
 shot drums_seq_frac
 press SEQ
-expect page 9
-press SEQ
 expect page 10
 press SEQ
-expect page 7
+press SEQ
+expect page 12
+press SEQ
+expect page 8
 enc K3 -100
 expect dcount_5 0
 enc K3 100

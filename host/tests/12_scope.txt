@@ -46,4 +46,5 @@ shot home3_tuning
 key 4 up
 frames 30
 press HOME
+press HOME
 expect page 0

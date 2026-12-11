@@ -1,6 +1,6 @@
 # Appendix N (docs/PLAN-V2.md N.3, option A): ENV3 (in v1's retired IDs 6, 12, 13, 16) and LFO3 (N.6: ENV4 and LFO4
 # gone; Appendix O: LFO3 a window as LFO1 and LFO2, in their IDs), 16 matrix rows on one page that scrolls, presets of
-# 956 bytes (FRB4) and FRB3 banks converted.
+# 956 bytes (v3: FRB5; no older banks convert).
 enc PRESET -16
 frames 25
 frames 5
@@ -10,22 +10,22 @@ expect p6 24
 expect p12 85
 expect p13 60
 expect p16 82
-expect vfunc_8 8
+expect vfunc_7 8
 expect p317 121
 expect ex_on_0 0
 # ENV: three pages now
 press ENV
+expect page 25
+press ENV
 expect page 26
 press ENV
 expect page 27
-press ENV
-expect page 28
 enc K1 10 slow
 expect p6 34
 frames 4
 shot env3_page
 press ENV
-expect page 26
+expect page 25
 # LFO: six pages (Appendix O: LFO3 and LFO3 SETTINGS); LFO3 SQUARE (K1: FUNCTION, as the oscillators') at 0.98 Hz,
 # restarted by each note
 press LFO
@@ -33,22 +33,22 @@ press LFO
 press LFO
 press LFO
 press LFO
-expect page 33
+expect page 32
 enc K1 3 slow
-expect vfunc_8 11
+expect vfunc_7 11
 frames 4
 shot lfo3_page
 press LFO
-expect page 34
+expect page 33
 enc K1 -1 slow
 expect p317 120
 enc K3 1 slow
 expect p320 1
 press LFO
-expect page 29
+expect page 28
 # the matrix: 16 rows, 8 shown; row 12 LFO3 -> PITCH, row 13 ENV3 -> CUTOFF
 press EDIT
-expect page 35
+expect page 34
 expect mtop 0
 enc K1 11 slow
 expect mrow 11
@@ -97,41 +97,10 @@ expect store_6 3832
 reboot
 frames 5
 expect p6 34
-expect vfunc_8 11
+expect vfunc_7 11
 expect p320 1
 expect rsrc_11 13
 expect rdst_11 49
 expect rdep_11 10
 expect rsrc_12 15
 expect ex_on_0 1
-# an FRB3 bank (slot 1's first): converted as it loads. Version 8: LFO1's RATE moved to the new scale, v1's ID 6
-# back to ENV3's default, SEND kept, its rows 1 and 8 kept, rows 9-16 empty. Version 9: RATE kept. 3 and 4: INIT
-v3store
-reboot
-frames 12
-expect slot 0
-expect preset 17
-enc PRESET -16
-frames 25
-expect preset 1
-expect name_0 79
-expect p11 121
-expect p6 24
-expect p12 85
-expect p230 25
-expect vfunc_8 8
-expect rsrc_0 3
-expect rdst_0 4
-expect rdep_0 40
-expect rsrc_7 2
-expect rdep_7 -20
-expect rsrc_8 0
-expect rsrc_15 0
-enc PRESET 1
-frames 25
-expect preset 2
-expect p11 150
-enc PRESET 1
-frames 25
-expect preset 3
-expect name_0 73

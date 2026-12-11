@@ -2,7 +2,7 @@
 # named sounds, the drums drawn; the harness keeps preset 17 INIT); PRESET browses and loads after 300 ms; the
 # unsaved warning; the SAVE page names and writes a preset; RANDOMIZE (long SEL) and its UNDO.
 frames 10
-expect banks_made 4
+expect banks_made 1
 expect preset 1
 expect name_fac1 1
 expect dirty 0
@@ -50,7 +50,7 @@ expect pending 0
 expect preset 3
 # SAVE: the slot's preset and name; K1 SLOT, K2 CURSOR, K3 LETTER, K4 SPACE/DEL; SAVE writes
 press SAVE
-expect page 3
+expect page 4
 expect sv_slot 3
 enc K1 21
 expect sv_slot 24
@@ -110,7 +110,7 @@ expect random_ok 1
 # away from the SEL and EDIT pages, SEL has no long press: held, it is a short press at the release
 press GLO
 long SEL
-expect page 18
+expect page 19
 # quick save (long SAVE) over the slot's own preset
 long SAVE
 expect dirty 0
@@ -124,23 +124,3 @@ frames 25
 expect preset 17
 expect rows 0
 expect name_init 1
-# v1's sound: into slot 1, dirty, on preset 17; saving it ends the migration. (v1's settings are from before the
-# banks: the factory set is made anew, as Appendix H's first run does, so preset 24 is a factory one again)
-v1store
-reboot
-frames 5
-expect migrated 1
-expect name_v1 1
-expect preset 17
-expect dirty 1
-atleast pname_24 65
-press SAVE
-press SAVE
-expect migrated 0
-expect dirty 0
-reboot
-frames 5
-expect migrated 0
-expect name_v1 1
-expect preset 17
-expect dirty 0

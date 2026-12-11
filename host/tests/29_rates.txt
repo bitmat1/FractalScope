@@ -1,5 +1,5 @@
 # Appendix N (docs/PLAN-V2.md): the LFOs' RATE from 0.001 Hz (a 1000 s period) to 100 Hz, older presets' rates moved
-# to the new scale, and the DRUMS' white keys showing steps 17-32 with the top F# (C# or D# for 1-16 again).
+# to the new scale (v3: no older presets), and the DRUMS' white keys showing steps 17-32 with the top F# (C# or D# for 1-16 again).
 enc PRESET -16
 frames 25
 frames 5
@@ -11,14 +11,10 @@ atleast lfo_mhz_0 1030
 atmost lfo_mhz_0 1060
 atleast lfo_mhz_1 525
 atmost lfo_mhz_1 545
-# the old scale's ends and middle on the new one: 0.05 Hz, 1.04 Hz, 20.8 Hz
-expect lrate_old_0 68
-expect lrate_old_64 121
-expect lrate_old_127 173
 # LFO1 SETTINGS: RATE to its ends
 press LFO
 press LFO
-expect page 30
+expect page 29
 enc K1 -200 slow
 expect p11 0
 expect lfo_mhz_0 1
@@ -36,7 +32,7 @@ enc ALGO 3
 frames 25
 expect engine 3
 press SEQ
-expect page 7
+expect page 8
 enc K1 16 slow
 expect p21 32
 expect dpage 0

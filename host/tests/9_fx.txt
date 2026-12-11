@@ -8,9 +8,18 @@ frames 5
 press ENV
 enc K1 -60
 enc K3 60
+# (v3.1) FX CHAIN: FILTER in place 1 (INIT's), DELAY in place 2, CHORUS in place 3: FX1, FX2, FX3
+press FX
+expect page 14
+enc K1 1
+enc K2 4
+expect p313 4
+enc K1 1
+enc K2 3
+expect p314 3
 # FX1: the reference, the filter bypassed (A3: 220 Hz)
 press FX
-expect page 12
+expect page 15
 long FX
 expect p37 0
 rec fx_bypass
@@ -57,7 +66,7 @@ enc K4 -5
 expect ftype 0
 # FX2: the delay on; TIME 226 ms; SYNC on: 1/8 at 120 BPM = 250 ms; 1/2 (1 s) halved to fit = 500 ms
 press FX
-expect page 13
+expect page 16
 long FX
 expect p38 1
 expect dly_ms 226
@@ -76,6 +85,8 @@ expect p29 60
 expect dly_ms 500
 press FX
 press FX
+press FX
+expect page 16
 enc K1 3
 expect dly_ms 500
 # the delay heard: a note, then its repeats
@@ -87,7 +98,7 @@ frames 90
 recstop 0.005
 # FX3: the chorus on: left and right differ
 press FX
-expect page 14
+expect page 17
 long FX
 expect p39 1
 frames 5

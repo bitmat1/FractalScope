@@ -22,7 +22,7 @@ extern const uint8_t SYN_ENGINE[NSLOTS];  /* slot -> ENG_* */
 extern const char *const SYN_ENGINE_NAME[ENG_N];
 int syn_engine_live(int engine);          /* its voices are built (all four since phase 7d) */
 #define SYN_VOICES 8
-#define SYN_OSC 4                      /* each voice's oscillators (Appendix G) */
+#define SYN_OSC 3                      /* each voice's oscillators (Appendix G: 4; v3: 3) */
 /* An oscillator's table (Appendix G: 512 points for every oscillator, int16 for the pool): its mip levels, then the
  * fundamental's cos and sin parts, then its phase tag (Q16 turns, see syn_set_osc). Values x SYN_TQ (+-4 fits) */
 typedef int16_t syn_tab_t;
@@ -62,6 +62,9 @@ enum { RS_GEN, RS_REST, RS_TIE, RS_NOTE0 };   /* a recorded step (rec_note): the
 enum { KEYS_TRANSPOSE, KEYS_PLAY, KEYS_NMODE };
 enum { FT_LOW, FT_HIGH, FT_BAND, FT_NOTCH, FT_PEAK, FT_LOW24, FT_N };
 enum { CHO_CHORUS, CHO_FLANGER };
+/* (v3) FX CHAIN's effects (params.h P_FX1 ..; stored by number, so new ones go at the end). FILTER is the voices' own
+ * (per note) and runs first; REVERB (v3.1) is the slot's own */
+enum { FX_NONE, FX_DIST, FX_COMP, FX_CHORUS, FX_DELAY, FX_FILTER, FX_REVERB, FX_N };
 enum { XT_FUZZ, XT_FOLD, XT_CRUSH, XT_N };   /* DIST's TYPE (Appendix H) */
 /* the speaker's output (GLO3 SPEAKER, Appendix H): both channels as they are, their mix on both, or the mix on L and
  * its inverse on R (a speaker wired across L and R hears L - R) */
@@ -92,8 +95,8 @@ extern const char *const SYN_CSYS_NAME[4];        /* (phase 7c's CHAOS SYSTEM: o
 /* the matrix's sources (docs/PLAN-V2.md section 7.2; the same numbers as presets.h MS_*) */
 enum { SM_OFF, SM_ENV1, SM_ENV2, SM_LFO1, SM_LFO2, SM_ARP, SM_SEQ1, SM_SEQ2, SM_VEL, SM_KEY, SM_PRESS, SM_RAND,
        SM_WHEEL,                         /* (Appendix M: the mod wheel) */
-       SM_LFO3, SM_LFO4, SM_ENV3, SM_ENV4,   /* (Appendix N: LFO3 and LFO4 basic shapes, ENV3 and ENV4 per voice;
-                                                N.6: LFO4 and ENV4 gone, their numbers always 0) */
+       SM_LFO3, SM_MOD1, SM_ENV3, SM_MOD2,   /* (Appendix N; v3: the macros MOD1 and MOD2 where LFO4 and ENV4 were) */
+       SM_MOD3, SM_MOD4,                 /* (v3) HOME4 MACROS' knobs, 0..1 (syn_par_t macro) */
        SYN_NSRC };
 /* the destinations the render works out (the main loop does the rest: lists, steps, the windows). V: each voice,
  * every chunk; S: each slot, every chunk (a per-voice source: the slot's newest voice) */
@@ -170,6 +173,7 @@ typedef struct {                       /* one slot's sound: written by the main 
     float cho_rate, cho_depth, cho_mix;   /* Hz, 0..1, 0..1 */
     /* LFO1 .. LFO3 (Appendix O: LFO3 a window too) */
     float lfo_hz[SYN_NLFO], lfo_phase[SYN_NLFO];   /* free rate; the start phase (turns) */
+    float macro[4];                    /* (v3) HOME4 MACROS: MOD1-MOD4, 0..1 */
     int32_t lfo_sync[SYN_NLFO], lfo_div[SYN_NLFO], lfo_retrig[SYN_NLFO];
     int32_t lfo_on[SYN_NLFO];          /* (Appendix N.7) a matrix row reads it (else off) */
     int32_t lfo_cha[SYN_NLFO];         /* (Appendix J) the LFO's window is CHAOS: a Lorenz attractor, not the table */
@@ -186,11 +190,15 @@ typedef struct {                       /* one slot's sound: written by the main 
     int32_t seq_on;                    /* the sequencer plays while the transport runs (off: it steps silently) */
     int32_t rec_live;                  /* recording in real time: keys play (never transpose) */
     int32_t flt_on, dly_on, cho_on, env2_on, latch;
+    uint8_t fx_order[4];               /* (v3) FX CHAIN: the effects that run, in order (params.h FX_*; FX_NONE: none) */
     int32_t scale, root;               /* root 0..11 (C..B) */
     int32_t voices;                    /* 1..SYN_VOICES */
     float bend_range;                  /* semitones */
     float level, pan, glide;           /* gain (1 = unity), -1..1, seconds (0: off) */
-    float rv_send;                     /* (Appendix M.5) FX6's SEND into the shared reverb, 0..1 */
+    float rv_mix;                      /* (v3.1) the slot's REVERB: its DRY/WET, 0..1 */
+    float rv_size, rv_damp;            /* ... its tail's T60 (seconds, 0.2 .. 6) and its combs' damping (0.05 bright
+                                          .. 0.6 dark) */
+    int32_t rv_on;                     /* ... in the FX CHAIN and on */
     syn_osc_t osc[SYN_OSC];
     int32_t mtx_on;
     syn_row_t row[SYN_ROWS];
@@ -252,6 +260,24 @@ typedef struct {                       /* the whole engine, render -> screen */
     uint32_t voices_on, overloads;
 } syn_info_t;
 
+/* (Appendix W) what the last block did, counted by synth_render (zeroed as it starts) and read by app_render right
+ * after it (the same interrupt): the worst block's readout on GLO3. Oscillator counts are chunks; a block has
+ * APP_BLOCK / SYN_CHUNK of them, so count / 8 is how many oscillators of that kind ran */
+typedef struct {
+    uint16_t notes;                    /* note-ons and drum hits handled */
+    uint16_t voices;                   /* voices sounding at its end */
+    uint16_t tab, fade, slow;          /* table oscillators: tab_chunk, tab_chunk fading from the last table, the
+                                          per-sample path (PM, FEED, WARP, NOISE, the top mip levels) */
+    uint16_t str, cha, drum;           /* STRING and CHAOS oscillators, drum tracks */
+    uint16_t slots, rev;               /* slots through slot_out (their effects), reverb chunks */
+} syn_blk_t;
+extern syn_blk_t syn_blk;
+/* (Appendix W) where the block's time went: plat_ticks24's ticks of each part of synth_render, summed over the
+ * block's chunks (zeroed as it starts; app_render reads them after it) */
+enum { SYN_PR_START, SYN_PR_CTRL, SYN_PR_VOICES, SYN_PR_DRUMS, SYN_PR_FX1, SYN_PR_FX2, SYN_PR_FX3, SYN_PR_FX4,
+       SYN_PR_REV, SYN_PR_OUT, SYN_PR_N };
+extern uint32_t syn_prof[SYN_PR_N];
+
 extern syn_clock_t syn_clk;
 extern volatile syn_ext_t syn_ext;
 extern volatile int32_t syn_speaker;   /* SPK_*: the main loop's (SPK_STEREO while headphones are in) */
@@ -266,14 +292,11 @@ extern volatile syn_info_t syn_info;
 #define SYN_DLY_MAX2 0.368f
 #define SYN_DLY_TOTAL (SYN_DLY_N + (NSLOTS - 1u) * SYN_DLY_N2)
 float syn_dly_max(int slot);           /* the slot's longest delay, seconds */
-/* (Appendix M.5) FX6 REVERB, one for every slot: Freeverb's network (four damped combs, two allpasses a side) at
- * 22.05 kHz from the slots' sends (each after its LEVEL and PAN), into the mix before SPEAKER */
-#define SYN_RV_N 3825u                 /* its lines: 16-bit floats (synth.c rv_q; 809 + 779 + 746 + 711 combs; 278 + 170, 220 + 112) */
-typedef struct {                       /* main loop -> render */
-    float size;                        /* the tail's T60, seconds (0.3 .. 6) */
-    float damp;                        /* the combs' damping, 0.05 (bright) .. 0.6 (dark) */
-} syn_rev_t;
-extern volatile syn_rev_t syn_rev;
+/* (v3.1) REVERB, a slot's own (in its FX CHAIN): Freeverb's network (four damped combs, two allpasses a side) at
+ * 22.05 kHz on the slot's sound, half the shared one's lines (v3) */
+#define SYN_RV_SLOT 1900u              /* a slot's lines: 16-bit floats (synth.c rv_q; 401 + 389 + 373 + 353 combs;
+                                          139 + 83, 109 + 53) */
+#define SYN_RV_N (NSLOTS * SYN_RV_SLOT)
 void syn_set_reverb(int16_t *buf);     /* SYN_RV_N int16 (the pool), before the audio starts */
 #define SYN_CHO_N 1024u                /* a slot's chorus line: float at 44.1 kHz, 23 ms */
 #define SYN_STR_N 256u                 /* a string's line (int16): one period at 1, 1/2, 1/4 or 1/8 of the rate, so

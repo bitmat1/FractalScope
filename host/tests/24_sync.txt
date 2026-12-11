@@ -25,7 +25,7 @@ expect sstep_0 8
 enc ALGO 3
 expect slot 3
 press SEQ
-expect page 7
+expect page 8
 enc K2 -2 slow
 expect p22 6
 press PLAY

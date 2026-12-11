@@ -9,7 +9,7 @@ expect func 0
 shot home
 # SEL: EDIT1 (Appendix H)
 press SEL
-expect page 18
+expect page 19
 expect edit_view 0
 shot osc_weierstrass
 rec osc_chord
@@ -45,7 +45,7 @@ enc K2 1 slow
 expect zoom 64
 # SEL again: EDIT2, every function in turn (K4), a note on each
 press SEL
-expect page 19
+expect page 20
 expect edit_view 0
 enc SELECT -1
 enc K1 1
@@ -82,7 +82,7 @@ frames 30
 recstop 0.01
 # SELECT back from EDIT2 to EDIT1
 enc SELECT -1 slow
-expect page 18
+expect page 19
 enc K2 6
 enc K4 -2
 frames 20
@@ -164,7 +164,7 @@ expect func 0
 enc K1 5
 enc K3 1 slow
 enc SELECT -1 slow
-expect page 18
+expect page 19
 enc SELECT 1
 enc K4 -3 slow
 enc SELECT -1

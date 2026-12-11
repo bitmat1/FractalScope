@@ -45,5 +45,9 @@ void plat_play_red(int red);
 #define PLAT_TICKS_PER_US 24u
 uint32_t plat_ticks24(void);           /* a free-running 24 MHz count (host: the monotonic clock) */
 uint32_t plat_xruns(void);             /* audio blocks missed since the start */
+#define PLAT_STATS_APP 7u                /* (Appendix W) the debug stats: the app's bytes (the harness keeps none) */
+void plat_stats_enable(int on);
+void app_stats(uint8_t out[PLAT_STATS_APP]);
+int app_stats_quiet(void);
 const uint8_t *plat_chip_uid(void);    /* 16 bytes unique to the FM-1, 0 = unknown (host: a fixed ID) */
 int plat_dev_id(void);                 /* 0..0xFFFF, -1 = no ID (host: fixed) */

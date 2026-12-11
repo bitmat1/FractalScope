@@ -9,6 +9,10 @@ words = "words.tsv"
 backup = true                  # the presets and settings to a file and back over USB (tools/fm1_backup.py)
 midi_stamp = true              # (Appendix M) MIDI in stamped where it lands: the followed clock's tempo
 headphones = true              # the jack read (plat_headphones): GLO3 SPEAKER applies only to the speaker
+audio_ahead = true             # (Appendix W) a block rendered a block ahead: one may run late without a click while the
+                               # next catches up (5.8 ms more latency, 2 KB of RAM)
+debug_stats = true             # (Appendix W) the platform's counters (longest render, interrupts held, main-loop pass) and
+                               # the app's worst block, in flash every 5 minutes: tools/fm1_remote.py stats
 # the site and firmware.json (a release build needs every one of these)
 author = "bitmat1"
 repo = "https://github.com/bitmat1/FractalScope"

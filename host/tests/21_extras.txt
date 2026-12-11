@@ -6,8 +6,21 @@ frames 10
 enc PRESET 16 slow
 frames 25
 expect preset 17
+# (v3.1) FX CHAIN: FILTER (INIT's), DIST, COMP, DELAY: FX1 .. FX4
+press FX
+expect page 14
+enc K1 1
+enc K2 1
+expect p313 1
+enc K1 1
+enc K2 1
+expect p314 2
+enc K1 1
+enc K2 2
+expect p315 4
 # a dry sound: the filter open, ENV1 holding
 press FX
+expect page 15
 enc K1 60
 enc K2 -60
 enc K3 -60
@@ -24,8 +37,9 @@ recstop 0.005
 press FX
 press FX
 press FX
-press FX
-expect page 15
+expect page 16
+long FX
+expect p316 1
 enc K2 30
 expect p147 100
 enc K3 30
@@ -73,7 +87,9 @@ expect p147 0
 enc K4 30
 # FX5 COMP: velocity 120 then 30, without and with (AMOUNT 100: -30 dB, 8:1): the soft note comes up to the loud one
 press FX
-expect page 16
+expect page 17
+long FX
+expect p321 1
 rec x_vel_dry
 key 7 down 120
 frames 40
@@ -119,7 +135,7 @@ jack out
 press GLO
 press GLO
 press GLO
-expect page 38
+expect page 37
 enc K4 1 slow
 expect p308 1
 frames 2
@@ -154,7 +170,7 @@ expect p47 0
 # GLO2 SLOTS: each slot's LEVEL (its HOME's), turned from here
 press GLO
 press GLO
-expect page 37
+expect page 36
 expect slev_0 80
 expect slev_1 80
 enc K2 -10 slow
@@ -217,7 +233,10 @@ frames 60
 # a delay's tail: a short note, the delay at full feedback and mix; the tail goes on after the voice is free
 press FX
 press FX
-expect page 13
+press FX
+press FX
+press FX
+expect page 18
 long FX
 expect p38 1
 enc K2 30

@@ -57,6 +57,12 @@ table.t td { padding: 1px 3px; }
 table.t td input[type=range] { min-width: 50px; }
 table.t td .v { color: var(--amb); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 4ch; }
 table.t select { padding: 1px 2px; font-size: 11px; max-width: 100%; }
+.perfsum { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 8px; color: var(--dim); }
+.perfsum b { color: var(--amb); font-variant-numeric: tabular-nums; }
+.perfsum b.bad { color: var(--bad); }
+.perfgraph { width: 100%; height: 180px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; }
+.perftab { max-height: 50vh; overflow: auto; }
+.perftab td { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mrow { display: grid; grid-template-columns: 22px 70px 1fr 1fr 46px; gap: 4px; align-items: center; margin: 2px 0; }
 .mrow span { color: var(--dim); font-size: 11px; }
 .mrow select { padding: 1px 2px; font-size: 11px; }

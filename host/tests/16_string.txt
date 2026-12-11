@@ -12,7 +12,7 @@ expect n_pre 32
 expect preset 1
 expect saves_10 1
 expect saves_17 1
-expect n_dst 128
+expect n_dst 119
 frames 20
 key 7 down 100
 frames 20
@@ -68,7 +68,7 @@ enc K3 60
 expect p2 100
 press SEL
 press SEL
-expect page 19
+expect page 20
 enc SELECT -1
 enc K1 -2
 enc SELECT 1
@@ -78,7 +78,7 @@ expect okind_1 1
 frames 5
 shot string_edit2
 enc SELECT -1 slow
-expect page 18
+expect page 19
 frames 5
 shot string_edit1
 press HOME
@@ -165,7 +165,7 @@ enc K2 -60
 expect p127 0
 # POSITION in the middle (EDIT1 K2: a quarter turn on, 128 samples): no even harmonics
 press SEL
-expect page 18
+expect page 19
 enc K3 8
 frames 20
 expect osc_have_x -256
@@ -198,28 +198,23 @@ frames 40
 key 7 up
 frames 10
 recstop 0.002
-# the four together: OSC1 the string, OSC2 its SAW at 30 %, OSC3 CHAOS (EDIT6 K4: SINE on eight) at 30 %, OSC4 a
-# SQUARE that FEEDs the attractor
+# the three together (v3): OSC1 the string, OSC2 its SAW at 30 %, OSC3 CHAOS (EDIT6 K4: SINE on eight) at 30 %
 press HOME
 press HOME
 enc K2 30 slow
 enc K3 30 slow
-enc K4 40 slow
 expect p127 30
 expect p300 30
-expect p304 40
 press HOME
 enc K1 2 slow
-expect osel 4
-enc K4 3
-expect p307 3
+expect osel 1
 press SEL
 press SEL
 press SEL
 press SEL
 press SEL
 press SEL
-expect page 23
+expect page 24
 enc SELECT -1
 enc K1 8
 enc SELECT 1
@@ -239,7 +234,7 @@ recstop 0.002
 press ARP
 press ARP
 press ARP
-expect page 6
+expect page 7
 expect p142 0
 frames 5
 shot arp_strum_off
@@ -288,7 +283,7 @@ press HOME
 press ARP
 press ARP
 press ARP
-expect page 6
+expect page 7
 enc K3 1 slow
 expect p144 1
 press PLAY

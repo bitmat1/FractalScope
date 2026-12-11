@@ -7,12 +7,16 @@
   "use strict";
   const D = typeof FRACTAL_DATA !== "undefined" ? FRACTAL_DATA : require("./fractal_data.js");
   const H = [0x7d, 0x46, 0x52];
-  const C = {HELLO: 0x01, INFO: 0x02, GET: 0x10, BULK: 0x11, GLOBALS_GET: 0x12, NAMES_GET: 0x13, DUMP: 0x20,
-             GLOBALS: 0x22, NAMES: 0x23, SET: 0x30, VIEW: 0x31, ROW: 0x32, NAME: 0x33, STEPS: 0x34, FUNC: 0x35, TRANSPORT: 0x36,
+  const C = {HELLO: 0x01, INFO: 0x02, GET: 0x10, BULK: 0x11, GLOBALS_GET: 0x12, NAMES_GET: 0x13, PERF_GET: 0x14,
+             DUMP: 0x20, GLOBALS: 0x22, NAMES: 0x23, PERF: 0x24, SET: 0x30, VIEW: 0x31, ROW: 0x32, NAME: 0x33, STEPS: 0x34, FUNC: 0x35, TRANSPORT: 0x36,
              NOTE: 0x37, RANDOMIZE: 0x38, LOAD: 0x40,
              STORE: 0x41, ACK: 0x50, END: 0x51};
   const ERR = ["OK", "BAD FRAME", "WRONG ENGINE", "NEWER FIRMWARE'S", "BUSY", "FLASH FAILED", "OUT OF RANGE"];
   const ALL = 0x7f;
+  /* (Appendix W) PERF: what the main loop was doing when a block's render came (app.c ML_*) */
+  const STAGES = ["IDLE", "INPUT", "MATRIX", "TABLES", "DRAW", "STORE", "SYSEX", "OTHER", "SAVER"];
+  /* ... and the render's parts whose time PERF version 2 reports (app.c PR_NAME) */
+  const PARTS = ["START", "CONTROL", "VOICES", "DRUMS", "FX1", "FX2", "FX3", "FX4", "REVERB", "OUTPUT", "APP"];
   const PART = D.presetSize / 2;
 
   function pack7(b) {
@@ -87,6 +91,33 @@
       m.names = [];
       for (let n = 0; n < D.npresets; n++)
         m.names.push(String.fromCharCode(...body.slice(1 + 16 * n, 17 + 16 * n)).trimEnd());
+    } else if (cmd === C.PERF && body[0] >= 1) {   /* (Appendix W) the audio load and the worst blocks */
+      const nml = body[1];
+      let k = 2;
+      const b7 = () => body[k++], b14 = () => { const v = body[k] | body[k + 1] << 7; k += 2; return v; };
+      const rec = () => {
+        const r = {load: b14(), stage: STAGES[b7()] || "?", page: b7(), voices: b7(), notes: b7(), tab: b14(),
+                   fade: b14(), slow: b14(), string: b14(), chaos: b14(), drum: b14(), slots: b14(), reverb: b14(),
+                   hot: {}};
+        r.pageName = (D.pages && D.pages[r.page]) || String(r.page);
+        for (let i = 0; i < nml; i++) r.hot[STAGES[i] || "S" + i] = b14();
+        return r;
+      };
+      m.uptime = body[k] | body[k + 1] << 7 | body[k + 2] << 14;
+      k += 3;
+      m.avg = b14();
+      m.peak = b14();
+      m.xruns = b14();
+      m.shed = b14();
+      m.second = rec();
+      m.ever = rec();
+      m.parts = {};                         /* (version 2) the last second: each part's average and most, % of a block */
+      m.stages = {};                        /* ... each main-loop stage's blocks and their average load (%) */
+      if (body[0] >= 2) {
+        const np = b7();
+        for (let i = 0; i < np; i++) m.parts[PARTS[i] || "P" + i] = {avg: b14() / 10, max: b14() / 10};
+        for (let i = 0; i < nml; i++) m.stages[STAGES[i] || "S" + i] = {n: b14(), avg: b14() / 10};
+      }
     } else if (cmd === C.GLOBALS) {
       m.values = {};
       for (let i = 0; i < body[0]; i++) {
@@ -154,15 +185,8 @@
     get version() { return this.dv.getUint16(O.version, true); }
     get nvals() { return this.dv.getUint16(O.nvals, true); }
     crcOk() { return this.dv.getUint32(O.crc, true) === fnv(this.b, O.crc); }
-    /* (Appendix S) a version-11 preset (a library saved before): its LFOs' SYNC RATEs moved on, as the FM-1 does */
-    upgrade() {
-      if (this.magic === D.magic && this.version === D.ldiv.ver && this.crcOk()) {
-        for (const id of D.ldiv.ids) this.set(id, Math.max(0, Math.min(this.get(id) + D.ldiv.add, D.params[id].hi)));
-        this.seal();
-      }
-      return this;
-    }
-    ok() { this.upgrade(); return this.magic === D.magic && this.version === D.preVersion && this.crcOk(); }
+    /* (v3) only the current layout: a preset from before v3 is refused */
+    ok() { return this.magic === D.magic && this.version === D.preVersion && this.nvals === D.nparam && this.crcOk(); }
     seal() {
       this.dv.setUint32(O.magic, D.magic, true);
       this.dv.setUint16(O.version, D.preVersion, true);
@@ -186,25 +210,9 @@
     get(id) { return id < this.nvals ? this.dv.getInt16(O.val + 2 * id, true) : D.params[id].def; }
     set(id, v) { this.dv.setInt16(O.val + 2 * id, v, true); }
     get engine() { return this.get(D.P.ENGINE); }
-    /* window pw's 20 bytes (fr_view_t, as stored; LFO3's in val[] at its IDs) */
-    viewBytes(pw) {
-      if (pw !== D.pwLfo3) return this.b.slice(O.view + D.viewBytes * pw, O.view + D.viewBytes * (pw + 1));
-      const w = new Uint8Array(D.viewBytes);
-      D.w5.forEach((id, i) => {
-        const at = i < 7 ? 2 * i : 2 * i + 2;
-        w[at] = this.b[O.val + 2 * id];
-        w[at + 1] = this.b[O.val + 2 * id + 1];
-      });
-      return w;
-    }
-    setViewBytes(pw, w) {
-      if (pw !== D.pwLfo3) { this.b.set(w, O.view + D.viewBytes * pw); return; }
-      D.w5.forEach((id, i) => {
-        const at = i < 7 ? 2 * i : 2 * i + 2;
-        this.b[O.val + 2 * id] = w[at];
-        this.b[O.val + 2 * id + 1] = w[at + 1];
-      });
-    }
+    /* window pw's 20 bytes (fr_view_t, as stored) */
+    viewBytes(pw) { return this.b.slice(O.view + D.viewBytes * pw, O.view + D.viewBytes * (pw + 1)); }
+    setViewBytes(pw, w) { this.b.set(w, O.view + D.viewBytes * pw); }
     view(pw) { return View.from(this.viewBytes(pw)); }
     setView(pw, v) { this.setViewBytes(pw, v.bytes()); }
     row(i) {
@@ -294,6 +302,7 @@
     randomize: (s, undo) => frame(C.RANDOMIZE, [s, undo ? 1 : 0]),   /* the FM-1's RANDOMIZE (long SEL); undo in 3 s */
     load: (s, n) => frame(C.LOAD, [s, n]),
     store: (s, n) => frame(C.STORE, [s, n]),
+    perf: (mode) => frame(C.PERF_GET, [mode]),   /* (Appendix W) 0 stop, 1 one report, 2 one a second */
     /* a preset as its two DUMP frames: slot s's preset n (1..32), or its working copy (n 0) */
     dump: (s, n, bytes) => [0, 1].map((k) => frame(C.DUMP, [s, n, k, 2, ...pack7(bytes.slice(PART * k, PART * (k + 1)))])),
   };
@@ -306,7 +315,7 @@
   }
   function engineIndex(e) { return e === D.drums ? 1 : 0; }
 
-  const api = {D, C, ERR, ALL, PART, pack7, unpack7, packedLen, frame, parse, splitFrames, Assembler, Preset, View, M,
+  const api = {D, C, ERR, ALL, STAGES, PARTS, PART, pack7, unpack7, packedLen, frame, parse, splitFrames, Assembler, Preset, View, M,
                valueText, engineIndex, fnv};
   if (typeof module !== "undefined") module.exports = api;
   else root.Fractal = api;

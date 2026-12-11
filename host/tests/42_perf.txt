@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: MPL-2.0
+# (Appendix W) the worst-block readout: every slot on preset 1 (the owner's case: all four sequences playing went
+# past 100 % on the FM-1), the render's counts (synth.h syn_blk_t), GLO3's lines, and SysEx PERF: one report, then one
+# a second, then off. The host's time means nothing for the device: only the counts are checked
+frames 30
+expect slot 0
+hold GLO
+frames 2
+press PLAY
+frames 2
+release GLO
+frames 5
+expect seq_0 1
+expect seq_1 1
+expect seq_2 1
+expect seq_3 1
+frames 240
+atleast blk_slots 16
+expect worst_seen 1
+atleast worst_secs 4
+# the profile: the parts' times and every block of the last second counted by stage (172 a second)
+atleast prof_parts 4
+atleast stage_blocks 170
+atmost stage_blocks 174
+# GLO3: the load, the worst block of the last 10 s and its hot blocks
+press GLO
+press GLO
+press GLO
+frames 5
+expect page 37
+shot glo3_load
+# SysEx PERF: once (F0 7D 46 52 14 01 sum F7)
+sysex_log perf.syx
+sysex F0 7D 46 52 14 01 01 F7
+expect sx_frames 1
+# one a second: acknowledged, then a report each second
+sysex F0 7D 46 52 14 02 02 F7
+expect perf_on 1
+frames 200
+atleast sx_frames 4
+# off
+sysex F0 7D 46 52 14 00 00 F7
+expect perf_on 0
+frames 120
+atmost sx_frames 7
+hold GLO
+frames 2
+press PLAY
+frames 2
+release GLO
+frames 5
+expect seq_0 0

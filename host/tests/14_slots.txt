@@ -6,7 +6,7 @@ expect nslots 4
 expect slot 0
 expect engine 0
 expect n_pre 32
-expect n_dst 128
+expect n_dst 119
 expect themes_differ 1
 # slot 3: slot 1's engine, on its own first preset (an attractor sound), its own colour
 enc ALGO 2
@@ -16,7 +16,7 @@ expect p132 0
 expect n_pre 32
 expect preset 1
 expect page 0
-expect n_dst 128
+expect n_dst 119
 frames 5
 shot slot3_home
 # its EDIT pages: MIX1, MIX2, the MATRIX; SEL: EDIT1 first (Appendix H); SELECT back from HOME: GLO3 33, GLO2 32,
@@ -26,12 +26,10 @@ expect page 1
 press HOME
 expect page 2
 press EDIT
-expect page 35
+expect page 34
 press SEL
-expect page 18
+expect page 19
 press HOME
-enc SELECT -1 slow
-expect page 41
 enc SELECT -1 slow
 expect page 40
 enc SELECT -1 slow
@@ -44,6 +42,8 @@ enc SELECT -1 slow
 expect page 36
 enc SELECT -1 slow
 expect page 35
+enc SELECT -1 slow
+expect page 34
 # keys play the edited slot
 press HOME
 key 7 down 100
@@ -69,7 +69,9 @@ expect page 0
 enc SELECT 1 slow
 expect page 3
 enc SELECT 1 slow
-expect page 7
+expect page 4
+enc SELECT 1 slow
+expect page 8
 frames 5
 shot slot4_seq
 # its presets wrap at 32; a quick save writes DRUMS' own bank (object 33: presets 29-32; its first write: the
@@ -92,7 +94,7 @@ expect preset 32
 enc ALGO 1
 expect slot 0
 expect engine 0
-expect n_dst 128
+expect n_dst 119
 key 7 down 100
 key 11 down 100
 key 14 down 100

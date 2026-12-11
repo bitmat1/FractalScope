@@ -8,7 +8,7 @@
  * Script lines: frames N | key K down [VEL [PRESS]] | key K up | press NAME | long NAME | hold NAME | release NAME |
  *   enc NAME D [fast|slow] | midi on N V [CH] | midi off N [CH] | midi cc N V [CH] | midi pc N [CH] |
  *   midi clock N BPM | midi start | midi stop | midi cont | midi spp N | blip NAME K | msdrift 0|1 | shot FILE | rec FILE | recstop [MIN_RMS] | expect WHAT VALUE |
- *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | v1store | v4store | v3store | v10store | intro | midiclear | jack in|out | battery RAW [CHARGING] |
+ *   atleast WHAT VALUE | atmost WHAT VALUE | reboot | intro | midiclear | jack in|out | battery RAW [CHARGING] |
  *   sysex F0 .. F7 | sysex_file FILE | sysex_log FILE|off | usb on|off | webdata FILE | # comment
  *
  * msdrift 1: plat_ms() moves on 1 ms at each call within a frame (time passing in a slow frame); 0: off.
@@ -23,9 +23,6 @@
  * the same note as the one before), midi_rt_ticks, midi_rt_start, midi_rt_stop (MIDI clock out), midi_cc_N (CC N
  * messages out), midi_cc_last_N (CC N's last value out), midi_pc (the last Program Change out + 1; 0 none).
  * midi clock N BPM: N clock ticks at that tempo, stamped where they land (time passes between them: frames run). 
- * v1store: the settings object as v1 saved it (app_host_v1store). v4store: slot 2's first bank as Appendix F saved it
- * (app_host_v4store). v3store: slot 1's first bank as Appendix G .. M saved it, FRB3 (app_host_v3store). v10store:
- * slot 1's first bank as Appendix N saved it, version 10 (app_host_v10store).
  * (Appendix P) sysex: a frame from the computer (hex bytes), to app_sysex; sysex_file: each frame of OUTDIR/FILE in
  * turn; sysex_log: every frame the app sends from now on, appended raw to OUTDIR/FILE (sx_frames, sx_bytes count them);
  * usb off: no computer (plat_sysex_send fails, plat_usb_session 0), usb on: a new one. */
@@ -176,6 +173,7 @@ uint32_t plat_ticks24(void)
     return (uint32_t)((uint64_t)ts.tv_sec * 24000000u + (uint64_t)ts.tv_nsec * 24u / 1000u);
 }
 uint32_t plat_xruns(void) { return 0; }
+void plat_stats_enable(int on) { (void)on; }   /* (Appendix W: the device's debug stats; none here) */
 static int sim_jack;                     /* "jack in" / "jack out": headphones in the jack */
 int plat_headphones(void) { return sim_jack; }
 static int32_t sim_batt = 620;           /* "battery RAW [CHARGING]": the battery's reading (ADC counts; 620 full) */
@@ -438,13 +436,29 @@ static void wd_param(int id, int e)
 }
 static void wd_engine(int e)
 {
-    int g, p, i, k, nsec = 0;
+    int g, p, i, k, j, nsec = 0;
     uint8_t win[NVIEW] = {0}, mtx = 0;
+    /* (v3.1) FX CHAIN: its four places' effects; FX1-FX4 shown as every effect's section, in K2's order */
+    static const page_t CHAIN = {"FX", "CHAIN", B_FX, -1, {P_FX1, P_FX1 + 1, P_FX1 + 2, P_FX1 + 3}, {0}};
+    static const uint8_t EO[6] = {FX_FILTER, FX_DIST, FX_COMP, FX_CHORUS, FX_DELAY, FX_REVERB};
     memset(wd_placed, 0, sizeof wd_placed);
     fprintf(wd, "[");
-    for (g = 0; g < NGROUP; g++)
+    for (g = 0; g < NGROUP; g++) {
+        const page_t *pl[16];
+        int sw[16], np = 0;
         for (p = GROUP[g].first; p < GROUP[g].first + GROUP[g].n; p++) {
-            const page_t *pg = wd_page(p, e);
+            if (p >= PG_FX1 && p <= PG_FX4) {
+                for (k = 0; k < 6 && p == PG_FX1; k++) {
+                    pl[np] = &FXPG[EO[k]];
+                    sw[np++] = FX_ON_ID[EO[k]];
+                }
+                continue;
+            }
+            pl[np] = p == PG_FXCH ? &CHAIN : wd_page(p, e);
+            sw[np++] = page_switch(p);
+        }
+        for (j = 0; j < np; j++) {
+            const page_t *pg = pl[j];
             int v, glob_only = 1;
             char *sb = 0;
             size_t sl = 0;
@@ -457,9 +471,9 @@ static void wd_engine(int e)
             wd_str(pg->title);
             fprintf(wd, ",\"s\":");
             wd_str(pg->sub ? pg->sub : v >= 0 ? VIEW_NAME[v] : "");
-            fprintf(wd, ",\"sw\":%d,\"items\":[", page_switch(p));
-            if (page_switch(p) >= 0)
-                wd_placed[page_switch(p)] = 1;
+            fprintf(wd, ",\"sw\":%d,\"items\":[", sw[j]);
+            if (sw[j] >= 0)
+                wd_placed[sw[j]] = 1;
             wd_first = 1;
             for (i = 0; i < 4; i++) {
                 int c = pg->ctl[i];
@@ -503,6 +517,7 @@ static void wd_engine(int e)
             }
             free(sb);
         }
+    }
     fprintf(wd, ",\n{\"t\":\"MORE\",\"s\":\"\",\"sw\":-1,\"items\":[");
     wd_first = 1;
     for (i = 0; i < NPARAM; i++)
@@ -513,7 +528,8 @@ static void wd_engine(int e)
 static void web_data(const char *path)
 {
     static const uint8_t ORD[] = {MS_OFF, MS_VEL, MS_KEY, MS_PRESS, MS_ENV1, MS_ENV2, MS_ENV3, MS_LFO1, MS_LFO2,
-                                  MS_LFO3, MS_WHEEL, MS_RAND, MS_ARP, MS_SEQ1, MS_SEQ2};
+                                  MS_LFO3, MS_WHEEL, MS_MOD1, MS_MOD2, MS_MOD3, MS_MOD4, MS_RAND, MS_ARP, MS_SEQ1,
+                                  MS_SEQ2};   /* (input.c matrix_turn's order) */
     int i, k, e, tab[NPARAM];
     wd = fopen(path, "w");
     if (!wd)
@@ -534,11 +550,8 @@ static void web_data(const char *path)
             (unsigned)offsetof(preset_t, val), (unsigned)offsetof(preset_t, view),
             (unsigned)offsetof(preset_t, mtx), (unsigned)offsetof(preset_t, rec),
             (unsigned)offsetof(preset_t, crc));
-    fprintf(wd, "\"magic\":%u,\"w5\":[", PRE_MAGIC);   /* LFO3's window: its 2-byte pieces at these IDs */
-    for (i = 0; i < 9; i++)
-        fprintf(wd, "%s%d", i ? "," : "", W5_ID[i]);
-    fprintf(wd, "],\"ldiv\":{\"ver\":11,\"ids\":[%d,%d,%d],\"add\":%d}", P_LDIV, P_L2DIV, P_L3DIV, SYN_LDIV_OLD);
-    fprintf(wd, ",\"pwLfo3\":%d,\"drums\":%d,\"slotEngine\":[", PW_LFO3, ENG_DRUMS);
+    fprintf(wd, "\"magic\":%u", PRE_MAGIC);
+    fprintf(wd, ",\"drums\":%d,\"slotEngine\":[", ENG_DRUMS);
     for (i = 0; i < NSLOTS; i++)
         fprintf(wd, "%s%d", i ? "," : "", SYN_ENGINE[i]);
     fprintf(wd, "],\"P\":{\"ENGINE\":%d,\"SSRC\":%d,\"LEVEL\":%d,\"STEPS\":%d,\"MD0\":%d,\"LATCH\":%d,"
@@ -547,6 +560,13 @@ static void web_data(const char *path)
     fprintf(wd, "\"pc\":{\"off\":%d,\"all\":%d,\"slot\":%d},\"trackGm\":[", PC_OFF, PC_128, PC_SLOT);
     for (k = 0; k < SYN_TRACKS; k++)
         fprintf(wd, "%s%d", k ? "," : "", SYN_TRACK_GM[k]);
+    fprintf(wd, "],\n\"pages\":[");      /* (Appendix W) the pages' titles, for PERF's page */
+    for (k = 0; k < NPAGE; k++) {
+        char pt[24];
+        snprintf(pt, sizeof pt, "%s%s%s", PG[k].title, PG[k].sub ? " " : "", PG[k].sub ? PG[k].sub : "");
+        fprintf(wd, "%s", k ? "," : "");
+        wd_str(pt);
+    }
     fprintf(wd, "],\n");
     fprintf(wd, "\"texts\":[");
     for (k = 0; k < wd_ntab; k++) {
@@ -1010,14 +1030,6 @@ int main(int argc, char **argv)
             sim_jack = !strcmp(a, "in");
         } else if (!strcmp(cmd, "intro")) {
             app_host_intro();
-        } else if (!strcmp(cmd, "v1store")) {
-            app_host_v1store();
-        } else if (!strcmp(cmd, "v4store")) {
-            app_host_v4store();
-        } else if (!strcmp(cmd, "v3store")) {
-            app_host_v3store();
-        } else if (!strcmp(cmd, "v10store")) {
-            app_host_v10store();
         } else if (!strcmp(cmd, "sysex")) {   /* sysex F0 .. F7 (hex bytes): one frame to the app */
             uint8_t f[700];
             unsigned v;
