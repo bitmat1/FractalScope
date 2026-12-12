@@ -1,7 +1,7 @@
 # Developing FractalScope: notes for humans and AI assistants
 
-This page is for anyone who wants to change FractalScope, fix it or build it themselves. The user manual is the
-[README](../README.md). [`CLAUDE.md`](../CLAUDE.md) at the top of the repository is the short brief that AI coding
+This page is for anyone who wants to change FractalScope, fix it or build it themselves. The user manual is
+[MANUAL.md](MANUAL.md); the [README](../README.md) is its short version. [`CLAUDE.md`](../CLAUDE.md) at the top of the repository is the short brief that AI coding
 assistants read first; this page explains the same rules in more depth. [`docs/PLAN-V2.md`](PLAN-V2.md) has the
 history: the changes appendix by appendix (Appendices A–S), the specification, the decisions and the memory and CPU
 budgets.
@@ -99,7 +99,7 @@ A preset stores its values **by registry ID**, and the settings object stores th
   bank, 3,832 of 3,840 bytes, 16 rows of 3 bytes) leaves **8 bytes a bank**. **v3 freed three IDs, 322–324**
   (`P_SPARE1`..`P_SPARE3`, page `OLD`): use those first.
 - **v3 reads no older layout** (Appendix X): there are no conversions. If a later change has to alter a stored
-  layout, decide with the owner whether to convert or to break again, and say so in the README. A reused ID needs
+  layout, decide with the owner whether to convert or to break again, and say so in the manual. A reused ID needs
   its old stored values reset (raise `PRE_VERSION` for a preset value; for a global, change the settings' layout).
 - IDs were **renamed in place** for v3 (`P_FENV` → `P_E3A`, `P_W4_0` → `P_WL3_0`, OSC4's → `P_MOD1`..`P_MOD4`, the
   FX CHAIN at 312–315): the number is what is stored, the name only says what it is now.
@@ -113,7 +113,7 @@ read `glob[]` (a global); add a host test; add any new on-screen words to `words
 
 **A new page.** Add a `PG_*` value to the enum (the pages are numbered by position, so every test's `expect page N`
 after it moves: update them), its `PG[]` entry in `ui.c`, its button group's count in `GROUP[]`, a draw function in
-`draw_main_area()` (`draw.c`), the timed redraw list in `frame.c` if it animates, and its place in the README's page
+`draw_main_area()` (`draw.c`), the timed redraw list in `frame.c` if it animates, and its place in the manual's page
 list. The ring is 41 pages since v3.1 (HOME4 MACROS is page 3, SEQ ALL SONGS 11, FX CHAIN 14, FX1–FX4 15–18). FX1–FX4
 are the chain's places: `pgp` gives each the page of the effect in it (`FXPG` in `ui.c`, `page_fx`), and `pg_ok`
 passes over an empty one, so a test that visits them fills the places first on FX CHAIN.
@@ -151,7 +151,7 @@ build/param_table > docs/PARAMS.md     # then put the heading back
 - The harness keeps preset 17 of slots 1–3 as INIT and drum preset 1 as the first kit, so tests have known sounds
   (on the FM-1 every preset is drawn at random).
 - Keep `audio_check.py` passing: pitch within 10 cents, off-harmonic energy below −30 dB.
-- After changing a screen, look at the screenshots in `build/host/` and copy the README's into `docs/img/`.
+- After changing a screen, look at the screenshots in `build/host/` and copy the README's and the manual's into `docs/img/`.
 - **The web editor's tables are made from the firmware's**: after changing the registry, a page, a value's format,
   a function or the preset layout, run `build/host/sim host/web_data.txt web/editor` and commit
   `web/editor/fractal_data.js`, then `python3 host/bundle_editor.py` and commit `web/fractalscope-editor.html` (after any
@@ -173,14 +173,16 @@ build/param_table > docs/PARAMS.md     # then put the heading back
 - Every source file starts with `/* SPDX-License-Identifier: MPL-2.0 */`. C is gnu99. Comments say what a value means
   and its units. Keep both the host (`-Werror`) and device (`-Os -Wall`) builds free of warnings.
 - Commit messages: a short summary line, then what changed and why. Don't commit `base/`, `build/`, `app/build/`,
-  `app/web/` (generated words), `firmware.json` or `.DS_Store` files.
+  `app/web/` (generated words) or `.DS_Store` files. (`firmware.json` at the root is kept: the build rewrites it from
+  `app/fm1.toml`, and firmware hubs read it.)
 
 ## Releasing a build
 
 1. Set `APP_VERSION_STR` in `app/app.h`, and for a fork your own `id_prefix` and `repo` in `app/fm1.toml`.
 2. Run the host tests and `./build.sh`; every check must say `ok`.
-3. Refresh `docs/img/` (including `screen.png`, used by fm1-base's firmware listing) and the README.
-4. Attach `app/build/fractalscope.fwsc` to a GitHub release.
+3. Refresh `docs/img/` (including `screen.png`, the hub card's picture in `fmhub.json`), the README and `docs/MANUAL.md`.
+4. `./build.sh --release X.Y` and attach `app/build/fractalscope-X.Y.fwsc` and `firmware.json` to a GitHub release
+   tagged `vX.Y`. The Firmware Hub picks it up within three hours.
 
 ## Licence
 
