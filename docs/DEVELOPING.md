@@ -171,9 +171,11 @@ build/param_table > docs/PARAMS.md     # then put the heading back
 - **The stem renderer** (`build/host/stem OUT.f32 SCRIPT`, `host/stem.c`) plays the real app from a script of timed
   notes and writes raw float32 stereo at 44.1 kHz, for offline soundtrack tools
   (FractalSoundtrack, a skill that scores videos with FractalScope's sounds, vendors it). Its commands are listed at its top
-  (`slot`, `preset`, `sound NAME`, `param`, `cc`, `midi_on`/`midi_off`, `wait_samples`, `rec_start`/`rec_stop`).
-  Unlike the harness it has the FM-1's factory set (`APP_STEM`: no INIT preset 17). `run.sh` builds it and renders
-  `host/stem_test.txt`.
+  (`slot`, `preset`, `sound NAME`, `param`, `cc`, `in_tune`, `midi_on`/`midi_off`, `wait_samples`,
+  `rec_start`/`rec_stop`). `in_tune` holds a loaded sound at its notes' pitch, for a score that must agree with a
+  video's other sounds: its matrix rows to a pitch (PITCH, an oscillator's PITCH or DETUNE, GLIDE) at depth 0, and
+  GLIDE 0. Unlike the harness it has the FM-1's factory set (`APP_STEM`: no INIT preset 17). `run.sh` builds it,
+  renders `host/stem_test.txt`, and checks `in_tune` with `host/stem_tune_test.txt` (WHALE SONG held at 440 Hz).
 - **The host's timing means nothing for the FM-1.** Measure CPU on the device with GLO3's meter (AUDIO LOAD, PEAK,
   XRUNS, SHED).
 

@@ -20,6 +20,10 @@
  *   octave N          the notes moved N octaves (-3..3)
  *   gain G            the output multiplied by G
  *   midi_on N V / midi_off N   a note on and off on the slot's channel (slot 4: General MIDI drums)
+ *   in_tune           the slot's sound held in tune, for a score that must agree with a video's other sounds: every
+ *                     matrix row whose destination is a pitch (the voice's PITCH, an oscillator's PITCH or DETUNE,
+ *                     GLIDE) at depth 0, and GLIDE 0. Its oscillators' own detunes stay (a constant, not a drift), and
+ *                     its timbre, filter and level still move. After the sound is loaded (a new sound needs it again)
  *   press NAME        a button pressed for one frame (PLAY starts the preset's own sequence, as on the FM-1)
  *   wait_samples N    N frames of sound rendered (written while recording)
  *   rec_start / rec_stop   the output written from here / not
@@ -133,6 +137,31 @@ static int st_sound(const char *name)    /* a named sound of slots 1-3: 1 found 
     return 0;
 }
 
+static int st_pitch_dst(int id)          /* a matrix destination that moves the pitch */
+{
+    int k;
+    if (id == P_PITCH || id == P_GLIDE)
+        return 1;
+    for (k = 0; k < NOSC; k++)
+        if (id == P_OPIT[k] || id == P_ODET[k])
+            return 1;
+    return 0;
+}
+
+static int st_in_tune(void)              /* the slot's pitch rows at depth 0 and GLIDE 0: the rows changed */
+{
+    slot_t *sl = &slot[st_slot];
+    int k, n = 0;
+    for (k = 0; k < PRE_ROWS; k++)
+        if (sl->mtx[k].depth && st_pitch_dst(sl->mtx[k].dst_lo | sl->mtx[k].dst_hi << 8)) {
+            sl->mtx[k].depth = 0;
+            n++;
+        }
+    pset(sl, P_GLIDE, 0);
+    param_changed_s(st_slot, P_GLIDE);   /* (slot_apply: the rows and GLIDE into the engine) */
+    return n;
+}
+
 static int st_param_id(const char *s)    /* an ID, a NAME (the first of that name), or PAGE:NAME (REVERB:MIX) */
 {
     int id;
@@ -224,7 +253,9 @@ int main(int argc, char **argv)
                 pset(&slot[st_slot], id, v);
                 param_changed_s(st_slot, id);
             }
-        } else if (!strcmp(cmd, "cc"))
+        } else if (!strcmp(cmd, "in_tune"))
+            st_in_tune();
+        else if (!strcmp(cmd, "cc"))
             st_midi(0xB0u, (uint32_t)a, (uint32_t)b);
         else if (!strcmp(cmd, "octave"))
             st_oct = a < -3 ? -3 : a > 3 ? 3 : a;

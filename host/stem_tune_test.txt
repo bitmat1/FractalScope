@@ -1,0 +1,17 @@
+# host/stem.c's in_tune check (run.sh): WHALE SONG glides, has vibrato and an envelope on its pitch; in_tune holds
+# its A4 at 440 Hz. run.sh renders it again without the in_tune line, which must drift
+tempo 100
+sound WHALE SONG
+in_tune
+param REVERB:MIX 0
+param DELAY:MIX 0
+param CHORUS:MIX 0
+midi_on 57 100
+wait_samples 22050
+midi_off 57
+wait_samples 44100
+rec_start
+midi_on 69 100
+wait_samples 88200
+midi_off 69
+rec_stop
