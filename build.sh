@@ -4,6 +4,8 @@
 #   ./build.sh                  app/build/fractalscope.fwsc (needs JieLi's toolchain and the AC79 SDK's files)
 #   ./build.sh --host           fm1-base's own host simulator of the app
 #   ./build.sh --web            fm1-base's browser emulator of the app
+#   ./build.sh --rfm1           the app as an .rfm1 (app/build/rfm1/): the FM-1 Browser Simulator, RemoteFM1, FM1VST;
+#                               needs Emscripten's emcc on the PATH (source ~/emsdk/emsdk_env.sh)
 #   ./build.sh --release X.Y    a release package
 #   JIELI_TOOLCHAIN  JieLi Linux toolchain (default: fm1-base's .toolchain/ from its tools/setup_toolchain.sh, else
 #                    ~/.jieli/toolchain from its tools/get_toolchain.sh)

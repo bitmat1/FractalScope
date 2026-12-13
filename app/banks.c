@@ -212,7 +212,7 @@ static void slot_factory(preset_t *p, int g, int n, int drawn)
         rng = 1u;
     if (eng(g) == ENG_DRUMS) {
         drm_factory(p, n % PRE_FACTORY);   /* a kit's patterns; its sounds drawn */
-#ifdef PLAT_HOST
+#if defined(PLAT_HOST) && !defined(APP_STEM)   /* (host/stem.c, the stem renderer: the FM-1's own set) */
         if (n == 0) {                    /* the harness: preset 1 the first kit as it is (18_drums, drum_check) */
             pre_seal(p);
             return;
@@ -222,7 +222,7 @@ static void slot_factory(preset_t *p, int g, int n, int drawn)
         pre_random_name(p, &rng, 1);
     } else {
         pre_init_eng(p, ENG_FRACTAL);
-#ifdef PLAT_HOST
+#if defined(PLAT_HOST) && !defined(APP_STEM)
         if (n == 16) {                   /* the harness: preset 17 stays INIT, the tests' known starting sound */
             pre_seal(p);
             return;

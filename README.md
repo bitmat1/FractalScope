@@ -30,6 +30,10 @@ Every slot has **32 presets**, an **FX chain** (filter, distortion, compressor, 
 2. Download `fractalscope-3.1.fwsc` from [Releases](https://github.com/bitmat1/FractalScope/releases).
 3. Install it with **M-Flasher** or from [The Firmware Hub](https://thefirmwarehub.com).
 
+**Try it without an FM-1:** build an `.rfm1` (`./build.sh --rfm1`; releases will carry one too) and drop it on the
+[FM-1 Browser Simulator](https://jakehandy.github.io/fm1-browser-simulator/), or open it in another `.rfm1` host
+(RemoteFM1 for iOS, FM1VST). It is the same code, run as WebAssembly: screen, sound, keys, knobs and presets.
+
 The first start makes the factory presets (a few seconds), then plays the intro. Press any button or key to skip it,
 or turn a knob to fly the zoom yourself.
 
