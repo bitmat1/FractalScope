@@ -28,11 +28,12 @@ Every slot has **32 presets**, an **FX chain** (filter, distortion, compressor, 
 1. **Back up first.** FractalScope can't read other firmwares' projects, patches or samples, and they can't read
    its data.
 2. Download `fractalscope-3.1.fwsc` from [Releases](https://github.com/bitmat1/FractalScope/releases).
-3. Install it with **M-Flasher** or from [The Firmware Hub](https://thefirmwarehub.com).
+3. Install it with **M-Flasher** or from [The Firmware Hub](https://thefirmwarehub.com/firmware/fractalscope/).
 
-**Try it without an FM-1:** build an `.rfm1` (`./build.sh --rfm1`; releases will carry one too) and drop it on the
-[FM-1 Browser Simulator](https://jakehandy.github.io/fm1-browser-simulator/), or open it in another `.rfm1` host
-(RemoteFM1 for iOS, FM1VST). It is the same code, run as WebAssembly: screen, sound, keys, knobs and presets.
+**[Try FractalScope in your browser](https://jakehandy.github.io/fm1-browser-simulator/?fw=https://raw.githubusercontent.com/bitmat1/FractalScope/main/docs/fractalscope.rfm1)**,
+no FM-1 needed: the link opens [`docs/fractalscope.rfm1`](docs/fractalscope.rfm1) in the FM-1 Browser Simulator.
+Download that file to run it in another `.rfm1` host (RemoteFM1 for iOS, FM1VST), or build your own with
+`./build.sh --rfm1`. It is the same code, run as WebAssembly: screen, sound, keys, knobs and presets.
 
 The first start makes the factory presets (a few seconds), then plays the intro. Press any button or key to skip it,
 or turn a knob to fly the zoom yourself.

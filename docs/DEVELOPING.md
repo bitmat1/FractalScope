@@ -200,7 +200,9 @@ build/param_table > docs/PARAMS.md     # then put the heading back
 3. Refresh `docs/img/` (including `screen.png`, the hub card's picture in `fmhub.json`), the README and `docs/MANUAL.md`.
 4. `./build.sh --release X.Y` and attach `app/build/fractalscope-X.Y.fwsc` and `firmware.json` to a GitHub release
    tagged `vX.Y`; `./build.sh --release X.Y --rfm1` makes `app/build/fractalscope-X.Y.rfm1` for the simulator and the
-   other `.rfm1` hosts: attach it too. The Firmware Hub picks it up within three hours.
+   other `.rfm1` hosts: attach it too, and copy it to `docs/fractalscope.rfm1`, which the README's "Try FractalScope in
+   your browser" link opens in the simulator from `main` (raw.githubusercontent.com allows the cross-site download;
+   release links don't). The Firmware Hub picks it up within three hours.
 
 ## Licence
 
