@@ -12,6 +12,7 @@ budgets.
 | --- | --- |
 | Run the tests and see the screens | a C compiler (clang or gcc), Python 3 with Pillow and numpy, and an fm1-base checkout |
 | Build firmware for the FM-1 | as above, plus JieLi's toolchain (Linux x86-64, or a Mac with Docker Desktop or podman) |
+| Build the `.rfm1` (the browser simulator, RemoteFM1, FM1VST) | as for the tests, plus [Emscripten](https://emscripten.org/docs/getting_started/downloads.html) (`emcc` on the PATH: `source ~/emsdk/emsdk_env.sh`) |
 | Install it | M-Flasher, fm1-base's web installer, or `base/tools/fm1_install.py` (needs `mido` and `python-rtmidi`) |
 
 ```sh
@@ -21,7 +22,15 @@ git clone --recursive https://github.com/charlesvestal/fm1-base base   # gitigno
 FM1_BASE=base host/run.sh                                            # every host test; exit 0 = all pass
 base/tools/setup_toolchain.sh                                        # once: the JieLi toolchain and SDK files
 ./build.sh                                                           # -> app/build/fractalscope.fwsc
+./build.sh --rfm1                                                    # -> app/build/rfm1/fractalscope-dev+COMMIT.rfm1
 ```
+
+The `.rfm1` is fm1-base's host simulator of the app compiled to WebAssembly behind the community's `fm1core` ABI
+(fm1-base `tools/build.py --rfm1`): it runs in the [FM-1 Browser Simulator](https://github.com/jakehandy/fm1-browser-simulator)
+(drop the file on the page, or `?fw=URL`), RemoteFM1 for iOS and FM1VST. Its manifest comes from `app/fm1.toml`
+(`author`, `repo`, `licence`, `credits`; `rfm1_memory_mib`, default 8, is enough). The simulator's own headless check
+boots it: `node tests/run.js app/build/rfm1/*.rfm1` in a checkout of the simulator. It runs the FM-1's code, not the
+FM-1: it says nothing about the device's CPU load.
 
 `build.sh` prints the image, RAM and pool sizes and runs checks. **Every check must say `ok`.** It uses
 `base/.venv/bin/python` (with Pillow); `PYTHON=...` overrides it. On a Mac it runs the toolchain in a linux/amd64
@@ -159,6 +168,14 @@ build/param_table > docs/PARAMS.md     # then put the heading back
   editor's codec against 34_sysex's dumps. SysEx commands live in `app_sysex` (`sysex.c`); the editor's copy of the
   protocol in `web/editor/fractal.js`: change both. The app's SysEx statics are `frx_*`, since the unity build puts
   fm1-base's USB code (`sx_*`) beside them.
+- **The stem renderer** (`build/host/stem OUT.f32 SCRIPT`, `host/stem.c`) plays the real app from a script of timed
+  notes and writes raw float32 stereo at 44.1 kHz, for offline soundtrack tools
+  (FractalSoundtrack, a skill that scores videos with FractalScope's sounds, vendors it). Its commands are listed at its top
+  (`slot`, `preset`, `sound NAME`, `param`, `cc`, `in_tune`, `midi_on`/`midi_off`, `wait_samples`,
+  `rec_start`/`rec_stop`). `in_tune` holds a loaded sound at its notes' pitch, for a score that must agree with a
+  video's other sounds: its matrix rows to a pitch (PITCH, an oscillator's PITCH or DETUNE, GLIDE) at depth 0, and
+  GLIDE 0. Unlike the harness it has the FM-1's factory set (`APP_STEM`: no INIT preset 17). `run.sh` builds it,
+  renders `host/stem_test.txt`, and checks `in_tune` with `host/stem_tune_test.txt` (WHALE SONG held at 440 Hz).
 - **The host's timing means nothing for the FM-1.** Measure CPU on the device with GLO3's meter (AUDIO LOAD, PEAK,
   XRUNS, SHED).
 
@@ -182,7 +199,10 @@ build/param_table > docs/PARAMS.md     # then put the heading back
 2. Run the host tests and `./build.sh`; every check must say `ok`.
 3. Refresh `docs/img/` (including `screen.png`, the hub card's picture in `fmhub.json`), the README and `docs/MANUAL.md`.
 4. `./build.sh --release X.Y` and attach `app/build/fractalscope-X.Y.fwsc` and `firmware.json` to a GitHub release
-   tagged `vX.Y`. The Firmware Hub picks it up within three hours.
+   tagged `vX.Y`; `./build.sh --release X.Y --rfm1` makes `app/build/fractalscope-X.Y.rfm1` for the simulator and the
+   other `.rfm1` hosts: attach it too, and copy it to `docs/fractalscope.rfm1`, which the README's "Try FractalScope in
+   your browser" link opens in the simulator from `main` (raw.githubusercontent.com allows the cross-site download;
+   release links don't). The Firmware Hub picks it up within three hours.
 
 ## Licence
 

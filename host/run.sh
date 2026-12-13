@@ -14,6 +14,10 @@ mkdir -p "$OUT/gen"
 $CC -O2 -std=gnu99 -ffp-contract=off -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Werror \
     -I"$HERE" -I"$OUT/gen" -I"$ROOT/app" -I"$ROOT/app/dsp" \
     -o "$OUT/sim" "$HERE/sim.c" "$ROOT/app/dsp/fractal.c" "$ROOT/app/dsp/music.c" "$ROOT/app/dsp/synth.c" -lm
+# the stem renderer (host/stem.c: sim.c with APP_STEM, for offline soundtrack tools), from the same units
+$CC -O2 -std=gnu99 -ffp-contract=off -Wall -Wextra -Wno-unused-function -Wno-unused-parameter -Werror \
+    -I"$HERE" -I"$OUT/gen" -I"$ROOT/app" -I"$ROOT/app/dsp" \
+    -o "$OUT/stem" "$HERE/stem.c" "$ROOT/app/dsp/fractal.c" "$ROOT/app/dsp/music.c" "$ROOT/app/dsp/synth.c" -lm
 status=0
 for t in "$HERE"/tests/*.txt; do
     name="$(basename "$t" .txt)"
@@ -53,6 +57,51 @@ mkdir -p "$OUT/web_data"
 if ! "$OUT/sim" "$HERE/web_data.txt" "$OUT/web_data" >/dev/null ||
    ! cmp -s "$OUT/web_data/fractal_data.js" "$ROOT/web/editor/fractal_data.js"; then
     echo "FAIL web/editor/fractal_data.js is out of date: build/host/sim host/web_data.txt web/editor"
+    status=1
+fi
+# the stem renderer: host/stem_test.txt's frames exactly, not silent, the same bytes twice
+echo "== stem"
+mkdir -p "$OUT/stem_test"
+if ! "$OUT/stem" "$OUT/stem_test/a.f32" "$HERE/stem_test.txt" || ! "$OUT/stem" "$OUT/stem_test/b.f32" "$HERE/stem_test.txt" ||
+   ! cmp -s "$OUT/stem_test/a.f32" "$OUT/stem_test/b.f32" ||
+   ! python3 -c 'import sys, struct
+b = open(sys.argv[1], "rb").read()
+n = len(b) // 8
+v = struct.unpack("<%df" % (2 * n), b)
+peak = max(abs(x) for x in v)
+print("  stem: %d frames, peak %.3f" % (n, peak))
+sys.exit(0 if n == 88200 and 0.01 < peak < 4.0 else 1)' "$OUT/stem_test/a.f32"; then
+    echo "FAIL the stem renderer (host/stem.c, host/stem_test.txt)"
+    status=1
+fi
+# in_tune: a pitch-modulated sound held at 440 Hz (cents spread of 8 windows < 5, centre within 6 cents); without
+# it the same sound drifts (spread > 30), so the check sees the difference
+grep -v '^in_tune' "$HERE/stem_tune_test.txt" > "$OUT/stem_test/drift.txt"
+if ! "$OUT/stem" "$OUT/stem_test/tune.f32" "$HERE/stem_tune_test.txt" ||
+   ! "$OUT/stem" "$OUT/stem_test/drift.f32" "$OUT/stem_test/drift.txt" ||
+   ! python3 -c 'import sys, struct, math
+def cents(path):
+    b = open(path, "rb").read()
+    v = struct.unpack("<%df" % (len(b) // 4), b)
+    x = [v[2 * i] + v[2 * i + 1] for i in range(len(v) // 2)]
+    out = []
+    for w in range(8):                            # 8 windows of 2048 frames from 0.2 s on, every 0.2 s
+        s = x[8820 + w * 8820: 8820 + w * 8820 + 2048]
+        best, lag = -1e30, 0
+        for k in range(80, 121):                  # 367 .. 551 Hz
+            c = sum(s[i] * s[i + k] for i in range(2048 - k)) / (2048 - k)
+            if c > best:
+                best, lag = c, k
+        a, b0, c = [sum(s[i] * s[i + k] for i in range(2048 - k)) / (2048 - k) for k in (lag - 1, lag, lag + 1)]
+        lag += 0.5 * (a - c) / (a - 2 * b0 + c)
+        out.append(1200 * math.log2(44100 / lag / 440))
+    return out
+t, d = cents(sys.argv[1]), cents(sys.argv[2])
+st, sd = max(t) - min(t), max(d) - min(d)
+mid = sorted(t)[4]
+print("  stem in_tune: spread %.1f cents, centre %+.1f; without: spread %.1f" % (st, mid, sd))
+sys.exit(0 if st < 5 and abs(mid) < 6 and sd > 30 else 1)' "$OUT/stem_test/tune.f32" "$OUT/stem_test/drift.f32"; then
+    echo "FAIL the stem renderer's in_tune (host/stem.c, host/stem_tune_test.txt)"
     status=1
 fi
 # the one-page editor (web/fractalscope-editor.html) must be web/editor/ as it is now

@@ -1,0 +1,20 @@
+# host/stem.c's check (run.sh): a named sound of slot 2's preset 17 (INIT in the harness, its own sound here), a
+# drum kit, a value by PAGE:NAME; 2 s recorded (88200 frames), the same bytes every run
+tempo 110
+sound HOUSE ORGAN
+param REVERB:MIX 20
+rec_start
+midi_on 60 100
+midi_on 64 90
+wait_samples 22050
+midi_off 60
+midi_off 64
+slot 4
+preset 1
+midi_on 36 120
+wait_samples 11025
+midi_on 38 100
+wait_samples 11025
+midi_on 42 80
+wait_samples 44100
+rec_stop
